@@ -1,7 +1,9 @@
 # NFL Parlay Bot
 
-Runs automatically on GitHub Actions. Pulls NFL odds from US sportsbooks, finds bets priced better than the market consensus, builds the best parlays per book, and posts them to Discord.
+Every Sunday morning, GitHub Actions runs `nfl_parlay_bot.py`. It pulls moneylines and player props from US sportsbooks, finds the 2-leg parlays most likely to hit that still turn $5 into $10 or more, picks 5 that don't share a game, and posts them to Discord.
 
-Setup: add repo secrets `ODDS_API_KEY` and `DISCORD_WEBHOOK` (Settings > Secrets and variables > Actions), then run the "NFL parlay bot" workflow from the Actions tab to test.
+- Secrets: `ODDS_API_KEY` and `DISCORD_WEBHOOK` (Settings > Secrets and variables > Actions).
+- Settings: edit `--books`, `--stake`, `--min-payout` and `--count` in `.github/workflows/nfl-bot.yml`.
+- Extra run: Actions tab > NFL parlay bot > Run workflow.
 
-Edit `--books` and `--bankroll` in `.github/workflows/nfl-bot.yml`. It does not place bets.
+It does not place bets.

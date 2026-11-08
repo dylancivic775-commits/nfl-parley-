@@ -1,20 +1,15 @@
-# GitHub Actions schedule for nfl_parlay_bot.py
-# Put this file in your repo at:  .github/workflows/nfl-bot.yml
-# Needs two repo secrets (Settings > Secrets and variables > Actions):
-#   ODDS_API_KEY     your key from the-odds-api.com
-#   DISCORD_WEBHOOK  your Discord channel's webhook URL
+# Runs nfl_parlay_bot.py every Sunday morning and posts 5 parlays to Discord.
+# Needs repo secrets ODDS_API_KEY and DISCORD_WEBHOOK.
 #
-# Times are UTC. Each run uses 3 API credits, so this schedule uses
-# about 200 of the free tier's 500 credits a month.
+# Times are UTC: 15:37 UTC is 10:37 AM Eastern in winter (11:37 AM in Sept/Oct),
+# before the 1 PM games. A full Sunday slate costs about 80 API credits.
 
 name: NFL parlay bot
 
 on:
   schedule:
-    - cron: "7 14 * * *"   # about 9 AM Eastern, daily
-    - cron: "7 22 * * *"   # about 5 PM Eastern, daily
-    - cron: "7 16 * * 0"   # about 11 AM Eastern Sunday, before the early games
-  workflow_dispatch:        # adds a "Run workflow" button for testing
+    - cron: "37 15 * * 0"   # Sunday morning
+  workflow_dispatch:         # "Run workflow" button for extra runs
 
 jobs:
   run:
@@ -26,12 +21,14 @@ jobs:
         with:
           python-version: "3.12"
 
-      # Edit --books and --bankroll to match you.
-      - name: Find value bets and send to Discord
+      # Change --books, --stake, --min-payout or --count to adjust.
+      - name: Find Sunday parlays and send to Discord
         run: >
           python nfl_parlay_bot.py
           --books draftkings,fanduel
-          --bankroll 100
+          --stake 5
+          --min-payout 10
+          --count 5
           --webhook "$DISCORD_WEBHOOK"
         env:
           ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
