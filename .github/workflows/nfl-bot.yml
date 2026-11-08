@@ -1,8 +1,8 @@
-# Runs nfl_parlay_bot.py every Sunday morning and posts 5 parlays to Discord.
+# Runs nfl_parlay_bot.py every Sunday morning and posts up to 5 value bets to Discord.
 # Needs repo secrets ODDS_API_KEY and DISCORD_WEBHOOK.
 #
 # Times are UTC: 15:37 UTC is 10:37 AM Eastern in winter (11:37 AM in Sept/Oct),
-# before the 1 PM games. A full Sunday slate costs about 80 API credits.
+# before the 1 PM games. A full Sunday slate costs about 70 API credits.
 
 name: NFL parlay bot
 
@@ -21,14 +21,14 @@ jobs:
         with:
           python-version: "3.12"
 
-      # Change --books, --stake, --min-payout or --count to adjust.
-      - name: Find Sunday parlays and send to Discord
+      # Change --books, --stake, --count or --max-legs (1 = singles only).
+      - name: Find value bets and send to Discord
         run: >
           python nfl_parlay_bot.py
           --books draftkings,fanduel
           --stake 5
-          --min-payout 10
           --count 5
+          --max-legs 3
           --webhook "$DISCORD_WEBHOOK"
         env:
           ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}

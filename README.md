@@ -1,9 +1,9 @@
-# NFL Parlay Bot
+# NFL Value Bot
 
-Every Sunday morning, GitHub Actions runs `nfl_parlay_bot.py`. It pulls moneylines and player props from US sportsbooks, finds the 2-leg parlays most likely to hit that still turn $5 into $10 or more, picks 5 that don't share a game, and posts them to Discord.
+Every Sunday morning, GitHub Actions runs `nfl_parlay_bot.py`. It finds bets where DraftKings or FanDuel pay more than the fair price (Pinnacle's line for moneylines, spreads and totals; the whole US market for player props), builds singles and 2-3 leg parlays only from legs with an edge, and posts up to 5 to Discord.
 
 - Secrets: `ODDS_API_KEY` and `DISCORD_WEBHOOK` (Settings > Secrets and variables > Actions).
-- Settings: edit `--books`, `--stake`, `--min-payout` and `--count` in `.github/workflows/nfl-bot.yml`.
+- Settings: edit `--books`, `--stake`, `--count` and `--max-legs` in `.github/workflows/nfl-bot.yml`.
 - Extra run: Actions tab > NFL parlay bot > Run workflow.
 
-It does not place bets.
+Edges are small and lines move fast, so bet soon after the alert. It does not place bets.

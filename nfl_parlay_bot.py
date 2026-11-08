@@ -1,33 +1,37 @@
 #!/usr/bin/env python3
 """
-NFL Sunday Parlay Bot
-=====================
-Every Sunday morning it finds the 2-leg parlays most likely to hit that still
-turn your stake into your target (default: $5 -> $10 or more), mixing
-moneylines and player props, and sends the list to Discord.
+NFL Value Bot
+=============
+Every Sunday morning it looks for bets where DraftKings or FanDuel (or the
+books you choose) pay MORE than the bet is really worth, and sends the best
+5 to Discord. They can be singles or 2-3 leg parlays.
 
-How it picks:
-  * Pulls moneylines and player props for the day's games from every major
-    US sportsbook (The Odds API).
-  * For each bet it removes each book's cut and takes the median across books:
-    the market's best estimate of the real chance it hits.
-  * Pairs up legs from different games at the same book (a parlay has to be
-    placed at one book), keeps pairs that pay your target or more, and ranks
-    them by chance to hit.
-  * Chooses the top N so that no two parlays share a game, so your Sunday is
-    spread across as many games as possible.
+Where the edge comes from:
+  * Game lines (moneyline, spread, total): the "true" price is Pinnacle's,
+    with its cut removed. Pinnacle is the sharpest book in the world; when a
+    US book pays more than Pinnacle's fair price, that's a real edge.
+  * Player props (Pinnacle props aren't in the data): the true price is the
+    median of all US books, cut removed. An edge means one book is out of
+    line with the rest of the market.
+  * A parlay is only built from legs that each have an edge, so the edges
+    multiply instead of the sportsbook's cut multiplying.
 
-It does not place bets. Sportsbooks ban automated betting, so you place them.
+Honest limits: real edges are small (usually 1-6%), lines get corrected fast,
+so bet soon after the alert, and books may limit accounts that win a lot.
+Some Sundays there will be fewer than 5 good bets, or none. Skipping is
+the right call then.
+
+It does not place bets. Sportsbooks ban automated betting.
 
 Run it
 ------
-  python3 nfl_parlay_bot.py                                  # needs ODDS_API_KEY
+  python3 nfl_parlay_bot.py                               # needs ODDS_API_KEY
   python3 nfl_parlay_bot.py --books draftkings,fanduel --webhook URL
-  python3 nfl_parlay_bot.py --stake 5 --min-payout 10 --count 5
-  python3 nfl_parlay_bot.py --from-file sample.json          # offline test
+  python3 nfl_parlay_bot.py --max-legs 1                  # singles only
+  python3 nfl_parlay_bot.py --from-file sample.json       # offline test
 
-Credits: about 6 per game (moneyline + 5 prop markets), so ~80 for a full
-Sunday slate. The game list itself is free.
+Credits per run: 3 (US game lines) + 3 (Pinnacle game lines) + about 5 per
+game for props, so roughly 70 for a full Sunday.
 """
 
 import argparse
@@ -44,9 +48,11 @@ from datetime import datetime, timedelta, timezone
 from typing import Dict, List, Optional
 
 BASE = "https://api.the-odds-api.com/v4/sports/americanfootball_nfl"
-HEADERS = {"User-Agent": "nfl-parlay-bot/2.0", "Accept": "application/json"}
-DEFAULT_MARKETS = ("h2h,player_anytime_td,player_pass_yds,player_rush_yds,"
-                   "player_reception_yds,player_receptions")
+HEADERS = {"User-Agent": "nfl-parlay-bot/3.0", "Accept": "application/json"}
+GAME_MARKETS = "h2h,spreads,totals"
+DEFAULT_PROPS = ("player_pass_yds,player_rush_yds,player_reception_yds,"
+                 "player_receptions,player_anytime_td")
+SHARP = "pinnacle"
 STAT = {
     "player_pass_yds": "pass yds", "player_rush_yds": "rush yds",
     "player_reception_yds": "rec yds", "player_receptions": "receptions",
@@ -57,10 +63,8 @@ BOOK_NAMES = {
     "draftkings": "DraftKings", "fanduel": "FanDuel", "betmgm": "BetMGM",
     "williamhill_us": "Caesars", "espnbet": "ESPN BET", "betrivers": "BetRivers",
     "fanatics": "Fanatics", "hardrockbet": "Hard Rock", "ballybet": "Bally Bet",
+    "pinnacle": "Pinnacle",
 }
-# When a book posts only one side (e.g. touchdown "Yes"), the cut can't be
-# measured, so assume a typical ~8% and shave it off.
-ONE_SIDED_HAIRCUT = 0.92
 
 
 # ---------------------------------------------------------------- odds math --
@@ -103,21 +107,47 @@ def iso(dt: datetime) -> str:
     return dt.strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def fetch_slate(api: OddsApi, markets: str, regions: str, now: datetime, hours: float) -> list:
-    events = api.get("/events", commenceTimeFrom=iso(now),
-                     commenceTimeTo=iso(now + timedelta(hours=hours)))  # free call
-    cost = len(markets.split(",")) * len(regions.split(","))
-    print(f"[api] {len(events)} games in the next {hours:g} hours")
-    slate = []
-    for ev in events:
-        if api.remaining is not None and api.remaining < cost:
-            print("[api] almost out of credits, stopping early")
+def merge_books(ev: dict, bookmakers: list) -> None:
+    have = {b["key"]: b for b in ev.setdefault("bookmakers", [])}
+    for b in bookmakers:
+        if b["key"] in have:
+            have[b["key"]]["markets"].extend(b.get("markets", []))
+        else:
+            ev["bookmakers"].append(b)
+            have[b["key"]] = b
+
+
+def fetch_slate(api: OddsApi, props: str, now: datetime, hours: float) -> list:
+    window = {"commenceTimeFrom": iso(now), "commenceTimeTo": iso(now + timedelta(hours=hours))}
+    slate: Dict[str, dict] = {}
+    for ev in api.get("/events", **window):  # free call
+        slate[ev["id"]] = {**ev, "bookmakers": []}
+    print(f"[api] {len(slate)} games in the next {hours:g} hours")
+    if not slate:
+        return []
+
+    # Game lines: all US books in one call, then Pinnacle in one call.
+    for extra in ({"regions": "us"}, {"bookmakers": SHARP}):
+        try:
+            for ev in api.get("/odds", markets=GAME_MARKETS, oddsFormat="american", **extra, **window):
+                if ev["id"] in slate:
+                    merge_books(slate[ev["id"]], ev.get("bookmakers", []))
+        except RuntimeError as e:
+            print(f"[api] game lines {extra} failed: {e}")
+
+    # Player props: one call per game, US books only.
+    cost = len(props.split(",")) if props else 0
+    for eid, ev in slate.items():
+        if not props:
             break
-        slate.append(api.get(f"/events/{ev['id']}/odds", regions=regions,
-                             markets=markets, oddsFormat="american"))
+        if api.remaining is not None and api.remaining < cost:
+            print("[api] almost out of credits, skipping remaining props")
+            break
+        data = api.get(f"/events/{eid}/odds", regions="us", markets=props, oddsFormat="american")
+        merge_books(ev, data.get("bookmakers", []))
     if api.remaining is not None:
         print(f"[api] credits remaining: {api.remaining:g}")
-    return slate
+    return list(slate.values())
 
 
 # -------------------------------------------------------------------- legs --
@@ -128,25 +158,32 @@ class Leg:
     game: str
     kickoff: datetime
     label: str
-    kind: str        # "ML" or "prop"
     book: str
-    price: float     # American odds at this book
-    prob: float      # market consensus chance, cut removed
-    n_books: int
+    price: float      # American odds at this book
+    prob: float       # fair chance it hits
+    source: str       # where the fair price came from
 
     @property
     def decimal(self) -> float:
         return am_to_dec(self.price)
 
+    @property
+    def edge(self) -> float:
+        return self.prob * self.decimal - 1
 
-def describe(market: str, player: str, side: str, point) -> tuple:
+
+def describe(market: str, player: str, side: str, point) -> str:
     if market == "h2h":
-        return f"{side} ML", "ML"
+        return f"{side} ML"
+    if market == "spreads":
+        return f"{side} {point:+g}"
+    if market == "totals":
+        return f"{side} {point:g} total"
     if market == "player_anytime_td":
-        return (f"{player} anytime TD" if side == "Yes" else f"{player} NO TD"), "prop"
+        return f"{player} anytime TD" if side == "Yes" else f"{player} NO TD"
     stat = STAT.get(market, market.replace("player_", "").replace("_", " "))
     line = f" {point:g}" if point is not None else ""
-    return f"{player} {side}{line} {stat}", "prop"
+    return f"{player} {side}{line} {stat}"
 
 
 def find_legs(slate: list, my_books: Optional[set], min_books: int, now: datetime) -> List[Leg]:
@@ -156,7 +193,7 @@ def find_legs(slate: list, my_books: Optional[set], min_books: int, now: datetim
         if kickoff <= now:
             continue
         game = f"{ev['away_team']} @ {ev['home_team']}"
-        fair: Dict[tuple, List[float]] = {}
+        fair: Dict[tuple, Dict[str, float]] = {}
         prices: Dict[tuple, Dict[str, float]] = {}
 
         for bk in ev.get("bookmakers", []):
@@ -164,94 +201,106 @@ def find_legs(slate: list, my_books: Optional[set], min_books: int, now: datetim
                 market = mk["key"]
                 groups: Dict[tuple, list] = {}
                 for o in mk.get("outcomes", []):
-                    gk = ("", None) if market == "h2h" else (o.get("description", ""), o.get("point"))
-                    groups.setdefault(gk, []).append(o)
-                for (player, point), outs in groups.items():
-                    implied = [1 / am_to_dec(o["price"]) for o in outs]
-                    if len(outs) == 2:
-                        total = sum(implied)
-                        probs = [p / total for p in implied]
-                    elif len(outs) == 1:
-                        probs = [implied[0] * ONE_SIDED_HAIRCUT]
+                    if market in ("h2h", "spreads", "totals"):
+                        # pair the two sides: spreads by |line|, totals by line
+                        pt = o.get("point")
+                        gk = ("", abs(pt) if market == "spreads" and pt is not None else pt)
+                        if market == "h2h":
+                            gk = ("", None)
                     else:
-                        continue
-                    for o, p in zip(outs, probs):
-                        key = (market, player, o["name"], point)
-                        fair.setdefault(key, []).append(p)
+                        gk = (o.get("description", ""), o.get("point"))
+                    groups.setdefault(gk, []).append(o)
+                for outs in groups.values():
+                    if len(outs) != 2:
+                        continue  # one-sided lines can't have the cut measured
+                    implied = [1 / am_to_dec(o["price"]) for o in outs]
+                    total = sum(implied)
+                    for o, p in zip(outs, implied):
+                        key = (market, o.get("description", ""), o["name"], o.get("point"))
+                        fair.setdefault(key, {})[bk["key"]] = p / total
                         prices.setdefault(key, {})[bk["key"]] = o["price"]
 
-        for key, probs in fair.items():
-            if len(probs) < min_books:
-                continue  # too few books on this exact line to trust it
-            p = statistics.median(probs)
-            label, kind = describe(*key)
-            for book, price in prices[key].items():
-                if my_books and book not in my_books:
+        for key, by_book in fair.items():
+            if SHARP in by_book:
+                p, source = by_book[SHARP], "Pinnacle"
+            else:
+                others = [v for b, v in by_book.items() if b != SHARP]
+                if len(others) < min_books:
                     continue
-                legs.append(Leg(ev["id"], game, kickoff, label, kind, book, price, p, len(probs)))
+                p, source = statistics.median(others), f"{len(others)} books"
+            label = describe(*key)
+            for book, price in prices[key].items():
+                if book == SHARP or (my_books and book not in my_books):
+                    continue
+                legs.append(Leg(ev["id"], game, kickoff, label, book, price, p, source))
     return legs
 
 
-# ----------------------------------------------------------------- parlays --
+# -------------------------------------------------------------------- bets --
 
 @dataclass
-class Parlay:
-    a: Leg
-    b: Leg
-
-    @property
-    def legs(self):
-        return (self.a, self.b)
+class Bet:
+    legs: tuple
 
     @property
     def book(self) -> str:
-        return self.a.book
+        return self.legs[0].book
 
     @property
     def decimal(self) -> float:
-        return self.a.decimal * self.b.decimal
+        d = 1.0
+        for l in self.legs:
+            d *= l.decimal
+        return d
 
     @property
     def prob(self) -> float:
-        return self.a.prob * self.b.prob
+        p = 1.0
+        for l in self.legs:
+            p *= l.prob
+        return p
 
     @property
-    def value(self) -> float:
+    def edge(self) -> float:
         return self.prob * self.decimal - 1
 
 
-def rank_pairs(legs: List[Leg], min_mult: float, min_value: float, min_leg_prob: float) -> List[Parlay]:
+def build_bets(legs: List[Leg], max_legs: int, min_leg_edge: float, max_leg_edge: float,
+               min_prob: float, pool: int) -> List[Bet]:
     by_book: Dict[str, List[Leg]] = {}
     for l in legs:
-        if l.prob >= min_leg_prob:
+        # Edges above max_leg_edge are almost always stale or mismatched data.
+        if min_leg_edge <= l.edge <= max_leg_edge:
             by_book.setdefault(l.book, []).append(l)
-    out = []
+    bets = []
     for book_legs in by_book.values():
-        for a, b in itertools.combinations(book_legs, 2):
-            if a.event_id == b.event_id:
-                continue  # same-game legs are correlated and priced differently
-            p = Parlay(a, b)
-            if p.decimal >= min_mult and p.value >= min_value:
-                out.append(p)
-    out.sort(key=lambda p: (p.prob, p.value), reverse=True)
-    return out
+        book_legs.sort(key=lambda l: l.edge, reverse=True)
+        book_legs = book_legs[:pool]
+        for n in range(1, max_legs + 1):
+            for combo in itertools.combinations(book_legs, n):
+                if len({l.event_id for l in combo}) < n:
+                    continue  # one leg per game
+                b = Bet(combo)
+                if b.prob >= min_prob:
+                    bets.append(b)
+    bets.sort(key=lambda b: b.edge, reverse=True)
+    return bets
 
 
-def pick_diverse(ranked: List[Parlay], n: int) -> List[Parlay]:
-    chosen: List[Parlay] = []
+def pick_diverse(ranked: List[Bet], n: int) -> List[Bet]:
+    chosen: List[Bet] = []
     used_games, used_legs = set(), set()
-    # First pass: no game used twice. Second pass (only if needed): no leg used twice.
-    for strict in (True, False):
-        for p in ranked:
+    for strict in (True, False):  # first: no shared games; then: no shared legs
+        for b in ranked:
             if len(chosen) >= n:
                 return chosen
-            games = {l.event_id for l in p.legs}
-            leg_ids = {(l.event_id, l.label) for l in p.legs}
-            if p in chosen or leg_ids & used_legs or (strict and games & used_games):
+            games = {l.event_id for l in b.legs}
+            ids = {(l.event_id, l.label) for l in b.legs}
+            if b in chosen or ids & used_legs or (strict and games & used_games):
                 continue
-            chosen.append(p)
+            chosen.append(b)
             used_games |= games
-            used_legs |= leg_ids
+            used_legs |= ids
     return chosen
 
 
@@ -265,25 +314,27 @@ def local_tz(name: str):
         return timezone.utc
 
 
-def make_report(picks: List[Parlay], stake: float, tz, now: datetime) -> str:
-    lines = [f"NFL PARLAYS - {now.astimezone(tz).strftime('%a %b %d')}"]
+def make_report(picks: List[Bet], stake: float, tz, now: datetime) -> str:
+    lines = [f"NFL VALUE BETS - {now.astimezone(tz).strftime('%a %b %d')}"]
     if not picks:
-        lines.append("No 2-leg parlays met your payout target today.")
+        lines.append("No bets with an edge right now. Skipping is the winning move today.")
         return "\n".join(lines)
-    lines.append(f"{len(picks)} two-leg parlays, ${stake:g} each, ranked by chance to hit.")
-    for i, p in enumerate(picks, 1):
-        book = BOOK_NAMES.get(p.book, p.book)
+    lines.append(f"Books paying more than fair price. ${stake:g} each, best edge first.")
+    for i, b in enumerate(picks, 1):
+        kind = "Single" if len(b.legs) == 1 else f"{len(b.legs)}-leg"
+        book = BOOK_NAMES.get(b.book, b.book)
         lines.append("")
-        lines.append(f"{i}) {book}  {dec_to_am(p.decimal)}  ${stake:g} -> ${stake * p.decimal:.2f}"
-                     f"  |  {p.prob:.0%} to hit")
-        for l in p.legs:
+        lines.append(f"{i}) {kind} {book}  {dec_to_am(b.decimal)}  ${stake:g} -> "
+                     f"${stake * b.decimal:.2f}  |  {b.prob:.0%} to hit  |  edge {b.edge:+.1%}")
+        for l in b.legs:
             when = l.kickoff.astimezone(tz).strftime("%-I:%M %p")
-            lines.append(f"   - {l.label} ({fmt_am(l.price)})  {l.game}, {when}")
-    hits = sum(p.prob for p in picks)
-    back = sum(p.prob * p.decimal * stake for p in picks)
-    lines += ["", f"Expect about {hits:.1f} of {len(picks)} to hit. "
-                  f"Average return: ${back:.2f} on ${stake * len(picks):g}.",
-              "Check odds in the app before betting; lines move."]
+            lines.append(f"   - {l.label} ({fmt_am(l.price)}, fair {dec_to_am(1 / l.prob)} "
+                         f"per {l.source})  {l.game}, {when}")
+    hits = sum(b.prob for b in picks)
+    profit = sum(b.edge * stake for b in picks)
+    lines += ["", f"Expect about {hits:.1f} of {len(picks)} to hit. Expected profit: "
+                  f"{profit:+.2f} on ${stake * len(picks):g} (over many Sundays, not each one).",
+              "Bet soon: edges disappear as lines move. Check the price matches first."]
     return "\n".join(lines)
 
 
@@ -296,7 +347,7 @@ def send_webhook(url: str, text: str) -> None:
     req = urllib.request.Request(
         url, data=json.dumps(payload).encode(),
         # Discord blocks Python's default User-Agent with a 403
-        headers={"Content-Type": "application/json", "User-Agent": "nfl-parlay-bot/2.0"},
+        headers={"Content-Type": "application/json", "User-Agent": "nfl-parlay-bot/3.0"},
     )
     try:
         urllib.request.urlopen(req, timeout=15).close()
@@ -308,28 +359,27 @@ def send_webhook(url: str, text: str) -> None:
 # -------------------------------------------------------------------- main --
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description="Sunday 2-leg NFL parlay finder.")
+    ap = argparse.ArgumentParser(description="NFL value-bet finder (singles and parlays).")
     ap.add_argument("--api-key", help="The Odds API key (or set ODDS_API_KEY)")
-    ap.add_argument("--books", help="only these books, e.g. draftkings,fanduel")
-    ap.add_argument("--regions", default="us", help="bookmaker regions (default us)")
-    ap.add_argument("--markets", default=DEFAULT_MARKETS, help="comma-separated market keys")
-    ap.add_argument("--stake", type=float, default=5.0, help="stake per parlay (default 5)")
-    ap.add_argument("--min-payout", type=float, default=10.0,
-                    help="minimum total payout if it hits, stake included (default 10)")
-    ap.add_argument("--count", type=int, default=5, help="parlays to pick (default 5)")
+    ap.add_argument("--books", help="books you bet at, e.g. draftkings,fanduel")
+    ap.add_argument("--props", default=DEFAULT_PROPS, help="prop markets ('' for none)")
+    ap.add_argument("--stake", type=float, default=5.0, help="stake per bet (default 5)")
+    ap.add_argument("--count", type=int, default=5, help="max bets to send (default 5)")
+    ap.add_argument("--max-legs", type=int, default=3, help="1 = singles only (default 3)")
+    ap.add_argument("--min-leg-edge", type=float, default=0.01, help="minimum edge per leg (default 1%%)")
+    ap.add_argument("--max-leg-edge", type=float, default=0.15, help="ignore edges above this as bad data")
+    ap.add_argument("--min-prob", type=float, default=0.20, help="skip bets less likely than this")
+    ap.add_argument("--min-books", type=int, default=4, help="books needed when Pinnacle has no line")
+    ap.add_argument("--pool", type=int, default=25, help="best legs per book to combine")
     ap.add_argument("--hours", type=float, default=20, help="games starting within N hours")
-    ap.add_argument("--min-books", type=int, default=3, help="books needed to trust a line")
-    ap.add_argument("--min-leg-prob", type=float, default=0.40, help="skip legs less likely than this")
-    ap.add_argument("--min-value", type=float, default=-0.10,
-                    help="skip parlays priced worse than this vs fair (default -0.10 = -10%%)")
     ap.add_argument("--tz", default="America/New_York", help="time zone for kickoff times")
     ap.add_argument("--webhook", help="Discord or Slack webhook URL")
     ap.add_argument("--out-dir", default="reports")
-    ap.add_argument("--from-file", help="read event odds JSON from a file instead of the API")
+    ap.add_argument("--from-file", help="read odds JSON from a file instead of the API")
     args = ap.parse_args()
 
-    if args.stake <= 0 or args.min_payout <= args.stake:
-        sys.exit("--min-payout must be more than --stake.")
+    if args.stake <= 0 or args.max_legs < 1:
+        sys.exit("--stake must be positive and --max-legs at least 1.")
     now = datetime.now(timezone.utc)
 
     if args.from_file:
@@ -339,13 +389,15 @@ def main() -> None:
         key = args.api_key or os.environ.get("ODDS_API_KEY")
         if not key:
             sys.exit("No API key. Set ODDS_API_KEY or pass --api-key.")
-        slate = fetch_slate(OddsApi(key), args.markets, args.regions, now, args.hours)
+        slate = fetch_slate(OddsApi(key), args.props, now, args.hours)
 
     my_books = {b.strip().lower() for b in args.books.split(",")} if args.books else None
     legs = find_legs(slate, my_books, args.min_books, now)
-    ranked = rank_pairs(legs, args.min_payout / args.stake, args.min_value, args.min_leg_prob)
-    picks = pick_diverse(ranked, args.count)
-    print(f"[legs] {len(legs)} priced legs, {len(ranked)} qualifying parlays")
+    bets = build_bets(legs, args.max_legs, args.min_leg_edge, args.max_leg_edge,
+                      args.min_prob, args.pool)
+    picks = pick_diverse(bets, args.count)
+    n_edge = sum(1 for l in legs if args.min_leg_edge <= l.edge <= args.max_leg_edge)
+    print(f"[legs] {len(legs)} priced, {n_edge} with an edge, {len(bets)} possible bets")
 
     report = make_report(picks, args.stake, local_tz(args.tz), now)
     print(report)
