@@ -160,8 +160,17 @@ class Leg:
     label: str
     book: str
     price: float      # American odds at this book
-    prob: float       # fair chance it hits
+    prob: float       # chance it hits (market, blended with research when on)
     source: str       # where the fair price came from
+    market: str = ""
+    player: str = ""
+    side: str = ""
+    point: Optional[float] = None
+    home: str = ""
+    away: str = ""
+    market_prob: float = 0.0
+    research_prob: Optional[float] = None
+    note: str = ""
 
     @property
     def decimal(self) -> float:
@@ -229,11 +238,51 @@ def find_legs(slate: list, my_books: Optional[set], min_books: int, now: datetim
                     continue
                 p, source = statistics.median(others), f"{len(others)} books"
             label = describe(*key)
+            market, player, side, point = key
             for book, price in prices[key].items():
                 if book == SHARP or (my_books and book not in my_books):
                     continue
-                legs.append(Leg(ev["id"], game, kickoff, label, book, price, p, source))
+                legs.append(Leg(ev["id"], game, kickoff, label, book, price, p, source,
+                                market=market, player=player, side=side, point=point,
+                                home=ev["home_team"], away=ev["away_team"], market_prob=p))
     return legs
+
+
+def apply_research(legs: List[Leg], research, prop_weight: float, line_weight: float,
+                   line_tolerance: float) -> tuple:
+    """Score every leg with the research model. Drop legs the research says are
+    overpriced (props: research chance below the price's break-even; game lines:
+    more than line_tolerance below). Blend research into the leg's probability."""
+    cache: Dict[tuple, dict] = {}
+    kept, dropped = [], 0
+    for l in legs:
+        key = (l.event_id, l.market, l.player, l.side, l.point)
+        if key not in cache:
+            try:
+                cache[key] = research.check(l.market, l.player, l.side, l.point,
+                                            l.home, l.away, l.kickoff)
+            except Exception as e:  # never let one bad lookup kill the run
+                cache[key] = {"prob": None, "note": f"research error: {e}"}
+        res = cache[key]
+        is_line = l.market in ("h2h", "spreads", "totals")
+        rp = res["prob"]
+        breakeven = 1 / l.decimal
+        if rp is None:
+            if not is_line:  # props need research behind them
+                dropped += 1
+                continue
+            l.note = res["note"]
+            kept.append(l)
+            continue
+        if rp < breakeven - (line_tolerance if is_line else 0.0):
+            dropped += 1
+            continue
+        w = line_weight if is_line else prop_weight
+        l.research_prob = rp
+        l.prob = (1 - w) * l.market_prob + w * rp
+        l.note = res["note"]
+        kept.append(l)
+    return kept, dropped
 
 
 # -------------------------------------------------------------------- bets --
@@ -340,7 +389,8 @@ def local_tz(name: str):
         return timezone.utc
 
 
-def make_report(picks: List[Bet], stake: float, tz, now: datetime, mode: str, min_payout: float) -> str:
+def make_report(picks: List[Bet], stake: float, tz, now: datetime, mode: str, min_payout: float,
+                dropped: int = 0) -> str:
     day = now.astimezone(tz).strftime('%a %b %d')
     if mode == "safe":
         lines = [f"NFL SAFEST PARLAYS - {day}"]
@@ -366,30 +416,46 @@ def make_report(picks: List[Bet], stake: float, tz, now: datetime, mode: str, mi
             when = l.kickoff.astimezone(tz).strftime("%-I:%M %p")
             fair = f", fair {dec_to_am(1 / l.prob)} per {l.source}" if mode == "value" else ""
             lines.append(f"   - {l.label} ({fmt_am(l.price)}{fair})  {l.game}, {when}")
+            if l.note:
+                lines.append(f"     {l.note}")
     hits = sum(b.prob for b in picks)
     back = sum(b.prob * b.decimal * stake for b in picks)
     lines += ["", f"Expect about {hits:.1f} of {len(picks)} to hit. Average return: "
-                  f"${back:.2f} on ${stake * len(picks):g} (over many Sundays, not each one).",
-              "Odds move. Check the price in the app matches before betting."]
+                  f"${back:.2f} on ${stake * len(picks):g} (over many Sundays, not each one)."]
+    if dropped:
+        lines.append(f"Research threw out {dropped} bets the stats didn't support.")
+    lines.append("Odds move. Check the price in the app matches before betting.")
     return "\n".join(lines)
 
 
 def send_webhook(url: str, text: str) -> None:
-    text = text if len(text) <= 1900 else text[:1880] + "\n...(see report file)"
-    if "hooks.slack.com" in url:
-        payload = {"text": f"```{text}```"}
-    else:
-        payload = {"content": f"```\n{text}\n```"}  # Discord
-    req = urllib.request.Request(
-        url, data=json.dumps(payload).encode(),
-        # Discord blocks Python's default User-Agent with a 403
-        headers={"Content-Type": "application/json", "User-Agent": "nfl-parlay-bot/3.0"},
-    )
-    try:
-        urllib.request.urlopen(req, timeout=15).close()
-        print("[webhook] sent")
-    except Exception as e:
-        print(f"[webhook] failed: {e}")
+    # Discord caps messages at 2000 characters, so send in chunks at blank lines.
+    chunks, cur = [], ""
+    for block in text.split("\n\n"):
+        piece = block if not cur else cur + "\n\n" + block
+        if len(piece) > 1850 and cur:
+            chunks.append(cur)
+            cur = block[:1850]
+        else:
+            cur = piece[:1850]
+    if cur:
+        chunks.append(cur)
+    for chunk in chunks:
+        if "hooks.slack.com" in url:
+            payload = {"text": f"```{chunk}```"}
+        else:
+            payload = {"content": f"```\n{chunk}\n```"}  # Discord
+        req = urllib.request.Request(
+            url, data=json.dumps(payload).encode(),
+            # Discord blocks Python's default User-Agent with a 403
+            headers={"Content-Type": "application/json", "User-Agent": "nfl-parlay-bot/4.0"},
+        )
+        try:
+            urllib.request.urlopen(req, timeout=15).close()
+        except Exception as e:
+            print(f"[webhook] failed: {e}")
+            return
+    print(f"[webhook] sent ({len(chunks)} message{'s' if len(chunks) > 1 else ''})")
 
 
 # -------------------------------------------------------------------- main --
@@ -407,6 +473,16 @@ def main() -> None:
                     help="safe mode: skip legs priced worse than this vs fair (default -5%%)")
     ap.add_argument("--min-leg-prob", type=float, default=0.40,
                     help="safe mode: skip legs less likely than this (default 0.40)")
+    ap.add_argument("--no-research", action="store_true",
+                    help="skip the stats/matchup/injury/weather research check")
+    ap.add_argument("--no-weather", action="store_true", help="skip the weather forecast")
+    ap.add_argument("--research-data", help="folder with nflverse CSVs instead of downloading")
+    ap.add_argument("--prop-weight", type=float, default=0.5,
+                    help="how much research counts vs the market for props (default 0.5)")
+    ap.add_argument("--line-weight", type=float, default=0.25,
+                    help="how much research counts vs the market for game lines (default 0.25)")
+    ap.add_argument("--line-tolerance", type=float, default=0.20,
+                    help="drop a game line if the team model is this far below its price (default 0.20)")
     ap.add_argument("--stake", type=float, default=5.0, help="stake per bet (default 5)")
     ap.add_argument("--count", type=int, default=5, help="max bets to send (default 5)")
     ap.add_argument("--max-legs", type=int, default=3, help="1 = singles only (default 3)")
@@ -437,6 +513,18 @@ def main() -> None:
 
     my_books = {b.strip().lower() for b in args.books.split(",")} if args.books else None
     legs = find_legs(slate, my_books, args.min_books, now)
+    dropped = 0
+    if not args.no_research:
+        from research import Research
+        season = now.year if now.month >= 3 else now.year - 1
+        try:
+            research = Research(season, data_dir=args.research_data, weather=not args.no_weather)
+            before = len(legs)
+            legs, dropped = apply_research(legs, research, args.prop_weight,
+                                           args.line_weight, args.line_tolerance)
+            print(f"[research] kept {len(legs)} of {before} priced legs")
+        except Exception as e:
+            sys.exit(f"Research data unavailable ({e}). Re-run, or use --no-research.")
     if args.mode == "safe":
         if args.min_payout <= args.stake:
             sys.exit("--min-payout must be more than --stake.")
@@ -448,7 +536,8 @@ def main() -> None:
     picks = pick_diverse(bets, args.count)
     print(f"[legs] {len(legs)} priced, {len(bets)} possible bets")
 
-    report = make_report(picks, args.stake, local_tz(args.tz), now, args.mode, args.min_payout)
+    report = make_report(picks, args.stake, local_tz(args.tz), now, args.mode, args.min_payout,
+                         dropped)
     print(report)
     os.makedirs(args.out_dir, exist_ok=True)
     path = os.path.join(args.out_dir, f"nfl_{now.strftime('%Y%m%d_%H%M')}.txt")
