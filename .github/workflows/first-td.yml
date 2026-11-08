@@ -1,0 +1,36 @@
+# Manual only: finds the best First TD Scorer bets for a FanDuel profit boost.
+# Costs about 1 API credit per game that hasn't started.
+
+name: First TD boost finder
+
+on:
+  workflow_dispatch:
+    inputs:
+      boost:
+        description: "Profit boost (0.25 = 25%)"
+        type: string
+        default: "0.25"
+      stake:
+        description: "Max wager"
+        type: string
+        default: "10"
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Find first TD bets and send to Discord
+        run: >
+          python first_td.py
+          --boost "$BOOST"
+          --stake "$STAKE"
+          --webhook "$DISCORD_WEBHOOK"
+        env:
+          ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
+          DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
+          BOOST: ${{ inputs.boost }}
+          STAKE: ${{ inputs.stake }}
