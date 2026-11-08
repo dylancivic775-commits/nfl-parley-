@@ -343,6 +343,12 @@ class Research:
         if role_now and len(pcts) >= 3:
             avg = sum(pcts.values()) / len(pcts)
             trend = "↑" if role_now > avg * 1.15 else "↓" if role_now < avg * 0.85 else ""
+        # Don't bet against a role that's moving the other way.
+        if family != "td" and pos != "QB":
+            if side == "Under" and trend == "↑":
+                return {"prob": None, "note": "snaps rising, skip Under"}
+            if side == "Over" and trend == "↓":
+                return {"prob": None, "note": "snaps falling, skip Over"}
         bits = [f"hit {raw_hits}/{n}", f"last {last3}"]
         if role_now and pos != "QB":
             bits.append(f"snaps {role_now:.0%}{trend}")

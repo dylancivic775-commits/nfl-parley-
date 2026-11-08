@@ -2,7 +2,9 @@
 # Needs repo secrets ODDS_API_KEY and DISCORD_WEBHOOK.
 #
 # Times are UTC: 15:37 UTC is 10:37 AM Eastern in winter (11:37 AM in Sept/Oct),
-# before the 1 PM games. A full Sunday slate costs about 55-60 API credits.
+# before the 1 PM games. Fresh odds for a full Sunday slate cost about 55-60
+# API credits. Odds are saved, so any other run on the same day reuses them
+# for free (tick "fresh odds" on a manual run to pay for new ones).
 
 name: NFL parlay bot
 
@@ -10,6 +12,15 @@ on:
   schedule:
     - cron: "37 15 * * 0"   # Sunday morning
   workflow_dispatch:         # "Run workflow" button for extra runs
+    inputs:
+      fresh_odds:
+        description: "Pay for fresh odds instead of reusing today's (about 55 credits)"
+        type: boolean
+        default: false
+      exclude:
+        description: "Players or teams to leave out, comma-separated"
+        type: string
+        default: ""
 
 jobs:
   run:
@@ -20,6 +31,13 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+
+      - name: Restore today's saved odds
+        uses: actions/cache/restore@v4
+        with:
+          path: odds_cache.json
+          key: nfl-odds-${{ github.run_id }}
+          restore-keys: nfl-odds-
 
       # --mode safe   = parlays most likely to hit that pay --min-payout or more
       # --mode value  = bets where the book pays more than fair price (edge)
@@ -32,10 +50,21 @@ jobs:
           --min-payout 10
           --count 5
           --max-legs 3
+          --cache odds_cache.json
+          ${{ inputs.fresh_odds && ' ' || '--reuse-cache' }}
+          --exclude "$EXCLUDE"
           --webhook "$DISCORD_WEBHOOK"
         env:
           ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
           DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
+          EXCLUDE: ${{ inputs.exclude }}
+
+      - name: Save odds for free re-runs today
+        if: always() && hashFiles('odds_cache.json') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: odds_cache.json
+          key: nfl-odds-${{ github.run_id }}
 
       - name: Save the full report
         uses: actions/upload-artifact@v4

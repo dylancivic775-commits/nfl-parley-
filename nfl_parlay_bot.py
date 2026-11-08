@@ -479,6 +479,10 @@ def main() -> None:
                     help="safe mode: skip legs priced worse than this vs fair (default -5%%)")
     ap.add_argument("--min-leg-prob", type=float, default=0.40,
                     help="safe mode: skip legs less likely than this (default 0.40)")
+    ap.add_argument("--cache", help="file to save fetched odds in (for free re-runs)")
+    ap.add_argument("--reuse-cache", action="store_true",
+                    help="reuse odds in --cache if they were fetched today (no credits)")
+    ap.add_argument("--exclude", help="comma-separated players/teams to leave out")
     ap.add_argument("--no-research", action="store_true",
                     help="skip the stats/matchup/injury/weather research check")
     ap.add_argument("--no-weather", action="store_true", help="skip the weather forecast")
@@ -508,17 +512,36 @@ def main() -> None:
         sys.exit("--stake must be positive and --max-legs at least 1.")
     now = datetime.now(timezone.utc)
 
+    tz = local_tz(args.tz)
+    today = now.astimezone(tz).strftime("%Y-%m-%d")
+    slate = None
     if args.from_file:
         with open(args.from_file, encoding="utf-8") as f:
             slate = json.load(f)
-    else:
+    elif args.cache and args.reuse_cache and os.path.exists(args.cache):
+        try:
+            with open(args.cache, encoding="utf-8") as f:
+                cached = json.load(f)
+            if cached.get("date") == today:
+                slate = cached["slate"]
+                print(f"[cache] reusing odds fetched at {cached.get('fetched_at')} (no credits used)")
+        except (OSError, ValueError, KeyError) as e:
+            print(f"[cache] unreadable, fetching fresh: {e}")
+    if slate is None:
         key = args.api_key or os.environ.get("ODDS_API_KEY")
         if not key:
             sys.exit("No API key. Set ODDS_API_KEY or pass --api-key.")
         slate = fetch_slate(OddsApi(key), args.props, now, args.hours)
+        if args.cache:
+            with open(args.cache, "w", encoding="utf-8") as f:
+                json.dump({"date": today, "fetched_at": now.astimezone(tz).strftime("%I:%M %p"),
+                           "slate": slate}, f)
 
     my_books = {b.strip().lower() for b in args.books.split(",")} if args.books else None
     legs = find_legs(slate, my_books, args.min_books, now)
+    if args.exclude:
+        skip = [s.strip().lower() for s in args.exclude.split(",") if s.strip()]
+        legs = [l for l in legs if not any(s in l.label.lower() for s in skip)]
     dropped = 0
     if not args.no_research:
         from research import Research
