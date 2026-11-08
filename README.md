@@ -9,3 +9,7 @@ Before anything is picked, `research.py` checks every bet against this season's 
 - Extra run: Actions tab > NFL parlay bot > Run workflow.
 
 Edges are small and lines move fast, so bet soon after the alert. It does not place bets.
+
+## Live bet tracker
+
+`tracker.py` checks ESPN's free box scores every 10 minutes during NFL game windows (no Odds API credits) for the bets in `bets.json`, and posts to Discord when a leg hits or busts, a bet wins or loses, or the first TD is scored in a game you have a First TD bet on. Edit `bets.json` each week (or ask Claude to). Run "Live bet tracker" manually to post a full status.

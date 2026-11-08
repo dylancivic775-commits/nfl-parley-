@@ -1,0 +1,58 @@
+# Live bet tracker: every 10 minutes during NFL game windows, checks ESPN's
+# free box scores for the bets in bets.json and posts changes to Discord.
+# Uses no Odds API credits. Times are UTC (Eastern + 5 in winter).
+#
+# About 150 short runs a week, well inside GitHub's free 2,000 minutes/month.
+# GitHub sometimes starts scheduled runs a few minutes late.
+
+name: Live bet tracker
+
+on:
+  schedule:
+    - cron: "*/10 13-23 * * 0"   # Sunday 8 AM - 7 PM Eastern
+    - cron: "*/10 0-4 * * 1"     # Sunday night game
+    - cron: "*/10 0-4 * * 2"     # Monday night game
+    - cron: "*/10 0-4 * * 5"     # Thursday night game
+  workflow_dispatch:
+    inputs:
+      full_status:
+        description: "Post the full status of every bet now"
+        type: boolean
+        default: true
+
+concurrency:
+  group: live-tracker
+  cancel-in-progress: false
+
+jobs:
+  track:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Restore what was already announced
+        uses: actions/cache/restore@v4
+        with:
+          path: tracker_state.json
+          key: tracker-${{ github.run_id }}
+          restore-keys: tracker-
+
+      - name: Check games and post changes
+        run: >
+          python tracker.py
+          --webhook "$DISCORD_WEBHOOK"
+          ${{ inputs.full_status && '--full' || '' }}
+        env:
+          DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
+
+      - name: Remember what was announced
+        if: always() && hashFiles('tracker_state.json') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: tracker_state.json
+          key: tracker-${{ github.run_id }}

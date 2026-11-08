@@ -1,0 +1,41 @@
+[
+  {
+    "name": "Kyle Williams + Chiefs",
+    "stake": 5,
+    "payout": 9.61,
+    "legs": [
+      {"type": "prop", "player": "Kyle Williams", "team": "New England Patriots",
+       "stat": "receptions", "side": "under", "line": 1.5},
+      {"type": "ml", "team": "Kansas City Chiefs"}
+    ]
+  },
+  {
+    "name": "Higgins + Waddle",
+    "stake": 5,
+    "payout": 14.35,
+    "legs": [
+      {"type": "prop", "player": "Elijah Higgins", "team": "Arizona Cardinals",
+       "stat": "receptions", "side": "over", "line": 1.5},
+      {"type": "prop", "player": "Jaylen Waddle", "team": "Denver Broncos",
+       "stat": "receptions", "side": "under", "line": 4.5}
+    ]
+  },
+  {
+    "name": "Smith-Njigba first TD (boosted)",
+    "stake": 10,
+    "payout": 67.50,
+    "legs": [
+      {"type": "first_td", "player": "Jaxon Smith-Njigba", "team": "Seattle Seahawks"}
+    ]
+  },
+  {
+    "name": "Kalif Raymond + Bears SGP",
+    "stake": 2,
+    "payout": 3.99,
+    "legs": [
+      {"type": "prop", "player": "Kalif Raymond", "team": "Chicago Bears",
+       "stat": "receptions", "side": "over", "line": 1.5},
+      {"type": "ml", "team": "Chicago Bears"}
+    ]
+  }
+]
