@@ -5,7 +5,7 @@ Every Sunday morning, GitHub Actions runs `nfl_parlay_bot.py`. In `--mode safe` 
 Before anything is picked, `research.py` checks every bet against this season's stats (free nflverse data): the player's game logs, recent snap share, the opponent's defense against his position, the team's Vegas-implied points, the injury report and the weather forecast. Props the stats don't support at their price are thrown out; game lines are checked with a simple team rating model.
 
 - Secrets: `ODDS_API_KEY` and `DISCORD_WEBHOOK` (Settings > Secrets and variables > Actions).
-- Settings: edit `--books`, `--stake`, `--count` and `--max-legs` in `.github/workflows/nfl-bot.yml`.
+- Settings: edit `--books` (currently FanDuel only), `--stake`, `--count` and `--max-legs` in `.github/workflows/nfl-bot.yml`.
 - Extra run: Actions tab > NFL parlay bot > Run workflow.
 
 Edges are small and lines move fast, so bet soon after the alert. It does not place bets.

@@ -26,7 +26,7 @@ jobs:
       - name: Find parlays and send to Discord
         run: >
           python nfl_parlay_bot.py
-          --books draftkings,fanduel
+          --books fanduel
           --mode safe
           --stake 5
           --min-payout 10
