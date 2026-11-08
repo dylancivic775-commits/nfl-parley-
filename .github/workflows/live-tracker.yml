@@ -8,11 +8,8 @@
 name: Live bet tracker
 
 on:
-  schedule:
-    - cron: "*/10 13-23 * * 0"   # Sunday 8 AM - 7 PM Eastern
-    - cron: "*/10 0-4 * * 1"     # Sunday night game
-    - cron: "*/10 0-4 * * 2"     # Monday night game
-    - cron: "*/10 0-4 * * 5"     # Thursday night game
+  # Schedule is off: ESPN blocks automated requests from GitHub, so this needs
+  # a stats source that allows them before it can run on its own.
   workflow_dispatch:
     inputs:
       full_status:
