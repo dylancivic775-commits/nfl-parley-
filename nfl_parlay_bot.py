@@ -185,7 +185,7 @@ def find_legs(events: list, my_books: Optional[set], min_books: int,
 def build_parlays(legs: List[Leg], max_legs: int, pool: int, min_edge: float) -> Dict[str, List[Parlay]]:
     by_book: Dict[str, List[Leg]] = {}
     for l in legs:
-        if l.edge >= min_edge:
+        if l.edge > 0 and l.edge >= min_edge:  # zero-edge legs add risk, not value
             by_book.setdefault(l.book, []).append(l)
 
     out = {}
@@ -239,8 +239,16 @@ def make_report(legs, parlays, args, now) -> str:
 
 def send_webhook(url: str, text: str) -> None:
     text = text if len(text) <= 1900 else text[:1880] + "\n...(see report file)"
-    data = json.dumps({"content": f"```\n{text}\n```", "text": f"```{text}```"}).encode()
-    req = urllib.request.Request(url, data=data, headers={"Content-Type": "application/json"})
+    if "hooks.slack.com" in url:
+        payload = {"text": f"```{text}```"}
+    else:
+        payload = {"content": f"```\n{text}\n```"}  # Discord
+    req = urllib.request.Request(
+        url,
+        data=json.dumps(payload).encode(),
+        # Discord blocks Python's default User-Agent with a 403
+        headers={"Content-Type": "application/json", "User-Agent": "nfl-parlay-bot/1.0"},
+    )
     try:
         urllib.request.urlopen(req, timeout=15).close()
         print("[webhook] sent")
