@@ -1,4 +1,4 @@
-# Runs nfl_parlay_bot.py every Sunday morning and posts up to 5 value bets to Discord.
+# Runs nfl_parlay_bot.py every Sunday morning and posts 5 parlays to Discord.
 # Needs repo secrets ODDS_API_KEY and DISCORD_WEBHOOK.
 #
 # Times are UTC: 15:37 UTC is 10:37 AM Eastern in winter (11:37 AM in Sept/Oct),
@@ -21,12 +21,15 @@ jobs:
         with:
           python-version: "3.12"
 
-      # Change --books, --stake, --count or --max-legs (1 = singles only).
-      - name: Find value bets and send to Discord
+      # --mode safe   = parlays most likely to hit that pay --min-payout or more
+      # --mode value  = bets where the book pays more than fair price (edge)
+      - name: Find parlays and send to Discord
         run: >
           python nfl_parlay_bot.py
           --books draftkings,fanduel
+          --mode safe
           --stake 5
+          --min-payout 10
           --count 5
           --max-legs 3
           --webhook "$DISCORD_WEBHOOK"

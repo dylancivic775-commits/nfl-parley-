@@ -287,6 +287,32 @@ def build_bets(legs: List[Leg], max_legs: int, min_leg_edge: float, max_leg_edge
     return bets
 
 
+def build_safe(legs: List[Leg], min_mult: float, max_legs: int, min_leg_value: float,
+               min_leg_prob: float) -> List[Bet]:
+    """Parlays most likely to hit that still pay at least min_mult times the stake."""
+    by_book: Dict[str, List[Leg]] = {}
+    for l in legs:
+        # skip legs the book prices badly; they lower your odds of profit for nothing
+        if l.prob >= min_leg_prob and l.edge >= min_leg_value:
+            by_book.setdefault(l.book, []).append(l)
+    bets = []
+    for book_legs in by_book.values():
+        book_legs.sort(key=lambda l: l.prob, reverse=True)
+        pool2 = book_legs[:400]
+        pool3 = [l for l in pool2 if l.prob >= 0.60][:80]  # 3 legs only work with strong favorites
+        for n, pool in ((2, pool2), (3, pool3)):
+            if n > max_legs:
+                break
+            for combo in itertools.combinations(pool, n):
+                if len({l.event_id for l in combo}) < n:
+                    continue
+                b = Bet(combo)
+                if b.decimal >= min_mult:
+                    bets.append(b)
+    bets.sort(key=lambda b: (b.prob, b.edge), reverse=True)
+    return bets
+
+
 def pick_diverse(ranked: List[Bet], n: int) -> List[Bet]:
     chosen: List[Bet] = []
     used_games, used_legs = set(), set()
@@ -314,27 +340,37 @@ def local_tz(name: str):
         return timezone.utc
 
 
-def make_report(picks: List[Bet], stake: float, tz, now: datetime) -> str:
-    lines = [f"NFL VALUE BETS - {now.astimezone(tz).strftime('%a %b %d')}"]
-    if not picks:
-        lines.append("No bets with an edge right now. Skipping is the winning move today.")
-        return "\n".join(lines)
-    lines.append(f"Books paying more than fair price. ${stake:g} each, best edge first.")
+def make_report(picks: List[Bet], stake: float, tz, now: datetime, mode: str, min_payout: float) -> str:
+    day = now.astimezone(tz).strftime('%a %b %d')
+    if mode == "safe":
+        lines = [f"NFL SAFEST PARLAYS - {day}"]
+        if not picks:
+            lines.append(f"No parlays paying ${min_payout:g}+ found right now.")
+            return "\n".join(lines)
+        lines.append(f"Most likely to hit while paying ${min_payout:g}+ on ${stake:g}. "
+                     f"Safest first.")
+    else:
+        lines = [f"NFL VALUE BETS - {day}"]
+        if not picks:
+            lines.append("No bets with an edge right now. Skipping is the winning move today.")
+            return "\n".join(lines)
+        lines.append(f"Books paying more than fair price. ${stake:g} each, best edge first.")
     for i, b in enumerate(picks, 1):
         kind = "Single" if len(b.legs) == 1 else f"{len(b.legs)}-leg"
         book = BOOK_NAMES.get(b.book, b.book)
         lines.append("")
+        extra = f"  |  edge {b.edge:+.1%}" if mode == "value" else ""
         lines.append(f"{i}) {kind} {book}  {dec_to_am(b.decimal)}  ${stake:g} -> "
-                     f"${stake * b.decimal:.2f}  |  {b.prob:.0%} to hit  |  edge {b.edge:+.1%}")
+                     f"${stake * b.decimal:.2f}  |  {b.prob:.0%} to hit{extra}")
         for l in b.legs:
             when = l.kickoff.astimezone(tz).strftime("%-I:%M %p")
-            lines.append(f"   - {l.label} ({fmt_am(l.price)}, fair {dec_to_am(1 / l.prob)} "
-                         f"per {l.source})  {l.game}, {when}")
+            fair = f", fair {dec_to_am(1 / l.prob)} per {l.source}" if mode == "value" else ""
+            lines.append(f"   - {l.label} ({fmt_am(l.price)}{fair})  {l.game}, {when}")
     hits = sum(b.prob for b in picks)
-    profit = sum(b.edge * stake for b in picks)
-    lines += ["", f"Expect about {hits:.1f} of {len(picks)} to hit. Expected profit: "
-                  f"{profit:+.2f} on ${stake * len(picks):g} (over many Sundays, not each one).",
-              "Bet soon: edges disappear as lines move. Check the price matches first."]
+    back = sum(b.prob * b.decimal * stake for b in picks)
+    lines += ["", f"Expect about {hits:.1f} of {len(picks)} to hit. Average return: "
+                  f"${back:.2f} on ${stake * len(picks):g} (over many Sundays, not each one).",
+              "Odds move. Check the price in the app matches before betting."]
     return "\n".join(lines)
 
 
@@ -363,6 +399,14 @@ def main() -> None:
     ap.add_argument("--api-key", help="The Odds API key (or set ODDS_API_KEY)")
     ap.add_argument("--books", help="books you bet at, e.g. draftkings,fanduel")
     ap.add_argument("--props", default=DEFAULT_PROPS, help="prop markets ('' for none)")
+    ap.add_argument("--mode", choices=["safe", "value"], default="safe",
+                    help="safe = most likely parlays paying --min-payout; value = best edges")
+    ap.add_argument("--min-payout", type=float, default=10.0,
+                    help="safe mode: minimum total payout if it hits (default 10)")
+    ap.add_argument("--min-leg-value", type=float, default=-0.05,
+                    help="safe mode: skip legs priced worse than this vs fair (default -5%%)")
+    ap.add_argument("--min-leg-prob", type=float, default=0.40,
+                    help="safe mode: skip legs less likely than this (default 0.40)")
     ap.add_argument("--stake", type=float, default=5.0, help="stake per bet (default 5)")
     ap.add_argument("--count", type=int, default=5, help="max bets to send (default 5)")
     ap.add_argument("--max-legs", type=int, default=3, help="1 = singles only (default 3)")
@@ -393,13 +437,18 @@ def main() -> None:
 
     my_books = {b.strip().lower() for b in args.books.split(",")} if args.books else None
     legs = find_legs(slate, my_books, args.min_books, now)
-    bets = build_bets(legs, args.max_legs, args.min_leg_edge, args.max_leg_edge,
-                      args.min_prob, args.pool)
+    if args.mode == "safe":
+        if args.min_payout <= args.stake:
+            sys.exit("--min-payout must be more than --stake.")
+        bets = build_safe(legs, args.min_payout / args.stake, args.max_legs,
+                          args.min_leg_value, args.min_leg_prob)
+    else:
+        bets = build_bets(legs, args.max_legs, args.min_leg_edge, args.max_leg_edge,
+                          args.min_prob, args.pool)
     picks = pick_diverse(bets, args.count)
-    n_edge = sum(1 for l in legs if args.min_leg_edge <= l.edge <= args.max_leg_edge)
-    print(f"[legs] {len(legs)} priced, {n_edge} with an edge, {len(bets)} possible bets")
+    print(f"[legs] {len(legs)} priced, {len(bets)} possible bets")
 
-    report = make_report(picks, args.stake, local_tz(args.tz), now)
+    report = make_report(picks, args.stake, local_tz(args.tz), now, args.mode, args.min_payout)
     print(report)
     os.makedirs(args.out_dir, exist_ok=True)
     path = os.path.join(args.out_dir, f"nfl_{now.strftime('%Y%m%d_%H%M')}.txt")
