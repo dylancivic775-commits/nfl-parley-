@@ -23,14 +23,27 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Restore today's saved first-TD odds
+        uses: actions/cache/restore@v4
+        with:
+          path: first_td_cache.json
+          key: first-td-${{ github.run_id }}
+          restore-keys: first-td-
       - name: Find first TD bets and send to Discord
         run: >
           python first_td.py
           --boost "$BOOST"
           --stake "$STAKE"
+          --cache first_td_cache.json
           --webhook "$DISCORD_WEBHOOK"
         env:
           ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
           DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
           BOOST: ${{ inputs.boost }}
           STAKE: ${{ inputs.stake }}
+      - name: Save first-TD odds for free re-runs today
+        if: always() && hashFiles('first_td_cache.json') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: first_td_cache.json
+          key: first-td-${{ github.run_id }}

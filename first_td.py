@@ -14,12 +14,13 @@ Fair chance for each player blends two things:
     x his share of his team's offensive TDs this season. Players listed Out
     or Doubtful are dropped.
 
-Cost: 1 credit per game.
+Cost: 1 credit per game, once per day (odds are saved for re-runs).
 
   python3 first_td.py --boost 0.25 --stake 10 --webhook URL
 """
 
 import argparse
+import json
 import os
 import statistics
 import sys
@@ -30,6 +31,7 @@ from research import Research, TEAM_ABBR, norm_name, _num
 
 MARKET = "player_1st_td"
 LISTED_SHARE = 0.92   # share of first TDs that go to listed (offensive) players
+SHRINK = 8.0          # how many "team TDs" of market belief to blend into his share
 
 
 def team_td_shares(R: Research) -> tuple:
@@ -52,6 +54,9 @@ def main() -> None:
     ap.add_argument("--top", type=int, default=5)
     ap.add_argument("--hours", type=float, default=14)
     ap.add_argument("--research-weight", type=float, default=0.5)
+    ap.add_argument("--min-prob", type=float, default=0.06,
+                    help="skip players under this fair chance (default 6%%, about +1400)")
+    ap.add_argument("--cache", help="file to save first-TD odds in (free re-runs same day)")
     ap.add_argument("--webhook")
     ap.add_argument("--tz", default="America/New_York")
     args = ap.parse_args()
@@ -71,10 +76,26 @@ def main() -> None:
     R = Research(season, weather=False)
     player_tds, team_tds, player_team = team_td_shares(R)
 
+    # Reuse today's saved odds if we have them (no credits).
+    today = now.astimezone(tz).strftime("%Y-%m-%d")
+    saved = {}
+    if args.cache and os.path.exists(args.cache):
+        try:
+            with open(args.cache, encoding="utf-8") as f:
+                c = json.load(f)
+            if c.get("date") == today:
+                saved = c.get("odds", {})
+        except (OSError, ValueError):
+            pass
+
     picks = []
     for ev in events:
-        data = api.get(f"/events/{ev['id']}/odds", regions="us", markets=MARKET,
-                       oddsFormat="american")
+        if ev["id"] in saved:
+            data = saved[ev["id"]]
+        else:
+            data = api.get(f"/events/{ev['id']}/odds", regions="us", markets=MARKET,
+                           oddsFormat="american")
+            saved[ev["id"]] = data
         kickoff = datetime.fromisoformat(ev["commence_time"].replace("Z", "+00:00"))
         game = R.find_game(ev["home_team"], ev["away_team"], kickoff)
         fair_by_book, prices = {}, {}
@@ -96,6 +117,8 @@ def main() -> None:
             if args.book not in prices.get(player, {}) or len(by_book) < 3:
                 continue
             mkt = statistics.median(by_book.values())
+            if mkt < args.min_prob:
+                continue  # deep longshots: books' margins are huge and samples tiny
             k = norm_name(player)
             team = player_team.get(k)
             research = None
@@ -109,7 +132,11 @@ def main() -> None:
                 ot = R.implied_total(game, opp)
                 if tt and ot:
                     team_first = tt / (tt + ot) * LISTED_SHARE
-                    share = (player_tds.get(k, 0.0) + 0.5) / (team_tds.get(team, 0.0) + 5)
+                    # His share of team TDs this season, pulled toward the share the
+                    # market implies so a few lucky TDs can't dominate.
+                    market_share = min(mkt / team_first, 0.6)
+                    share = ((player_tds.get(k, 0.0) + SHRINK * market_share)
+                             / (team_tds.get(team, 0.0) + SHRINK))
                     research = team_first * share
                     note = (f"{player_tds.get(k, 0):g} of {team} {team_tds.get(team, 0):g} TDs"
                             f" | team first {team_first / LISTED_SHARE:.0%}"
@@ -125,7 +152,7 @@ def main() -> None:
 
     picks.sort(reverse=True)
     lines = [f"FIRST TD SCORER - {BOOK_NAMES.get(args.book, args.book)} {args.boost:.0%} boost, ${args.stake:g} max",
-             "Ranked by value with the boost applied. Long shots: most of these lose."]
+             "Ranked by value with the boost applied. Even the best hit less than 1 in 5."]
     for i, (e, player, price, boosted, p, note, game, ko) in enumerate(picks[: args.top], 1):
         lines += ["", f"{i}) {player}  {fmt_am(price)} -> {dec_to_am(boosted)} boosted  |  "
                       f"${args.stake:g} wins ${args.stake * (boosted - 1):.2f}",
@@ -134,6 +161,9 @@ def main() -> None:
                   f"   {game}, {ko.astimezone(tz).strftime('%-I:%M %p')}"]
     if not picks:
         lines.append("No First TD odds found for FanDuel.")
+    if args.cache:
+        with open(args.cache, "w", encoding="utf-8") as f:
+            json.dump({"date": today, "odds": saved}, f)
     if api.remaining is not None:
         print(f"[api] credits remaining: {api.remaining:g}")
     report = "\n".join(lines)
