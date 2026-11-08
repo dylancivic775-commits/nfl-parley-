@@ -2,7 +2,7 @@
 # Needs repo secrets ODDS_API_KEY and DISCORD_WEBHOOK.
 #
 # Times are UTC: 15:37 UTC is 10:37 AM Eastern in winter (11:37 AM in Sept/Oct),
-# before the 1 PM games. A full Sunday slate costs about 70 API credits.
+# before the 1 PM games. A full Sunday slate costs about 55-60 API credits.
 
 name: NFL parlay bot
 

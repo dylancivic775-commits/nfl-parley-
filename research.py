@@ -298,8 +298,10 @@ class Research:
         # Per-game values, scaled to his current role (snap share, last 2 games).
         values = []
         pcts = {w: _num(snaps[w]["offense_pct"]) for w in snaps}
-        recent = [pcts[w] for w in sorted(pcts)[-2:]]
-        role_now = sum(recent) / len(recent) if recent else None
+        # Current role = median snap share of his last 3 games, so one game cut
+        # short (injury, blowout) doesn't swing the projection.
+        recent = sorted(pcts[w] for w in sorted(pcts)[-3:])
+        role_now = recent[len(recent) // 2] if recent else None
         for w in weeks:
             v = sum(_num(stats.get(w, {}).get(c)) for c in cols)
             scale = 1.0
@@ -350,7 +352,7 @@ class Research:
             bits.append(f"wind {wind:.0f}mph")
         if status:
             bits.append(status)
-        return {"prob": clip(prob, 0.01, 0.99), "note": " | ".join(bits)}
+        return {"prob": clip(prob, 0.01, 0.99), "note": " | ".join(bits), "n": n}
 
     # --------------------------------------------------------- team model --
 

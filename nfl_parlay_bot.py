@@ -30,8 +30,8 @@ Run it
   python3 nfl_parlay_bot.py --max-legs 1                  # singles only
   python3 nfl_parlay_bot.py --from-file sample.json       # offline test
 
-Credits per run: 3 (US game lines) + 3 (Pinnacle game lines) + about 5 per
-game for props, so roughly 70 for a full Sunday.
+Credits per run: 3 (US game lines) + 3 (Pinnacle game lines) + about 4 per
+game for props, so roughly 55-60 for a full Sunday.
 """
 
 import argparse
@@ -50,8 +50,9 @@ from typing import Dict, List, Optional
 BASE = "https://api.the-odds-api.com/v4/sports/americanfootball_nfl"
 HEADERS = {"User-Agent": "nfl-parlay-bot/3.0", "Accept": "application/json"}
 GAME_MARKETS = "h2h,spreads,totals"
-DEFAULT_PROPS = ("player_pass_yds,player_rush_yds,player_reception_yds,"
-                 "player_receptions,player_anytime_td")
+# Anytime TD is left out: most books post only the "Yes" side, so its price
+# can't be checked, and it would cost credits for nothing.
+DEFAULT_PROPS = "player_pass_yds,player_rush_yds,player_reception_yds,player_receptions"
 SHARP = "pinnacle"
 STAT = {
     "player_pass_yds": "pass yds", "player_rush_yds": "rush yds",
@@ -279,7 +280,12 @@ def apply_research(legs: List[Leg], research, prop_weight: float, line_weight: f
             continue
         w = line_weight if is_line else prop_weight
         l.research_prob = rp
-        l.prob = (1 - w) * l.market_prob + w * rp
+        # A handful of games is a small sample, and picking the best-looking
+        # players out of hundreds exaggerates them. So for the probability we
+        # rank and display, pull research toward the market by sample size.
+        n = res.get("n", 8)
+        rp_shrunk = l.market_prob + (rp - l.market_prob) * n / (n + 8)
+        l.prob = (1 - w) * l.market_prob + w * rp_shrunk
         l.note = res["note"]
         kept.append(l)
     return kept, dropped
