@@ -119,10 +119,15 @@ def merge_books(ev: dict, bookmakers: list) -> None:
             have[b["key"]] = b
 
 
-def fetch_slate(api: OddsApi, props: str, now: datetime, hours: float) -> list:
+def fetch_slate(api: OddsApi, props: str, now: datetime, hours: float,
+                game_filter: Optional[str] = None) -> list:
     window = {"commenceTimeFrom": iso(now), "commenceTimeTo": iso(now + timedelta(hours=hours))}
     slate: Dict[str, dict] = {}
+    wanted = [g.strip().lower() for g in (game_filter or "").split(",") if g.strip()]
     for ev in api.get("/events", **window):  # free call
+        teams = f"{ev['home_team']} {ev['away_team']}".lower()
+        if wanted and not any(w in teams for w in wanted):
+            continue  # only pay for the game(s) asked for
         slate[ev["id"]] = {**ev, "bookmakers": []}
     print(f"[api] {len(slate)} games in the next {hours:g} hours")
     if not slate:
@@ -308,17 +313,23 @@ def apply_research(legs: List[Leg], research, prop_weight: float, line_weight: f
 @dataclass
 class Bet:
     legs: tuple
+    boost: float = 0.0   # profit boost, e.g. 0.30 for 30%
 
     @property
     def book(self) -> str:
         return self.legs[0].book
 
     @property
-    def decimal(self) -> float:
+    def raw_decimal(self) -> float:
         d = 1.0
         for l in self.legs:
             d *= l.decimal
         return d
+
+    @property
+    def decimal(self) -> float:
+        """Payout multiple including any profit boost."""
+        return 1 + (self.raw_decimal - 1) * (1 + self.boost)
 
     @property
     def prob(self) -> float:
@@ -354,9 +365,20 @@ def build_bets(legs: List[Leg], max_legs: int, min_leg_edge: float, max_leg_edge
     return bets
 
 
+def compatible(combo, same_game: bool) -> bool:
+    """Across games: one leg per game. Same game: no two legs on the same market
+    for the same player/team (no Over+Under, no both moneylines, no two lines)."""
+    if not same_game:
+        return len({l.event_id for l in combo}) == len(combo)
+    keys = {(l.event_id, l.market, l.player) for l in combo}
+    return len(keys) == len(combo)
+
+
 def build_safe(legs: List[Leg], min_mult: float, max_legs: int, min_leg_value: float,
-               min_leg_prob: float) -> List[Bet]:
-    """Parlays most likely to hit that still pay at least min_mult times the stake."""
+               min_leg_prob: float, min_legs: int = 2, same_game: bool = False,
+               boost: float = 0.0, rank: str = "safe", min_prob: float = 0.0) -> List[Bet]:
+    """Parlays most likely to hit that still pay at least min_mult times the stake
+    (rank="safe"), or the best value with any boost applied (rank="value")."""
     by_book: Dict[str, List[Leg]] = {}
     for l in legs:
         # skip legs the book prices badly; they lower your odds of profit for nothing
@@ -366,17 +388,20 @@ def build_safe(legs: List[Leg], min_mult: float, max_legs: int, min_leg_value: f
     for book_legs in by_book.values():
         book_legs.sort(key=lambda l: l.prob, reverse=True)
         pool2 = book_legs[:400]
-        pool3 = [l for l in pool2 if l.prob >= 0.60][:80]  # 3 legs only work with strong favorites
-        for n, pool in ((2, pool2), (3, pool3)):
-            if n > max_legs:
-                break
+        pool3 = [l for l in pool2 if l.prob >= (0.50 if same_game else 0.60)][:80]
+        for n, pool in ((1, pool2), (2, pool2), (3, pool3)):
+            if n < min_legs or n > max_legs:
+                continue
             for combo in itertools.combinations(pool, n):
-                if len({l.event_id for l in combo}) < n:
+                if not compatible(combo, same_game):
                     continue
-                b = Bet(combo)
-                if b.decimal >= min_mult:
+                b = Bet(combo, boost)
+                if b.decimal >= min_mult and b.prob >= min_prob:
                     bets.append(b)
-    bets.sort(key=lambda b: (b.prob, b.edge), reverse=True)
+    if rank == "value":
+        bets.sort(key=lambda b: (b.edge, b.prob), reverse=True)
+    else:
+        bets.sort(key=lambda b: (b.prob, b.edge), reverse=True)
     return bets
 
 
@@ -427,8 +452,12 @@ def make_report(picks: List[Bet], stake: float, tz, now: datetime, mode: str, mi
         kind = "Single" if len(b.legs) == 1 else f"{len(b.legs)}-leg"
         book = BOOK_NAMES.get(b.book, b.book)
         lines.append("")
-        extra = f"  |  edge {b.edge:+.1%}" if mode == "value" else ""
-        lines.append(f"{i}) {kind} {book}  {dec_to_am(b.decimal)}  ${stake:g} -> "
+        if len(b.legs) > 1 and len({l.event_id for l in b.legs}) == 1:
+            kind = f"{len(b.legs)}-leg SGP"
+        extra = f"  |  edge {b.edge:+.1%}" if (mode == "value" or b.boost) else ""
+        odds = (f"{dec_to_am(b.raw_decimal)} -> {dec_to_am(b.decimal)} w/ {b.boost:.0%} boost"
+                if b.boost else dec_to_am(b.decimal))
+        lines.append(f"{i}) {kind} {book}  {odds}  ${stake:g} -> "
                      f"${stake * b.decimal:.2f}  |  {b.prob:.0%} to hit{extra}")
         for l in b.legs:
             when = l.kickoff.astimezone(tz).strftime("%-I:%M %p")
@@ -507,6 +536,14 @@ def main() -> None:
                     help="how much research counts vs the market for game lines (default 0.25)")
     ap.add_argument("--line-tolerance", type=float, default=0.20,
                     help="drop a game line if the team model is this far below its price (default 0.20)")
+    ap.add_argument("--game", help="only these games, e.g. 'Bills' or 'Bills,Chiefs' (saves credits)")
+    ap.add_argument("--same-game", action="store_true",
+                    help="allow legs from the same game (same-game parlays)")
+    ap.add_argument("--min-legs", type=int, default=2, help="fewest legs per parlay (default 2)")
+    ap.add_argument("--boost", type=float, default=0.0, help="profit boost, e.g. 0.30 for 30%%")
+    ap.add_argument("--rank", choices=["safe", "value"], default="safe",
+                    help="safe mode: rank by chance to hit (safe) or value incl. boost (value)")
+    ap.add_argument("--title", help="custom heading for the Discord message")
     ap.add_argument("--stake", type=float, default=5.0, help="stake per bet (default 5)")
     ap.add_argument("--count", type=int, default=5, help="max bets to send (default 5)")
     ap.add_argument("--max-legs", type=int, default=3, help="1 = singles only (default 3)")
@@ -545,7 +582,7 @@ def main() -> None:
         key = args.api_key or os.environ.get("ODDS_API_KEY")
         if not key:
             sys.exit("No API key. Set ODDS_API_KEY or pass --api-key.")
-        slate = fetch_slate(OddsApi(key), args.props, now, args.hours)
+        slate = fetch_slate(OddsApi(key), args.props, now, args.hours, args.game)
         if args.cache:
             with open(args.cache, "w", encoding="utf-8") as f:
                 json.dump({"date": today, "fetched_at": now.astimezone(tz).strftime("%I:%M %p"),
@@ -577,7 +614,9 @@ def main() -> None:
         if args.min_payout <= args.stake:
             sys.exit("--min-payout must be more than --stake.")
         bets = build_safe(legs, args.min_payout / args.stake, args.max_legs,
-                          args.min_leg_value, args.min_leg_prob)
+                          args.min_leg_value, args.min_leg_prob, min_legs=args.min_legs,
+                          same_game=args.same_game, boost=args.boost, rank=args.rank,
+                          min_prob=args.min_prob)
     else:
         bets = build_bets(legs, args.max_legs, args.min_leg_edge, args.max_leg_edge,
                           args.min_prob, args.pool)
@@ -586,6 +625,16 @@ def main() -> None:
 
     report = make_report(picks, args.stake, local_tz(args.tz), now, args.mode, args.min_payout,
                          dropped)
+    head = report.split("\n")
+    if args.title:
+        head[0] = args.title
+    if args.mode == "safe" and args.rank == "value" and picks and len(head) > 1:
+        head[1] = (f"Best value{' with the boost' if args.boost else ''}, each at least "
+                   f"{args.min_prob:.0%} to hit. ${args.stake:g} each.")
+    if args.same_game and picks:
+        head.insert(2, "Same-game parlays: FanDuel prices these together, so its odds may "
+                       "differ a little from the legs multiplied. Check the slip.")
+    report = "\n".join(head)
     print(report)
     os.makedirs(args.out_dir, exist_ok=True)
     path = os.path.join(args.out_dir, f"nfl_{now.strftime('%Y%m%d_%H%M')}.txt")

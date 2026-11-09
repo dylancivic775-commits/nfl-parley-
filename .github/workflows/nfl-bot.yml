@@ -21,6 +21,10 @@ on:
         description: "Players or teams to leave out, comma-separated"
         type: string
         default: ""
+      extra:
+        description: "Extra options, e.g. --game Bills --same-game (override the defaults)"
+        type: string
+        default: ""
 
 jobs:
   run:
@@ -54,6 +58,7 @@ jobs:
           ${{ inputs.fresh_odds && ' ' || '--reuse-cache' }}
           --exclude "$EXCLUDE"
           --webhook "$DISCORD_WEBHOOK"
+          ${{ inputs.extra }}
         env:
           ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
           DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
