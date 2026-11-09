@@ -75,6 +75,8 @@ PROP_STATS = {
     "player_receptions": (["receptions"], "rec"),
     "player_anytime_td": (["rushing_tds", "receiving_tds"], "td"),
 }
+for _k in list(PROP_STATS):  # alternate lines grade the same stat
+    PROP_STATS[_k + "_alternate"] = PROP_STATS[_k]
 
 SUFFIXES = {"jr", "sr", "ii", "iii", "iv", "v"}
 ATHENA_ALIASES = {"LA": "LAR", "WAS": "WSH", "JAX": "JAC"}

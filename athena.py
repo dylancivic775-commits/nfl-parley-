@@ -36,6 +36,8 @@ STAT_NAMES = {
     "player_pass_tds": "Passing touchdowns",
     "player_pass_completions": "Completions",
 }
+for _k in list(STAT_NAMES):
+    STAT_NAMES[_k + "_alternate"] = STAT_NAMES[_k]
 COUNT_STATS = {"Receptions", "Carries", "Passing touchdowns", "Completions",
                "Receiving touchdowns", "Rushing touchdowns"}
 SUFFIXES = {"jr", "sr", "ii", "iii", "iv", "v"}

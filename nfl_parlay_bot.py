@@ -50,6 +50,10 @@ from typing import Dict, List, Optional
 BASE = "https://api.the-odds-api.com/v4/sports/americanfootball_nfl"
 HEADERS = {"User-Agent": "nfl-parlay-bot/3.0", "Accept": "application/json"}
 GAME_MARKETS = "h2h,spreads,totals"
+# Alternate lines ("X+" ladders). FanDuel usually posts only the Over side,
+# so their cut can't be measured; assume ~7% and shave it off.
+ALT_MARKETS = "player_receptions_alternate,player_reception_yds_alternate,player_rush_yds_alternate,player_pass_yds_alternate"
+ALT_HAIRCUT = 0.93
 # Anytime TD is left out: most books post only the "Yes" side, so its price
 # can't be checked, and it would cost credits for nothing.
 # In priority order: if credits run short, the last ones are dropped first.
@@ -208,7 +212,11 @@ def describe(market: str, player: str, side: str, point) -> str:
         return f"{side} {point:g} total"
     if market == "player_anytime_td":
         return f"{player} anytime TD" if side == "Yes" else f"{player} NO TD"
-    stat = STAT.get(market, market.replace("player_", "").replace("_", " "))
+    alt = market.endswith("_alternate")
+    base = market[: -len("_alternate")] if alt else market
+    stat = STAT.get(base, base.replace("player_", "").replace("_", " "))
+    if alt and side == "Over" and point is not None:
+        return f"{player} {int(point + 0.5)}+ {stat} (alt)"
     line = f" {point:g}" if point is not None else ""
     return f"{player} {side}{line} {stat}"
 
@@ -238,13 +246,16 @@ def find_legs(slate: list, my_books: Optional[set], min_books: int, now: datetim
                         gk = (o.get("description", ""), o.get("point"))
                     groups.setdefault(gk, []).append(o)
                 for outs in groups.values():
-                    if len(outs) != 2:
-                        continue  # one-sided lines can't have the cut measured
                     implied = [1 / am_to_dec(o["price"]) for o in outs]
-                    total = sum(implied)
-                    for o, p in zip(outs, implied):
+                    if len(outs) == 2:
+                        fairs = [p / sum(implied) for p in implied]
+                    elif len(outs) == 1 and market.endswith("_alternate") and outs[0]["name"] == "Over":
+                        fairs = [implied[0] * ALT_HAIRCUT]  # one-sided alt line
+                    else:
+                        continue  # other one-sided lines can't have the cut measured
+                    for o, p in zip(outs, fairs):
                         key = (market, o.get("description", ""), o["name"], o.get("point"))
-                        fair.setdefault(key, {})[bk["key"]] = p / total
+                        fair.setdefault(key, {})[bk["key"]] = p
                         prices.setdefault(key, {})[bk["key"]] = o["price"]
 
         for key, by_book in fair.items():
@@ -372,6 +383,12 @@ def compatible(combo, same_game: bool) -> bool:
     for the same player/team (no Over+Under, no both moneylines, no two lines)."""
     if not same_game:
         return len({l.event_id for l in combo}) == len(combo)
+    players = [l.player for l in combo if l.player]
+    if len(players) != len(set(players)):
+        return False  # one leg per player (no Over+Under, no main+alt)
+    lines = [l for l in combo if l.market in ("h2h", "spreads")]
+    if len(lines) > 1:
+        return False  # one side/spread per game
     keys = {(l.event_id, l.market, l.player) for l in combo}
     return len(keys) == len(combo)
 
@@ -547,6 +564,8 @@ def main() -> None:
                     help="safe mode: rank by chance to hit (safe) or value incl. boost (value)")
     ap.add_argument("--title", help="custom heading for the Discord message")
     ap.add_argument("--show-legs", action="store_true", help="print every leg that passed research")
+    ap.add_argument("--alt-lines", action="store_true",
+                    help="also pull alternate prop lines (safer ladders; ~4 more credits per game)")
     ap.add_argument("--prop-tolerance", type=float, default=0.0,
                     help="keep props whose research is this close below break-even (default 0)")
     ap.add_argument("--stake", type=float, default=5.0, help="stake per bet (default 5)")
@@ -587,7 +606,8 @@ def main() -> None:
         key = args.api_key or os.environ.get("ODDS_API_KEY")
         if not key:
             sys.exit("No API key. Set ODDS_API_KEY or pass --api-key.")
-        slate = fetch_slate(OddsApi(key), args.props, now, args.hours, args.game)
+        props = args.props + ("," + ALT_MARKETS if args.alt_lines else "")
+        slate = fetch_slate(OddsApi(key), props, now, args.hours, args.game)
         if args.cache:
             with open(args.cache, "w", encoding="utf-8") as f:
                 json.dump({"date": today, "fetched_at": now.astimezone(tz).strftime("%I:%M %p"),
