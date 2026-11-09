@@ -498,6 +498,8 @@ def main() -> None:
     ap.add_argument("--no-research", action="store_true",
                     help="skip the stats/matchup/injury/weather research check")
     ap.add_argument("--no-weather", action="store_true", help="skip the weather forecast")
+    ap.add_argument("--no-athena", action="store_true",
+                    help="skip the Athena Sports second opinion")
     ap.add_argument("--research-data", help="folder with nflverse CSVs instead of downloading")
     ap.add_argument("--prop-weight", type=float, default=0.5,
                     help="how much research counts vs the market for props (default 0.5)")
@@ -559,7 +561,12 @@ def main() -> None:
         from research import Research
         season = now.year if now.month >= 3 else now.year - 1
         try:
-            research = Research(season, data_dir=args.research_data, weather=not args.no_weather)
+            athena = None
+            if not args.no_athena:
+                from athena import Athena
+                athena = Athena()
+            research = Research(season, data_dir=args.research_data, weather=not args.no_weather,
+                                athena=athena)
             before = len(legs)
             legs, dropped = apply_research(legs, research, args.prop_weight,
                                            args.line_weight, args.line_tolerance)

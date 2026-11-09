@@ -77,6 +77,7 @@ PROP_STATS = {
 }
 
 SUFFIXES = {"jr", "sr", "ii", "iii", "iv", "v"}
+ATHENA_ALIASES = {"LA": "LAR", "WAS": "WSH", "JAX": "JAC"}
 # Minimum recent volume (average of last 4 games) to bet a player's Over.
 VOLUME = {"rec": ("targets", 4.0), "rush": ("carries", 8.0)}
 RECENCY = 0.85        # weight multiplier per game back in time
@@ -111,9 +112,11 @@ def _download_csv(url: str) -> List[dict]:
 
 
 class Research:
-    def __init__(self, season: int, data_dir: Optional[str] = None, weather: bool = True):
+    def __init__(self, season: int, data_dir: Optional[str] = None, weather: bool = True,
+                 athena=None):
         self.season = str(season)
         self.weather_on = weather
+        self.athena = athena  # optional second opinion (athena.Athena)
         files = {
             "stats": f"stats_player/stats_player_week_{season}.csv",
             "snaps": f"snap_counts/snap_counts_{season}.csv",
@@ -419,5 +422,32 @@ class Research:
     def check(self, market: str, player: str, side: str, point, home: str, away: str,
               kickoff: datetime) -> dict:
         if market in ("h2h", "spreads", "totals"):
-            return self.check_line(market, side, point, home, away, kickoff)
-        return self.check_prop(market, player, side, point, home, away, kickoff)
+            res = self.check_line(market, side, point, home, away, kickoff)
+        else:
+            res = self.check_prop(market, player, side, point, home, away, kickoff)
+        if self.athena is None or res.get("prob") is None:
+            return res  # hard rules (injury, volume, role trend) aren't overridden
+        game = self.find_game(home, away, kickoff)
+        if game is None:
+            return res
+        gid = game["game_id"]
+        a, w = None, 0.5
+        try:
+            if market == "h2h":
+                abbr = TEAM_ABBR.get(side, "")
+                for code in (abbr, ATHENA_ALIASES.get(abbr, abbr)):
+                    a = self.athena.moneyline(gid, code)
+                    if a is not None:
+                        break
+                w = 0.7  # Athena's game model beats our simple team rating
+            elif market == "totals":
+                a = self.athena.total(gid, side, point)
+            elif market != "spreads":
+                a = self.athena.prop(gid, market, player, side, point)
+        except Exception as e:
+            print(f"[athena] skipped: {e}")
+        if a is not None:
+            res["athena"] = a
+            res["prob"] = (1 - w) * res["prob"] + w * a
+            res["note"] = f"{res['note']} | Athena {a:.0%}"
+        return res
