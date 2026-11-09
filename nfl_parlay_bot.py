@@ -52,7 +52,8 @@ HEADERS = {"User-Agent": "nfl-parlay-bot/3.0", "Accept": "application/json"}
 GAME_MARKETS = "h2h,spreads,totals"
 # Anytime TD is left out: most books post only the "Yes" side, so its price
 # can't be checked, and it would cost credits for nothing.
-DEFAULT_PROPS = "player_pass_yds,player_rush_yds,player_reception_yds,player_receptions"
+# In priority order: if credits run short, the last ones are dropped first.
+DEFAULT_PROPS = "player_receptions,player_rush_yds,player_reception_yds,player_pass_yds"
 SHARP = "pinnacle"
 STAT = {
     "player_pass_yds": "pass yds", "player_rush_yds": "rush yds",
@@ -136,8 +137,19 @@ def fetch_slate(api: OddsApi, props: str, now: datetime, hours: float) -> list:
         except RuntimeError as e:
             print(f"[api] game lines {extra} failed: {e}")
 
-    # Player props: one call per game, US books only.
-    cost = len(props.split(",")) if props else 0
+    # Player props: one call per game, US books only. Each market costs 1
+    # credit per game, so if credits are short, keep only as many markets
+    # (in priority order) as fit every game, instead of running out halfway.
+    markets = [m for m in props.split(",") if m] if props else []
+    if markets and api.remaining is not None:
+        fit = int(api.remaining // max(len(slate), 1))
+        if fit < len(markets):
+            dropped = markets[fit:]
+            markets = markets[:fit]
+            print(f"[api] {api.remaining:g} credits left: skipping {', '.join(dropped)} "
+                  f"to cover all {len(slate)} games")
+    props = ",".join(markets)
+    cost = len(markets)
     for eid, ev in slate.items():
         if not props:
             break
