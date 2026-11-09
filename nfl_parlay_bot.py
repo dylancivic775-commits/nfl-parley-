@@ -546,6 +546,7 @@ def main() -> None:
     ap.add_argument("--rank", choices=["safe", "value"], default="safe",
                     help="safe mode: rank by chance to hit (safe) or value incl. boost (value)")
     ap.add_argument("--title", help="custom heading for the Discord message")
+    ap.add_argument("--show-legs", action="store_true", help="print every leg that passed research")
     ap.add_argument("--prop-tolerance", type=float, default=0.0,
                     help="keep props whose research is this close below break-even (default 0)")
     ap.add_argument("--stake", type=float, default=5.0, help="stake per bet (default 5)")
@@ -615,6 +616,10 @@ def main() -> None:
             print(f"[research] kept {len(legs)} of {before} priced legs")
         except Exception as e:
             sys.exit(f"Research data unavailable ({e}). Re-run, or use --no-research.")
+    if args.show_legs:
+        for l in sorted(legs, key=lambda l: -l.prob):
+            print(f"[leg] {l.label:<40} {fmt_am(l.price):>6} {l.book:<10} "
+                  f"chance {l.prob:.0%} (break-even {1 / l.decimal:.0%})  {l.note}")
     if args.mode == "safe":
         if args.min_payout <= args.stake:
             sys.exit("--min-payout must be more than --stake.")
