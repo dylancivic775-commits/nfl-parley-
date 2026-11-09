@@ -77,6 +77,8 @@ PROP_STATS = {
 }
 
 SUFFIXES = {"jr", "sr", "ii", "iii", "iv", "v"}
+# Minimum recent volume (average of last 4 games) to bet a player's Over.
+VOLUME = {"rec": ("targets", 4.0), "rush": ("carries", 8.0)}
 RECENCY = 0.85        # weight multiplier per game back in time
 MIN_GAMES = 4         # fewer games than this = not enough to research
 GAME_SD = 13.5        # NFL margin standard deviation (points)
@@ -349,7 +351,19 @@ class Research:
                 return {"prob": None, "note": "snaps rising, skip Under"}
             if side == "Over" and trend == "↓":
                 return {"prob": None, "note": "snaps falling, skip Over"}
+        # Overs need volume: a player who only sees a few targets or carries
+        # can go catchless on one change in game script, whatever his history.
+        vol_col, vol_min = VOLUME.get(family, (None, 0))
+        vol = None
+        if vol_col and pos != "QB":
+            last4 = weeks[-4:]
+            vol = sum(_num(stats.get(w, {}).get(vol_col)) for w in last4) / len(last4)
+            if side == "Over" and vol < vol_min:
+                word = "targets" if vol_col == "targets" else "carries"
+                return {"prob": None, "note": f"low volume ({vol:.1f} {word}/game), skip Over"}
         bits = [f"hit {raw_hits}/{n}", f"last {last3}"]
+        if vol is not None:
+            bits.append(f"{vol:.1f} {'tgt' if vol_col == 'targets' else 'car'}/g")
         if role_now and pos != "QB":
             bits.append(f"snaps {role_now:.0%}{trend}")
         if abs(d_factor - 1) >= 0.05:
