@@ -395,7 +395,8 @@ def compatible(combo, same_game: bool) -> bool:
 
 def build_safe(legs: List[Leg], min_mult: float, max_legs: int, min_leg_value: float,
                min_leg_prob: float, min_legs: int = 2, same_game: bool = False,
-               boost: float = 0.0, rank: str = "safe", min_prob: float = 0.0) -> List[Bet]:
+               boost: float = 0.0, rank: str = "safe", min_prob: float = 0.0,
+               max_mult: Optional[float] = None) -> List[Bet]:
     """Parlays most likely to hit that still pay at least min_mult times the stake
     (rank="safe"), or the best value with any boost applied (rank="value")."""
     by_book: Dict[str, List[Leg]] = {}
@@ -415,7 +416,8 @@ def build_safe(legs: List[Leg], min_mult: float, max_legs: int, min_leg_value: f
                 if not compatible(combo, same_game):
                     continue
                 b = Bet(combo, boost)
-                if b.decimal >= min_mult and b.prob >= min_prob:
+                if b.decimal >= min_mult and b.prob >= min_prob and (
+                        max_mult is None or b.decimal <= max_mult):
                     bets.append(b)
     if rank == "value":
         bets.sort(key=lambda b: (b.edge, b.prob), reverse=True)
@@ -424,16 +426,18 @@ def build_safe(legs: List[Leg], min_mult: float, max_legs: int, min_leg_value: f
     return bets
 
 
-def pick_diverse(ranked: List[Bet], n: int) -> List[Bet]:
+def pick_diverse(ranked: List[Bet], n: int, allow_repeats: bool = False) -> List[Bet]:
     chosen: List[Bet] = []
     used_games, used_legs = set(), set()
-    for strict in (True, False):  # first: no shared games; then: no shared legs
+    # 1st pass: no shared games; 2nd: no shared legs; 3rd (if allowed): any new parlay
+    for level in ((0, 1, 2) if allow_repeats else (0, 1)):
         for b in ranked:
             if len(chosen) >= n:
                 return chosen
             games = {l.event_id for l in b.legs}
             ids = {(l.event_id, l.label) for l in b.legs}
-            if b in chosen or ids & used_legs or (strict and games & used_games):
+            same = any({(l.event_id, l.label) for l in c.legs} == ids for c in chosen)
+            if same or (level < 2 and ids & used_legs) or (level == 0 and games & used_games):
                 continue
             chosen.append(b)
             used_games |= games
@@ -563,6 +567,10 @@ def main() -> None:
     ap.add_argument("--rank", choices=["safe", "value"], default="safe",
                     help="safe mode: rank by chance to hit (safe) or value incl. boost (value)")
     ap.add_argument("--title", help="custom heading for the Discord message")
+    ap.add_argument("--max-payout", type=float,
+                    help="safe mode: highest total payout allowed (caps risk), e.g. 12")
+    ap.add_argument("--allow-repeats", action="store_true",
+                    help="let a leg appear in more than one parlay if needed to fill --count")
     ap.add_argument("--show-legs", action="store_true", help="print every leg that passed research")
     ap.add_argument("--alt-lines", action="store_true",
                     help="also pull alternate prop lines (safer ladders; ~4 more credits per game)")
@@ -646,11 +654,12 @@ def main() -> None:
         bets = build_safe(legs, args.min_payout / args.stake, args.max_legs,
                           args.min_leg_value, args.min_leg_prob, min_legs=args.min_legs,
                           same_game=args.same_game, boost=args.boost, rank=args.rank,
-                          min_prob=args.min_prob)
+                          min_prob=args.min_prob,
+                          max_mult=(args.max_payout / args.stake) if args.max_payout else None)
     else:
         bets = build_bets(legs, args.max_legs, args.min_leg_edge, args.max_leg_edge,
                           args.min_prob, args.pool)
-    picks = pick_diverse(bets, args.count)
+    picks = pick_diverse(bets, args.count, args.allow_repeats)
     print(f"[legs] {len(legs)} priced, {len(bets)} possible bets")
 
     report = make_report(picks, args.stake, local_tz(args.tz), now, args.mode, args.min_payout,
