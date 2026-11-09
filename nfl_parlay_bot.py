@@ -267,7 +267,7 @@ def find_legs(slate: list, my_books: Optional[set], min_books: int, now: datetim
 
 
 def apply_research(legs: List[Leg], research, prop_weight: float, line_weight: float,
-                   line_tolerance: float) -> tuple:
+                   line_tolerance: float, prop_tolerance: float = 0.0) -> tuple:
     """Score every leg with the research model. Drop legs the research says are
     overpriced (props: research chance below the price's break-even; game lines:
     more than line_tolerance below). Blend research into the leg's probability."""
@@ -292,7 +292,7 @@ def apply_research(legs: List[Leg], research, prop_weight: float, line_weight: f
             l.note = res["note"]
             kept.append(l)
             continue
-        if rp < breakeven - (line_tolerance if is_line else 0.0):
+        if rp < breakeven - (line_tolerance if is_line else prop_tolerance):
             dropped += 1
             continue
         w = line_weight if is_line else prop_weight
@@ -304,6 +304,8 @@ def apply_research(legs: List[Leg], research, prop_weight: float, line_weight: f
         rp_shrunk = l.market_prob + (rp - l.market_prob) * n / (n + 8)
         l.prob = (1 - w) * l.market_prob + w * rp_shrunk
         l.note = res["note"]
+        if not is_line and rp < breakeven:
+            l.note += " | close call"
         kept.append(l)
     return kept, dropped
 
@@ -544,6 +546,8 @@ def main() -> None:
     ap.add_argument("--rank", choices=["safe", "value"], default="safe",
                     help="safe mode: rank by chance to hit (safe) or value incl. boost (value)")
     ap.add_argument("--title", help="custom heading for the Discord message")
+    ap.add_argument("--prop-tolerance", type=float, default=0.0,
+                    help="keep props whose research is this close below break-even (default 0)")
     ap.add_argument("--stake", type=float, default=5.0, help="stake per bet (default 5)")
     ap.add_argument("--count", type=int, default=5, help="max bets to send (default 5)")
     ap.add_argument("--max-legs", type=int, default=3, help="1 = singles only (default 3)")
@@ -606,7 +610,8 @@ def main() -> None:
                                 athena=athena)
             before = len(legs)
             legs, dropped = apply_research(legs, research, args.prop_weight,
-                                           args.line_weight, args.line_tolerance)
+                                           args.line_weight, args.line_tolerance,
+                                           args.prop_tolerance)
             print(f"[research] kept {len(legs)} of {before} priced legs")
         except Exception as e:
             sys.exit(f"Research data unavailable ({e}). Re-run, or use --no-research.")
