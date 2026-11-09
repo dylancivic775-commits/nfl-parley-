@@ -428,7 +428,10 @@ def build_safe(legs: List[Leg], min_mult: float, max_legs: int, min_leg_value: f
 
 def pick_diverse(ranked: List[Bet], n: int, allow_repeats: bool = False) -> List[Bet]:
     chosen: List[Bet] = []
-    used_games, used_legs = set(), set()
+    used_games, used_legs, used_players = set(), set(), set()
+
+    def who(l):  # a player, or "this game's side/spread" for game lines
+        return (l.event_id, l.player or ("side" if l.market in ("h2h", "spreads") else l.market))
     # 1st pass: no shared games; 2nd: no shared legs; 3rd (if allowed): any new parlay
     for level in ((0, 1, 2) if allow_repeats else (0, 1)):
         for b in ranked:
@@ -437,11 +440,14 @@ def pick_diverse(ranked: List[Bet], n: int, allow_repeats: bool = False) -> List
             games = {l.event_id for l in b.legs}
             ids = {(l.event_id, l.label) for l in b.legs}
             same = any({(l.event_id, l.label) for l in c.legs} == ids for c in chosen)
-            if same or (level < 2 and ids & used_legs) or (level == 0 and games & used_games):
+            people = {who(l) for l in b.legs}
+            if same or (level < 2 and (ids & used_legs or people & used_players)) or (
+                    level == 0 and games & used_games):
                 continue
             chosen.append(b)
             used_games |= games
             used_legs |= ids
+            used_players |= people
     return chosen
 
 
