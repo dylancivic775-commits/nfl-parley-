@@ -5,8 +5,8 @@ __pycache__/
 .env.*
 !.env.example
 config/local.toml
-data/
-!data/.gitkeep
+/data/
+!/data/.gitkeep
 *.sqlite
 *.sqlite-journal
 odds_cache.json

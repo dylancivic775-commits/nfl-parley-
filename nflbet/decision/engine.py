@@ -78,22 +78,31 @@ class Candidate:
 
 
 def load_artifacts(reports_dir: str) -> dict:
+    """Backtest outputs from reports/backtest, falling back to the committed copies in docs/results."""
+    committed = Path(__file__).resolve().parent.parent.parent / "docs" / "results"
     out = {}
     for name, fn in (("game", "model_artifact.json"), ("game_report", "game_backtest.json"),
                      ("props", "prop_backtest.json")):
-        p = Path(reports_dir) / "backtest" / fn
-        if p.exists():
-            out[name] = json.loads(p.read_text())
+        for d in (Path(reports_dir) / "backtest", committed):
+            if (d / fn).exists():
+                out[name] = json.loads((d / fn).read_text())
+                break
     return out
 
 
 def latest_offers(snaps: pd.DataFrame, now: pd.Timestamp) -> pd.DataFrame:
-    """Latest snapshot per (event, book, market, outcome, player) ingested at or before now."""
+    """Current offers as of ``now``: for each (event, book, market, player) take the most recent pull at or
+    before now, and keep every line (point) quoted in that pull. Lines a book has since removed disappear
+    instead of lingering as stale rows; for game lines this is the one current line per side."""
     s = snaps.copy()
     s["ingested_ts"] = pd.to_datetime(s["ingested_at"], utc=True)
     s = s[s["ingested_ts"] <= now]
-    s = s.sort_values("ingested_ts")
-    return s.groupby(["event_id", "book", "market", "outcome", "player"], as_index=False).tail(1)
+    if s.empty:
+        return s
+    key = ["event_id", "book", "market", "player"]
+    last = s.groupby(key)["ingested_ts"].transform("max")
+    s = s[s["ingested_ts"] == last].sort_values("ingested_ts")
+    return s.drop_duplicates(key + ["outcome", "point"], keep="last")
 
 
 def consensus(offers: pd.DataFrame, row, primary: str, method: str, min_books: int) -> tuple:
@@ -205,7 +214,11 @@ class Engine:
                       book=row.book, price_american=float(row.price_american),
                       price_published_at=row.published_at, price_ingested_at=row.ingested_at,
                       is_demo=bool(row.is_demo))
-        age = (self.now - pd.Timestamp(row.ingested_at)).total_seconds() / 60
+        seen = pd.Timestamp(row.ingested_at)
+        fetched = getattr(row, "provider_fetched_at", None)
+        if isinstance(fetched, str) and fetched:
+            seen = min(seen, pd.Timestamp(fetched))   # the provider's last poll of the book bounds freshness
+        age = (self.now - seen).total_seconds() / 60
         if age > self.cfg["data"]["odds_max_age_minutes"]:
             c.reasons.append(f"STALE: price is {age:.0f} min old (max {self.cfg['data']['odds_max_age_minutes']})")
         if pd.Timestamp(row.commence_time) <= self.now:

@@ -30,8 +30,9 @@ python -m nflbet.cli fetch-data                       # nflverse schedules/stats
 python -m nflbet.cli backtest-games                   # ~1 min: tuning + walk-forward + reports/backtest/*
 python -m nflbet.cli backtest-props                   # ~2 min: prop distribution evaluation
 
-# live (needs ODDS_API_KEY):
-python -m nflbet.cli ingest-odds --api                # append timestamped FanDuel + other-book snapshots
+# live odds (MoneyLine; needs MONEYLINE_API_KEY - ~22 credits with props, 6 with --no-props):
+python -m nflbet.cli ingest-odds --moneyline          # append timestamped FanDuel + comparison-book snapshots
+# python -m nflbet.cli ingest-odds --api              # alternative: The Odds API (ODDS_API_KEY)
 python -m nflbet.cli slate -v                         # eligible / watchlist / pass, paper-tracked
 python -m nflbet.cli settle                           # after games: settle paper bets, record CLV
 python -m nflbet.cli status
@@ -64,6 +65,19 @@ nflbet/decision/             recommendation engine, bankroll caps, parlay safegu
 nflbet/paper.py              paper ledger, settlement, CLV, forward evidence
 dashboard/app.py             Streamlit dashboard
 tests/                       pytest suite (offline, synthetic fixtures)
+```
+
+## Automated paper tracking
+
+`.github/workflows/paper-tracking.yml` pulls MoneyLine odds on NFL game days (including ~30 min before each
+kickoff window, so closing prices and CLV are captured), evaluates the slate, settles finished games and
+stores the ledger as `nflbet.sqlite.gz` on the `paper-ledger` branch. About 90 credits per NFL week.
+Requires the repo secret `MONEYLINE_API_KEY` (and optionally `DISCORD_WEBHOOK` for a short PAPER summary on
+the three main pulls). Scheduled workflows only run from the default branch. To inspect the ledger locally:
+
+```bash
+git fetch origin paper-ledger && git show origin/paper-ledger:nflbet.sqlite.gz | gunzip > data/nflbet.sqlite
+streamlit run dashboard/app.py
 ```
 
 ## Operating it honestly

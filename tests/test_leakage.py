@@ -48,9 +48,9 @@ def test_store_snapshots_as_of_excludes_later_ingestion(tmp_path):
 
 def test_latest_offer_uses_only_past_snapshots():
     df = pd.DataFrame([
-        {"event_id": "e", "book": "fanduel", "market": "moneyline", "outcome": "home", "player": "",
+        {"event_id": "e", "book": "fanduel", "market": "moneyline", "outcome": "home", "player": "", "point": None,
          "price_american": -110, "ingested_at": "2025-09-05T12:00:00Z"},
-        {"event_id": "e", "book": "fanduel", "market": "moneyline", "outcome": "home", "player": "",
+        {"event_id": "e", "book": "fanduel", "market": "moneyline", "outcome": "home", "player": "", "point": None,
          "price_american": -150, "ingested_at": "2025-09-07T16:30:00Z"},
     ])
     off = latest_offers(df, pd.Timestamp("2025-09-06T00:00Z"))

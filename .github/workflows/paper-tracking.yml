@@ -1,0 +1,129 @@
+# Forward paper tracking with MoneyLine odds. Places NO bets.
+#
+# Each run: restore the ledger (branch paper-ledger) -> pull odds -> evaluate slate -> settle finished
+# games -> save the ledger back. Needs repo secret MONEYLINE_API_KEY; DISCORD_WEBHOOK is optional.
+#
+# Credits (measured 2026-11-14): game lines 6 per pull, each prop market 8 (two markets by default).
+# This schedule spends about 90 credits per NFL week (~390/month); ingestion stops at the reserve in
+# config/default.toml (moneyline.credit_reserve).
+#
+# Times are UTC and assume US Eastern STANDARD time (Nov-Mar). For September-early November (EDT),
+# subtract one hour from each cron so the "close" pulls stay 30 minutes before kickoff.
+name: Paper tracking
+
+on:
+  schedule:
+    - cron: "30 23 * * 4"   # Thu 6:30 PM ET   lines + props (TNF)
+    - cron: "45 0 * * 5"    # Thu 7:45 PM ET   lines (TNF close)
+    - cron: "0 15 * * 0"    # Sun 10:00 AM ET  lines + props
+    - cron: "30 17 * * 0"   # Sun 12:30 PM ET  lines + props (1 PM close)
+    - cron: "40 20 * * 0"   # Sun 3:40 PM ET   lines (late-window close)
+    - cron: "45 0 * * 1"    # Sun 7:45 PM ET   lines (SNF close)
+    - cron: "45 0 * * 2"    # Mon 7:45 PM ET   lines (MNF close)
+    - cron: "0 12 * * 2"    # Tue 7:00 AM ET   settle only (no credits)
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "full = lines+props, lines = game lines only, settle = no odds pull"
+        type: choice
+        options: [lines, full, settle]
+        default: lines
+
+concurrency:
+  group: paper-tracking
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  track:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - run: pip install numpy pandas scipy
+
+      - name: Choose mode
+        id: mode
+        run: |
+          case "${{ github.event.schedule }}" in
+            "30 23 * * 4"|"0 15 * * 0"|"30 17 * * 0") m=full ;;
+            "0 12 * * 2") m=settle ;;
+            "") m="${{ inputs.mode }}" ;;
+            *) m=lines ;;
+          esac
+          echo "mode=$m" >> "$GITHUB_OUTPUT"
+          echo "mode: $m"
+
+      - name: Restore nflverse cache
+        uses: actions/cache/restore@v4
+        with:
+          path: data/raw
+          key: nflverse-${{ github.run_id }}
+          restore-keys: nflverse-
+
+      - name: Restore ledger
+        run: |
+          mkdir -p data
+          if git fetch --depth 1 origin paper-ledger 2>/dev/null; then
+            git show origin/paper-ledger:nflbet.sqlite.gz | gunzip > data/nflbet.sqlite
+            echo "ledger restored ($(du -h data/nflbet.sqlite | cut -f1))"
+          else
+            echo "no paper-ledger branch yet: starting a new ledger"
+          fi
+
+      - name: Refresh nflverse data
+        run: python -m nflbet.cli --log WARNING fetch-data
+
+      - name: Save nflverse cache
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: data/raw
+          key: nflverse-${{ github.run_id }}
+
+      - name: Pull odds
+        if: steps.mode.outputs.mode != 'settle'
+        env:
+          MONEYLINE_API_KEY: ${{ secrets.MONEYLINE_API_KEY }}
+        run: |
+          python -m nflbet.cli --offline --log WARNING ingest-odds --moneyline \
+            ${{ steps.mode.outputs.mode == 'lines' && '--no-props' || '' }}
+
+      - name: Evaluate slate (paper)
+        if: steps.mode.outputs.mode != 'settle'
+        env:
+          DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
+        run: |
+          hook=""
+          if [ "${{ steps.mode.outputs.mode }}" = "full" ] && [ -n "$DISCORD_WEBHOOK" ]; then hook="--webhook $DISCORD_WEBHOOK"; fi
+          python -m nflbet.cli --offline --log WARNING slate --hours 30 $hook
+
+      - name: Settle finished games
+        run: python -m nflbet.cli --offline --log WARNING settle
+
+      - name: Ledger status
+        run: python -m nflbet.cli --offline --log WARNING status
+
+      - name: Save ledger to paper-ledger branch
+        if: always() && hashFiles('data/nflbet.sqlite') != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tmp=$(mktemp -d)
+          gzip -c data/nflbet.sqlite > "$tmp/nflbet.sqlite.gz"
+          printf '# Paper ledger\n\nSQLite database written by the Paper tracking workflow (gzip). Force-pushed each run; do not edit.\nOpen locally: `git show origin/paper-ledger:nflbet.sqlite.gz | gunzip > data/nflbet.sqlite`\n' > "$tmp/README.md"
+          cd "$tmp"
+          git init -q -b paper-ledger
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -qm "ledger $(date -u +%FT%TZ)"
+          git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" paper-ledger
+          echo "ledger saved ($(du -h nflbet.sqlite.gz | cut -f1) compressed)"

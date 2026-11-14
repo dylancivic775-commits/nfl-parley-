@@ -12,7 +12,7 @@ paper_trading = true          # there is no live mode; no bets are ever placed a
 [data]
 nflverse_base = "https://github.com/nflverse/nflverse-data/releases/download"
 cache_max_age_hours = 12      # re-download nflverse files older than this
-odds_max_age_minutes = 30     # an odds snapshot older than this is "stale" -> pass
+odds_max_age_minutes = 45     # a price older than this (by provider poll time or our receipt) is "stale" -> pass
 min_seasons_history = 2
 
 [odds]
@@ -20,6 +20,14 @@ primary_book = "fanduel"      # actionable prices come only from this book
 comparison_books = ["draftkings", "betmgm", "williamhill_us", "espnbet", "pinnacle", "betrivers", "fanatics"]
 novig_method = "multiplicative"   # multiplicative | additive | power | shin (selected by backtest; see report)
 min_books_for_consensus = 3
+
+[moneyline]
+# MoneyLine Sports API (mlapi.bet). Costs measured 2026-11-14: game lines 6 credits/pull, each prop market 8.
+prop_markets = ["player_reception_yds", "player_pass_tds"]   # only markets that passed the predictive check
+credit_reserve = 150          # never spend below this many remaining credits
+max_days_ahead = 8            # store only games kicking off within this many days (keeps the ledger small)
+books = ["fanduel", "draftkings", "betmgm", "williamhill_us", "espnbet", "betrivers", "fanatics",
+         "hardrockbet", "bovada", "betonlineag", "lowvig", "novig"]
 
 [model]
 # Team model hyperparameters: tuned on tune_seasons only (see backtest).
@@ -51,7 +59,7 @@ max_open_fraction = 0.15      # all unsettled exposure
 
 [paper]
 track_watchlist = true        # record watchlist picks as 1-unit shadow bets (excluded from exposure) for forward evidence
-close_window_minutes = 30     # a snapshot this close to kickoff counts as the closing price for CLV
+close_window_minutes = 45     # a snapshot this close to kickoff counts as the closing price for CLV
 
 [parlay]
 enabled = true

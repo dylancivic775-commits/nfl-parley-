@@ -75,8 +75,12 @@ def cmd_ingest(args, cfg, store):
     elif args.api:
         n = importers.import_odds_api(store, d["games"], props=not args.no_props)
         print(f"ingested {n} snapshot rows from The Odds API")
+    elif args.moneyline:
+        r = importers.import_moneyline(store, d["games"], cfg, props=not args.no_props)
+        print(f"MoneyLine: inserted {r['inserted']} rows, rejected {r['rejected']}, credits spent {r['credits_spent']}, "
+              f"remaining {r['credits_remaining']}" + (f", props skipped: {r['props_skipped']}" if r["props_skipped"] else ""))
     else:
-        sys.exit("choose --api or --csv FILE")
+        sys.exit("choose --moneyline, --api or --csv FILE")
 
 
 def cmd_demo(args, cfg, store):
@@ -99,7 +103,11 @@ def cmd_slate(args, cfg, store):
     snaps = store.snapshots(as_of=now.strftime("%Y-%m-%dT%H:%M:%SZ"))
     if snaps.empty:
         sys.exit("no odds snapshots. Run `ingest-odds --api`, `ingest-odds --csv FILE` or `demo`.")
-    snaps = snaps[pd.to_datetime(snaps["commence_time"], utc=True) <= now + pd.Timedelta(hours=args.hours)]
+    ct = pd.to_datetime(snaps["commence_time"], utc=True)
+    snaps = snaps[(ct <= now + pd.Timedelta(hours=args.hours)) & (ct > now - pd.Timedelta(hours=4))]
+    if snaps.empty:
+        print(f"no priced games kicking off in the next {args.hours:g} hours: nothing to evaluate")
+        return
     if not args.include_demo and not args.demo_only:
         real = snaps[snaps["is_demo"] == 0]
         if real.empty:
@@ -112,6 +120,27 @@ def cmd_slate(args, cfg, store):
     cands = eng.run(offers)
     counts = paper.record(store, cfg, cands, eng.model_version, now)
     print_slate(cands, counts, eng, args.verbose)
+    if args.webhook:
+        post_summary(args.webhook, cands, counts)
+
+
+def post_summary(url, cands, counts):
+    from nfl_parlay_bot import send_webhook
+    elig = [c for c in cands if c.status == "eligible"]
+    watch = [c for c in cands if c.status == "watchlist"]
+    lines = [f"NFLBET PAPER SLATE (no real bets) - eligible {len(elig)}, watchlist {len(watch)}, pass {counts['pass']}"]
+    if any(c.is_demo for c in cands):
+        lines.insert(0, "DEMO DATA - NOT A MARKET")
+    if not elig:
+        lines.append("No eligible bets. Nothing has passed validation; this is the expected result.")
+    for c in elig[:10]:
+        lines.append(f"ELIGIBLE {c.label} ({c.matchup}) FD {c.price_american:+.0f} | P {c.final_prob:.1%} | "
+                     f"cons EV {c.conservative_ev:+.1%} | min {c.min_american:+.0f} | stake {c.stake:g}")
+    if watch:
+        lines.append("Watchlist (tracked as shadow paper bets, NOT recommendations):")
+        for c in watch[:8]:
+            lines.append(f"  {c.label} ({c.matchup}) FD {c.price_american:+.0f} EV {c.ev:+.1%}")
+    send_webhook(url, "\n".join(lines))
 
 
 def print_slate(cands, counts, eng, verbose=False):
@@ -204,13 +233,15 @@ def main(argv=None):
     sub.add_parser("fetch-data")
     p = sub.add_parser("backtest-games"); p.add_argument("--quick", action="store_true", help="skip hyperparameter search")
     sub.add_parser("backtest-props")
-    p = sub.add_parser("ingest-odds"); p.add_argument("--api", action="store_true"); p.add_argument("--csv")
+    p = sub.add_parser("ingest-odds"); p.add_argument("--api", action="store_true", help="The Odds API")
+    p.add_argument("--moneyline", action="store_true", help="MoneyLine Sports API (mlapi.bet)"); p.add_argument("--csv")
     p.add_argument("--no-props", action="store_true")
     p = sub.add_parser("demo"); p.add_argument("--days", type=float, default=7)
     p = sub.add_parser("slate"); p.add_argument("--hours", type=float, default=120)
     p.add_argument("--demo-only", action="store_true"); p.add_argument("--include-demo", action="store_true")
     p.add_argument("--now", help="evaluate as of this UTC time (ISO); defaults to now")
     p.add_argument("-v", "--verbose", action="store_true")
+    p.add_argument("--webhook", help="post a short PAPER summary to this Discord/Slack webhook")
     p = sub.add_parser("parlay"); p.add_argument("--rec", required=True, help="comma-separated recommendation ids")
     p.add_argument("--quote", type=float, help="the sportsbook's actual parlay price (American)")
     p.add_argument("--stake", type=float, default=0.0)

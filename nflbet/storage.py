@@ -46,7 +46,8 @@ CREATE TABLE IF NOT EXISTS odds_snapshots (
     price_american REAL NOT NULL,
     price_decimal REAL NOT NULL,
     published_at TEXT,
-    ingested_at TEXT NOT NULL
+    ingested_at TEXT NOT NULL,
+    provider_fetched_at TEXT         -- when the provider last polled the book (freshness), if supplied
 );
 -- NULL point/published_at must still deduplicate (plain UNIQUE treats NULLs as distinct)
 CREATE UNIQUE INDEX IF NOT EXISTS ux_odds_dedupe ON odds_snapshots(
@@ -121,6 +122,10 @@ class Store:
         self.conn = sqlite3.connect(path)
         self.conn.row_factory = sqlite3.Row
         self.conn.executescript(SCHEMA)
+        cols = {r[1] for r in self.conn.execute("PRAGMA table_info(odds_snapshots)")}
+        if "provider_fetched_at" not in cols:  # migrate databases created before this column existed
+            self.conn.execute("ALTER TABLE odds_snapshots ADD COLUMN provider_fetched_at TEXT")
+            self.conn.commit()
 
     @contextmanager
     def tx(self):
@@ -142,7 +147,7 @@ class Store:
     def insert_snapshots(self, rows: Iterable[dict], ingestion_id: Optional[int] = None) -> int:
         cols = ["source", "is_demo", "event_id", "game_id", "commence_time", "home_team", "away_team",
                 "book", "market", "outcome", "player", "point", "price_american", "price_decimal",
-                "published_at", "ingested_at"]
+                "published_at", "ingested_at", "provider_fetched_at"]
         n = 0
         with self.tx() as c:
             for r in rows:
