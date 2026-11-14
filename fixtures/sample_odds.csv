@@ -1,0 +1,10 @@
+event_id,commence_time,home_team,away_team,book,market,outcome,player,point,price_american,published_at,ingested_at
+TEST-1,2025-09-07T17:00:00Z,KC,BUF,fanduel,moneyline,home,,,-120,2025-09-07T14:00:00Z,2025-09-07T14:01:00Z
+TEST-1,2025-09-07T17:00:00Z,KC,BUF,fanduel,moneyline,away,,,100,2025-09-07T14:00:00Z,2025-09-07T14:01:00Z
+TEST-1,2025-09-07T17:00:00Z,KC,BUF,fanduel,spread,home,,-1.5,-110,2025-09-07T14:00:00Z,2025-09-07T14:01:00Z
+TEST-1,2025-09-07T17:00:00Z,KC,BUF,fanduel,total,over,,47.5,-105,2025-09-07T14:00:00Z,2025-09-07T14:01:00Z
+TEST-1,2025-09-07T17:00:00Z,KC,BUF,fanduel,player_reception_yds,over,Travis Kelce,52.5,-115,2025-09-07T14:00:00Z,2025-09-07T14:01:00Z
+TEST-1,2025-09-07T17:00:00Z,KC,BUF,fanduel,moneyline,home,,,-20,2025-09-07T14:00:00Z,2025-09-07T14:02:00Z
+TEST-1,2025-09-07 17:00,KC,BUF,fanduel,moneyline,home,,,-120,,2025-09-07T14:03:00Z
+TEST-1,2025-09-07T17:00:00Z,KC,XYZ,fanduel,moneyline,home,,,-120,,2025-09-07T14:04:00Z
+TEST-2,2025-12-25T17:00:00Z,KC,BUF,fanduel,moneyline,home,,,-120,,2025-12-24T14:00:00Z

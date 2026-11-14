@@ -1,0 +1,19 @@
+[project]
+name = "nflbet"
+version = "0.1.0"
+description = "NFL betting research platform: market baselines, walk-forward evaluation, paper trading."
+requires-python = ">=3.11"
+dependencies = ["numpy>=1.26", "pandas>=2.1", "scipy>=1.11"]
+
+[project.optional-dependencies]
+dashboard = ["streamlit>=1.30"]
+dev = ["pytest>=7.4"]
+
+[project.scripts]
+nflbet = "nflbet.cli:main"
+
+[tool.setuptools]
+packages = ["nflbet", "nflbet.data", "nflbet.models", "nflbet.evaluation", "nflbet.decision"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

@@ -1,0 +1,85 @@
+# nflbet configuration. Copy to config/local.toml to override (local.toml is git-ignored).
+# Every threshold here that affects bet selection must be chosen on training/validation
+# seasons only. The backtest writes its selected threshold to reports/; see docs/METHODOLOGY.md.
+
+[general]
+db_path = "data/nflbet.sqlite"
+raw_dir = "data/raw"
+reports_dir = "reports"
+timezone = "America/New_York"
+paper_trading = true          # there is no live mode; no bets are ever placed automatically
+
+[data]
+nflverse_base = "https://github.com/nflverse/nflverse-data/releases/download"
+cache_max_age_hours = 12      # re-download nflverse files older than this
+odds_max_age_minutes = 45     # a price older than this (by provider poll time or our receipt) is "stale" -> pass
+min_seasons_history = 2
+
+[odds]
+primary_book = "fanduel"      # actionable prices come only from this book
+comparison_books = ["draftkings", "betmgm", "williamhill_us", "espnbet", "pinnacle", "betrivers", "fanatics"]
+novig_method = "multiplicative"   # multiplicative | additive | power | shin (selected by backtest; see report)
+min_books_for_consensus = 3
+
+[moneyline]
+# MoneyLine Sports API (mlapi.bet). Costs measured 2026-11-14: game lines 6 credits/pull, each prop market 8.
+prop_markets = ["player_reception_yds", "player_pass_tds"]   # only markets that passed the predictive check
+credit_reserve = 150          # never spend below this many remaining credits
+max_days_ahead = 8            # store only games kicking off within this many days (keeps the ledger small)
+books = ["fanduel", "draftkings", "betmgm", "williamhill_us", "espnbet", "betrivers", "fanatics",
+         "hardrockbet", "bovada", "betonlineag", "lowvig", "novig"]
+
+[model]
+# Team model hyperparameters: tuned on tune_seasons only (see backtest).
+half_life_days = 300
+ridge_lambda = 6.0
+use_rest = true
+
+[decision]
+min_ev = 0.02                 # minimum conservative EV per unit staked; overridden by backtest-selected value if present
+z_conservative = 1.0          # probability is shrunk by z * sd before computing conservative EV
+max_model_market_gap = 0.08   # bigger disagreement than this with the market is treated as a data error -> pass
+watchlist_ev = 0.0            # point-estimate EV above this but conservative EV below min_ev -> watchlist
+blend_with_market = true      # use the backtest-fitted stack of market and model; never the raw model alone
+prop_model_weight = 0.5       # props: final = (1-w)*market consensus + w*model. NOT validated (no prop odds history)
+prop_forward_min_bets = 200   # props need this many settled forward paper bets in a market before "eligible"
+prop_forward_max_p_loss = 0.10  # ...and week-clustered bootstrap P(ROI <= 0) below this
+max_plausible_ev = 0.12       # bigger EV is treated as a data error (stale/mismatched line), never an opportunity
+allow_unvalidated = false     # true lets markets that failed validation reach "eligible" (not recommended)
+
+[bankroll]
+bankroll = 1000.0
+mode = "flat"                 # flat | kelly
+flat_stake = 10.0
+kelly_fraction = 0.10         # fraction of full Kelly, computed from the conservative probability
+max_bet_fraction = 0.02       # per bet, of bankroll
+max_game_fraction = 0.03      # all bets on one game
+max_daily_fraction = 0.08
+max_open_fraction = 0.15      # all unsettled exposure
+
+[paper]
+track_watchlist = true        # record watchlist picks as 1-unit shadow bets (excluded from exposure) for forward evidence
+close_window_minutes = 45     # a snapshot this close to kickoff counts as the closing price for CLV
+
+[parlay]
+enabled = true
+max_legs = 3
+allow_same_game = false       # stays false until a validated joint model exists
+require_quote = true          # EV is only computed against the sportsbook's actual parlay quote
+
+[backtest]
+first_season = 2010
+tune_seasons = [2010, 2011, 2012, 2013, 2014, 2015]     # hyperparameter search
+validation_seasons = [2016, 2017, 2018, 2019, 2020, 2021]  # threshold / no-vig / stacking selection
+test_seasons = [2022, 2023, 2024, 2025]                  # untouched final test
+forward_season = 2026                                    # in-progress season, reported separately
+bootstrap_reps = 2000
+ev_thresholds = [0.0, 0.01, 0.02, 0.03, 0.05, 0.08]
+min_validation_bets = 100     # a threshold needs at least this many validation bets to be selectable
+max_validation_p_loss = 0.10  # bootstrap P(ROI<=0) on validation must be below this to enable a threshold
+
+[props]
+markets = ["receptions", "receiving_yards", "rushing_yards", "passing_yards", "passing_tds"]
+min_prior_games = 4
+first_season = 2019
+test_seasons = [2024, 2025]

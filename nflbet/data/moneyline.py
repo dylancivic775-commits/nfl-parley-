@@ -1,0 +1,155 @@
+"""MoneyLine Sports API adapter (https://www.moneylineapp.com/docs, base https://mlapi.bet/v1).
+
+Verified against the live API on 2026-11-14:
+  GET /v1/odds?league=nfl&limit=100                    all NFL events, all books, main game lines   (6 credits)
+  GET /v1/player-props?league=nfl&market=<m>&limit=100 one prop market, all books, current week   (8 credits)
+  GET /v1/events/{id}/odds-history                     consensus snapshots (avg/best/fair), not per-book
+Auth: ``x-api-key`` header. Credits remaining arrive in ``X-Credits-Remaining``; rate limit 10/min on the
+free plan. The key is read from MONEYLINE_API_KEY (in cloud sessions a network proxy injects it instead).
+
+Timestamps
+  * ``lastUpdate`` (per book/market/offer) = when that price last CHANGED  -> published_at
+  * ``fetchedAt`` (per event)              = when MoneyLine last polled the books -> provider_fetched_at
+  * time this client received the response                               -> ingested_at
+Freshness is judged on the older of provider_fetched_at and ingested_at, never on lastUpdate (an unchanged
+line can be hours old and still current).
+
+Only books listed in config ``moneyline.books`` are stored (FanDuel + comparison books), main lines only
+(``isAlternate`` false), and offers flagged ``isStale`` are dropped.
+"""
+from __future__ import annotations
+
+import json
+import logging
+import os
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from typing import Dict, Iterable, List, Optional
+
+from ..timeutil import iso, utcnow
+
+log = logging.getLogger(__name__)
+BASE = "https://mlapi.bet/v1"
+GAME_MARKETS = {"moneyline": "moneyline", "spread": "spread", "total": "total"}
+PROP_MARKETS = {"player_receptions", "player_reception_yds", "player_rush_yds", "player_pass_yds", "player_pass_tds"}
+
+
+class MoneyLineError(RuntimeError):
+    pass
+
+
+class MoneyLine:
+    def __init__(self, key: Optional[str] = None, reserve: int = 150, timeout: int = 60):
+        self.key = key or os.environ.get("MONEYLINE_API_KEY", "")
+        if not self.key:
+            raise MoneyLineError("MONEYLINE_API_KEY is not set (GitHub secret or .env).")
+        self.reserve = reserve
+        self.timeout = timeout
+        self.remaining: Optional[int] = None
+        self.spent = 0
+
+    def _get(self, path: str, cost_hint: int, **params) -> dict:
+        if self.remaining is not None and self.remaining - cost_hint < self.reserve:
+            raise MoneyLineError(f"credit reserve reached ({self.remaining} left, reserve {self.reserve}); skipping {path}")
+        url = f"{BASE}{path}?{urllib.parse.urlencode(params)}"
+        req = urllib.request.Request(url, headers={"x-api-key": self.key, "Accept": "application/json",
+                                                   "User-Agent": "nflbet-research/0.1"})
+        for attempt in range(3):
+            try:
+                with urllib.request.urlopen(req, timeout=self.timeout) as r:
+                    rem, cost = r.headers.get("X-Credits-Remaining"), r.headers.get("X-Credits-Cost")
+                    if rem is not None:
+                        self.remaining = int(float(rem))
+                    self.spent += int(float(cost or 0))
+                    body = json.load(r)
+                if not body.get("success", True):
+                    raise MoneyLineError(f"{path}: {str(body)[:200]}")
+                return body
+            except urllib.error.HTTPError as e:
+                if e.code == 429 and attempt < 2:
+                    time.sleep(15 * (attempt + 1))
+                    continue
+                raise MoneyLineError(f"HTTP {e.code} on {path}: {e.read().decode(errors='replace')[:200]}") from None
+        raise MoneyLineError(f"{path}: rate limited")
+
+    def game_odds(self) -> List[dict]:
+        return self._get("/odds", 6, league="nfl", limit=100)["data"]
+
+    def player_props(self, market: str) -> List[dict]:
+        return self._get("/player-props", 8, league="nfl", market=market, limit=100)["data"]
+
+
+def _keep(book: str, books: Optional[set]) -> bool:
+    return books is None or book in books
+
+
+def normalise_games(events: Iterable[dict], ingested_at: str, books: Optional[set] = None) -> List[dict]:
+    rows = []
+    for ev in events:
+        home, away = ev.get("homeTeamName"), ev.get("awayTeamName")
+        base = {"source": "moneyline", "is_demo": False, "event_id": ev["eventId"], "commence_time": ev["startTime"],
+                "home_team": home, "away_team": away, "ingested_at": ingested_at,
+                "provider_fetched_at": ev.get("fetchedAt")}
+        for bk in ev.get("bookmakers", []):
+            if not _keep(bk.get("bookmakerId"), books):
+                continue
+            for mk in bk.get("markets", []):
+                market = GAME_MARKETS.get(mk.get("marketType"))
+                if not market or mk.get("isAlternate") or mk.get("isStale"):
+                    continue
+                for o in mk.get("outcomes", []):
+                    name = o.get("name", "")
+                    if market == "total":
+                        outcome = name.lower()
+                    else:
+                        outcome = "home" if name == home else "away" if name == away else None
+                    if outcome is None:
+                        continue
+                    rows.append({**base, "book": bk["bookmakerId"], "market": market, "outcome": outcome, "player": "",
+                                 "point": o.get("point"), "price_american": o.get("price"),
+                                 "published_at": mk.get("lastUpdate") or bk.get("lastUpdate")})
+    return rows
+
+
+def normalise_props(events: Iterable[dict], ingested_at: str, books: Optional[set] = None) -> List[dict]:
+    rows = []
+    for ev in events:
+        base = {"source": "moneyline", "is_demo": False, "event_id": ev["eventId"], "commence_time": ev["startTime"],
+                "home_team": ev.get("homeTeamName"), "away_team": ev.get("awayTeamName"),
+                "ingested_at": ingested_at, "provider_fetched_at": ev.get("fetchedAt")}
+        for p in ev.get("players", []):
+            if p.get("resolutionStatus") not in (None, "resolved"):
+                continue
+            for mk in p.get("markets", []):
+                m = mk.get("marketType")
+                if m not in PROP_MARKETS or mk.get("isAlternate") or mk.get("format") != "over_under":
+                    continue
+                for ln in mk.get("lines", []):
+                    for o in ln.get("offers", []):
+                        if not _keep(o.get("bookmakerId"), books) or o.get("sourceType") not in (None, "sportsbook", "exchange"):
+                            continue
+                        sel = (o.get("selection") or "").lower()
+                        if sel not in ("over", "under"):
+                            continue
+                        rows.append({**base, "book": o["bookmakerId"], "market": m, "outcome": sel,
+                                     "player": p.get("playerName", ""), "point": ln.get("point"),
+                                     "price_american": o.get("price"), "published_at": o.get("lastUpdate")})
+    return rows
+
+
+def fetch(prop_markets: List[str], books: Optional[set], reserve: int = 150) -> Dict[str, object]:
+    """Pull game lines (always) and the requested prop markets (while credits allow)."""
+    api = MoneyLine(reserve=reserve)
+    out: Dict[str, object] = {"rows": [], "skipped": []}
+    now = iso(utcnow())
+    out["rows"] += normalise_games(api.game_odds(), now, books)
+    for m in prop_markets:
+        try:
+            out["rows"] += normalise_props(api.player_props(m), iso(utcnow()), books)
+        except MoneyLineError as e:
+            log.warning("props %s skipped: %s", m, e)
+            out["skipped"].append(m)
+    out["credits_spent"], out["credits_remaining"] = api.spent, api.remaining
+    return out

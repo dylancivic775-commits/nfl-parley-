@@ -1,0 +1,260 @@
+"""nflbet command line.
+
+  python -m nflbet.cli fetch-data                      download nflverse data (cached)
+  python -m nflbet.cli backtest-games [--quick]        walk-forward game-market evaluation
+  python -m nflbet.cli backtest-props                  predictive evaluation of prop distributions
+  python -m nflbet.cli ingest-odds --api               FanDuel + comparison books from The Odds API
+  python -m nflbet.cli ingest-odds --csv FILE          import a CSV of timestamped prices
+  python -m nflbet.cli demo                            load clearly-labelled synthetic odds
+  python -m nflbet.cli slate [--hours 120]             evaluate offers -> eligible/watchlist/pass, paper-track
+  python -m nflbet.cli parlay --rec 12,15 [--quote +450] [--stake 5]
+  python -m nflbet.cli settle                          settle paper bets from results
+  python -m nflbet.cli status                          data freshness, ledger summary
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import logging
+import sys
+from pathlib import Path
+
+import pandas as pd
+
+from .config import load_config, setup_logging
+from .storage import Store
+
+log = logging.getLogger("nflbet")
+
+
+def current_season(now: pd.Timestamp) -> int:
+    return now.year if now.month >= 3 else now.year - 1
+
+
+def _data(cfg, store, offline=False, props=True, now=None):
+    from .data.nflverse import load_all
+    now = now or pd.Timestamp.now(tz="UTC")
+    cs = current_season(now)
+    return load_all(cfg, list(range(min(cfg["props"]["first_season"], cs - 1) - 1, cs + 1)), store, offline, props)
+
+
+def cmd_fetch(args, cfg, store):
+    d = _data(cfg, store, offline=False)
+    print(f"games: {len(d['games'])} rows through {d['games']['season'].max()}; "
+          f"player-games: {len(d.get('stats', []))}; injury rows: {len(d.get('injuries', []))}")
+
+
+def cmd_backtest_games(args, cfg, store):
+    from .evaluation import backtest_games as B
+    d = _data(cfg, store, args.offline, props=False)
+    rep = B.run(d["games"], cfg, str(Path(cfg["general"]["reports_dir"]) / "backtest"), quick=args.quick)
+    from .report import game_report_md
+    md = game_report_md(rep)
+    (Path(cfg["general"]["reports_dir"]) / "backtest" / "game_backtest.md").write_text(md)
+    print(md)
+
+
+def cmd_backtest_props(args, cfg, store):
+    from .evaluation import backtest_props as BP
+    d = _data(cfg, store, args.offline)
+    rep = BP.run(d["stats"], cfg, str(Path(cfg["general"]["reports_dir"]) / "backtest"))
+    from .report import prop_report_md
+    md = prop_report_md(rep)
+    (Path(cfg["general"]["reports_dir"]) / "backtest" / "prop_backtest.md").write_text(md)
+    print(md)
+
+
+def cmd_ingest(args, cfg, store):
+    from .data import importers
+    d = _data(cfg, store, args.offline, props=False)
+    if args.csv:
+        n, bad = importers.import_csv(store, args.csv, d["games"])
+        print(f"imported {n} snapshot rows; rejected {len(bad)}")
+        for b in bad[:10]:
+            print("  rejected:", b["reason"], b["row"][:100])
+    elif args.api:
+        n = importers.import_odds_api(store, d["games"], props=not args.no_props)
+        print(f"ingested {n} snapshot rows from The Odds API")
+    elif args.moneyline:
+        r = importers.import_moneyline(store, d["games"], cfg, props=not args.no_props)
+        print(f"MoneyLine: inserted {r['inserted']} rows, rejected {r['rejected']}, credits spent {r['credits_spent']}, "
+              f"remaining {r['credits_remaining']}" + (f", props skipped: {r['props_skipped']}" if r["props_skipped"] else ""))
+    else:
+        sys.exit("choose --moneyline, --api or --csv FILE")
+
+
+def cmd_demo(args, cfg, store):
+    from .data import demo, importers
+    now = pd.Timestamp.now(tz="UTC")
+    d = _data(cfg, store, args.offline)
+    rows = demo.generate(d["games"], d.get("stats"), now, days=args.days)
+    n, bad = importers.ingest_rows(store, rows, d["games"], "demo-fixture", "nflbet.data.demo", is_demo=True)
+    print(f"DEMO: loaded {n} synthetic price rows (flagged is_demo). They are not a real market.")
+
+
+def cmd_slate(args, cfg, store):
+    from .decision.engine import Engine, latest_offers, load_artifacts
+    from . import paper
+    now = pd.Timestamp(args.now) if args.now else pd.Timestamp.now(tz="UTC")
+    d = _data(cfg, store, args.offline, now=now)
+    arts = load_artifacts(cfg["general"]["reports_dir"])
+    if "game" not in arts:
+        log.warning("no backtest artifact: run `backtest-games` first. Using market consensus only.")
+    snaps = store.snapshots(as_of=now.strftime("%Y-%m-%dT%H:%M:%SZ"))
+    if snaps.empty:
+        sys.exit("no odds snapshots. Run `ingest-odds --api`, `ingest-odds --csv FILE` or `demo`.")
+    ct = pd.to_datetime(snaps["commence_time"], utc=True)
+    snaps = snaps[(ct <= now + pd.Timedelta(hours=args.hours)) & (ct > now - pd.Timedelta(hours=4))]
+    if snaps.empty:
+        print(f"no priced games kicking off in the next {args.hours:g} hours: nothing to evaluate")
+        return
+    if not args.include_demo and not args.demo_only:
+        real = snaps[snaps["is_demo"] == 0]
+        if real.empty:
+            sys.exit("only DEMO snapshots present; pass --demo-only to evaluate them (clearly labelled).")
+        snaps = real
+    if args.demo_only:
+        snaps = snaps[snaps["is_demo"] == 1]
+    offers = latest_offers(snaps, now)
+    eng = Engine(cfg, d, arts, now, forward=paper.forward_evidence(store))
+    cands = eng.run(offers)
+    counts = paper.record(store, cfg, cands, eng.model_version, now)
+    print_slate(cands, counts, eng, args.verbose)
+    if args.webhook:
+        post_summary(args.webhook, cands, counts)
+
+
+def post_summary(url, cands, counts):
+    from nfl_parlay_bot import send_webhook
+    elig = [c for c in cands if c.status == "eligible"]
+    watch = [c for c in cands if c.status == "watchlist"]
+    lines = [f"NFLBET PAPER SLATE (no real bets) - eligible {len(elig)}, watchlist {len(watch)}, pass {counts['pass']}"]
+    if any(c.is_demo for c in cands):
+        lines.insert(0, "DEMO DATA - NOT A MARKET")
+    if not elig:
+        lines.append("No eligible bets. Nothing has passed validation; this is the expected result.")
+    for c in elig[:10]:
+        lines.append(f"ELIGIBLE {c.label} ({c.matchup}) FD {c.price_american:+.0f} | P {c.final_prob:.1%} | "
+                     f"cons EV {c.conservative_ev:+.1%} | min {c.min_american:+.0f} | stake {c.stake:g}")
+    if watch:
+        lines.append("Watchlist (tracked as shadow paper bets, NOT recommendations):")
+        for c in watch[:8]:
+            lines.append(f"  {c.label} ({c.matchup}) FD {c.price_american:+.0f} EV {c.ev:+.1%}")
+    send_webhook(url, "\n".join(lines))
+
+
+def print_slate(cands, counts, eng, verbose=False):
+    demo = any(c.is_demo for c in cands)
+    if demo:
+        print("=" * 78 + "\nDEMO DATA - synthetic prices, NOT a market. Nothing here is a recommendation.\n" + "=" * 78)
+    print(f"model {eng.model_version} | game-market threshold: "
+          f"{eng.game_threshold if eng.game_threshold is not None else 'none (no validated edge)'} | "
+          f"supported prop markets: {sorted(eng.supported_props) or 'none'}")
+    print(f"eligible {counts['eligible']}  watchlist {counts['watchlist']}  pass {counts['pass']}  "
+          f"-> paper bets {counts['paper_bets']}, shadow {counts['shadow_bets']} (run {counts['run_id']})\n")
+    for status in ("eligible", "watchlist"):
+        sel = [c for c in cands if c.status == status]
+        print(f"--- {status.upper()} ({len(sel)}) ---")
+        if not sel:
+            print("  none" + ("  <- NO BET is the correct output when nothing clears validation" if status == "eligible" else ""))
+        for c in sel[:25]:
+            fair = f"{c.fair_american:+.0f}" if c.fair_american is not None else "n/a"
+            mn = f"{c.min_american:+.0f}" if c.min_american is not None else "n/a"
+            mkt = f"{c.market_prob:.1%}" if c.market_prob is not None else "n/a"
+            print(f"  {c.label:<42} {c.matchup:<11} FD {c.price_american:+.0f} @ {c.price_ingested_at[11:16]}Z | "
+                  f"P {c.final_prob:.1%}±{c.prob_sd:.1%} mkt {mkt} | EV {c.ev:+.1%} cons {c.conservative_ev:+.1%} | "
+                  f"fair {fair} min {mn}" + (f" | stake {c.stake:g}" if c.stake else ""))
+            for r in c.reasons:
+                print(f"      why not eligible: {r}")
+            if verbose:
+                for f in c.factors:
+                    print(f"      + {f}")
+                for r in c.risks:
+                    print(f"      ! {r}")
+    reasons = {}
+    for c in cands:
+        if c.status == "pass":
+            key = (c.reasons[0] if c.reasons else "no reason").split(":")[0]
+            reasons[key] = reasons.get(key, 0) + 1
+    print("--- PASS reasons ---")
+    for k, v in sorted(reasons.items(), key=lambda kv: -kv[1]):
+        print(f"  {v:4d}  {k}")
+
+
+def cmd_parlay(args, cfg, store):
+    from .decision import parlays
+    from . import paper
+    ids = [int(x) for x in args.rec.split(",") if x.strip()]
+    recs = store.df(f"SELECT * FROM recommendations WHERE id IN ({','.join('?' * len(ids))})", tuple(ids))
+    if len(recs) != len(ids):
+        sys.exit("unknown recommendation id(s); see `status` or the dashboard")
+    legs = []
+    for r in recs.itertuples():
+        f = json.loads(r.factors or "{}")
+        legs.append({"game_id": r.game_id, "event_id": r.event_id, "market": r.market, "selection": r.selection,
+                     "player": r.player, "point": r.point, "price_american": r.price_american,
+                     "label": f.get("label", r.market), "final_prob": r.final_prob, "model_push": r.model_push,
+                     "status": r.status, "reasons": r.reasons, "commence_time": r.commence_time})
+    open_games = set(store.df("SELECT game_id FROM paper_bets WHERE status='open'")["game_id"].dropna())
+    res = parlays.evaluate(legs, cfg, args.quote, open_games)
+    print(json.dumps(res.__dict__, indent=2, default=str))
+    if res.status == "supported" and args.stake:
+        all_eligible = all(l["status"] == "eligible" for l in legs)
+        if res.ev is None or res.ev < cfg["decision"]["min_ev"]:
+            print(f"not recorded: EV {res.ev:+.1%} at the quoted price is below the {cfg['decision']['min_ev']:.0%} minimum")
+        else:
+            bid = paper.record_parlay(store, cfg, legs, args.quote, args.stake, res.ev, res.joint_prob,
+                                      pd.Timestamp.now(tz="UTC"), bool(recs["is_demo"].any()), shadow=not all_eligible)
+            print(f"paper parlay recorded (id {bid})" + ("" if all_eligible else
+                  " as SHADOW: not every leg is eligible, so it does not count as a recommendation or use exposure"))
+
+
+def cmd_settle(args, cfg, store):
+    from . import paper
+    d = _data(cfg, store, args.offline)
+    print(paper.settle(store, d, pd.Timestamp.now(tz="UTC")))
+
+
+def cmd_status(args, cfg, store):
+    log_ = store.df("SELECT source, MAX(ingested_at) AS last, SUM(rows) AS rows, MAX(is_demo) AS demo "
+                    "FROM ingestion_log GROUP BY source")
+    print("data provenance:\n", log_.to_string(index=False) if not log_.empty else "  nothing ingested")
+    b = store.df("SELECT status, COALESCE(notes,'') LIKE 'shadow%' AS shadow, COUNT(*) n, SUM(stake) stake, "
+                 "SUM(profit) profit FROM paper_bets GROUP BY 1, 2")
+    print("\npaper ledger:\n", b.to_string(index=False) if not b.empty else "  empty")
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(prog="nflbet", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--config")
+    ap.add_argument("--log", default="INFO")
+    ap.add_argument("--offline", action="store_true", help="use cached data only")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("fetch-data")
+    p = sub.add_parser("backtest-games"); p.add_argument("--quick", action="store_true", help="skip hyperparameter search")
+    sub.add_parser("backtest-props")
+    p = sub.add_parser("ingest-odds"); p.add_argument("--api", action="store_true", help="The Odds API")
+    p.add_argument("--moneyline", action="store_true", help="MoneyLine Sports API (mlapi.bet)"); p.add_argument("--csv")
+    p.add_argument("--no-props", action="store_true")
+    p = sub.add_parser("demo"); p.add_argument("--days", type=float, default=7)
+    p = sub.add_parser("slate"); p.add_argument("--hours", type=float, default=120)
+    p.add_argument("--demo-only", action="store_true"); p.add_argument("--include-demo", action="store_true")
+    p.add_argument("--now", help="evaluate as of this UTC time (ISO); defaults to now")
+    p.add_argument("-v", "--verbose", action="store_true")
+    p.add_argument("--webhook", help="post a short PAPER summary to this Discord/Slack webhook")
+    p = sub.add_parser("parlay"); p.add_argument("--rec", required=True, help="comma-separated recommendation ids")
+    p.add_argument("--quote", type=float, help="the sportsbook's actual parlay price (American)")
+    p.add_argument("--stake", type=float, default=0.0)
+    sub.add_parser("settle")
+    sub.add_parser("status")
+    args = ap.parse_args(argv)
+    setup_logging(args.log)
+    cfg = load_config(args.config)
+    store = Store(cfg["general"]["db_path"])
+    {"fetch-data": cmd_fetch, "backtest-games": cmd_backtest_games, "backtest-props": cmd_backtest_props,
+     "ingest-odds": cmd_ingest, "demo": cmd_demo, "slate": cmd_slate, "parlay": cmd_parlay,
+     "settle": cmd_settle, "status": cmd_status}[args.cmd](args, cfg, store)
+
+
+if __name__ == "__main__":
+    main()
