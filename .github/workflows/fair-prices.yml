@@ -1,0 +1,39 @@
+# Research-only prop sheet: no odds feed, no Odds API credits.
+# Sunday 7:30 AM Eastern (12:30 UTC in winter) it posts each player's chance at common
+# lines and the worst price worth taking to Discord. Pushes to the fair-prices
+# branch only print the sheet (no Discord) so changes can be tested.
+# Optional secrets: DISCORD_WEBHOOK (to post), SPORTRADAR_API_KEY (fresher injuries).
+name: Fair-price sheet
+
+on:
+  schedule:
+    - cron: "30 12 * * 0"
+  workflow_dispatch:
+    inputs:
+      days:
+        description: "Include games in the next N days"
+        type: string
+        default: "2"
+  push:
+    branches: [fair-prices]
+
+jobs:
+  sheet:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build the sheet (print only, on branch pushes)
+        if: github.event_name == 'push'
+        run: python fair_prices.py --days 3 --top 20
+        env:
+          SPORTRADAR_API_KEY: ${{ secrets.SPORTRADAR_API_KEY }}
+      - name: Build the sheet and post to Discord
+        if: github.event_name != 'push'
+        run: python fair_prices.py --days "${DAYS:-2}" --top 20 --webhook "$DISCORD_WEBHOOK"
+        env:
+          DAYS: ${{ inputs.days }}
+          DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
+          SPORTRADAR_API_KEY: ${{ secrets.SPORTRADAR_API_KEY }}

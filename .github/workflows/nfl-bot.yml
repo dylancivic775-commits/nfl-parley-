@@ -9,8 +9,9 @@
 name: NFL parlay bot
 
 on:
-  schedule:
-    - cron: "37 15 * * 0"   # Sunday morning
+  # Sunday schedule paused: it needs Odds API credits. Re-enable by restoring:
+  #   schedule:
+  #     - cron: "37 15 * * 0"   # Sunday morning
   workflow_dispatch:         # "Run workflow" button for extra runs
     inputs:
       fresh_odds:
