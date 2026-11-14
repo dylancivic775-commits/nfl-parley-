@@ -24,7 +24,7 @@ import urllib.request
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
-from research import Research, TEAM_ABBR, _num
+from research import Research, TEAM_ABBR, TEAM_ABBR_SR, _num
 
 FULL = {}
 for _name, _abbr in TEAM_ABBR.items():
@@ -86,6 +86,25 @@ def role_share(research: Research, name: str) -> float:
     return recent[len(recent) // 2] if recent else 0.0
 
 
+def teammates_out(research: Research, team: str, week: int) -> list:
+    """Main pass-catchers/runners on this team who are Out or Doubtful this week:
+    [(name, targets per game, carries per game)]. Their work goes to teammates."""
+    outs = []
+    for name, weeks, latest in players_for(research, team):
+        last4 = sorted(weeks)[-4:]
+        tgt = sum(_num(weeks[w].get("targets")) for w in last4) / len(last4)
+        car = sum(_num(weeks[w].get("carries")) for w in last4) / len(last4)
+        if tgt < 5 and car < 10:
+            continue
+        status = research.injuries.get((name, team, week), "")
+        sr = research.sr_injuries.get(name)
+        if sr and sr["status"] and TEAM_ABBR_SR.get(sr["team"], sr["team"]) == team:
+            status = sr["status"]
+        if status in ("Out", "Doubtful"):
+            outs.append((name.title(), tgt, car))
+    return outs
+
+
 def candidates(research: Research, game: dict, min_p: float, max_p: float,
                min_snaps: float) -> list:
     home, away = FULL.get(game["home_team"]), FULL.get(game["away_team"])
@@ -94,6 +113,7 @@ def candidates(research: Research, game: dict, min_p: float, max_p: float,
     ko = kickoff_utc(game)
     rows = []
     for team in (game["home_team"], game["away_team"]):
+        outs = teammates_out(research, team, int(game["week"]))
         for name, weeks, latest in players_for(research, team):
             pos = research.pos.get(name, "")
             pos = "RB" if pos == "FB" else pos
@@ -108,8 +128,12 @@ def candidates(research: Research, game: dict, min_p: float, max_p: float,
                     continue
                 mean = sum(_num(weeks[w].get(stat)) for w in last4) / len(last4)
                 entries, note = [], ""
+                missing = [n for n, t, c in outs if n.lower() != name
+                           and ((t >= 5) if vol_col == "targets" else (c >= 10))]
                 for line in ladder(mean, step):
                     for side in ("Under", "Over"):
+                        if missing and side == "Under":
+                            continue  # a teammate's work is up for grabs: no Unders
                         try:
                             res = research.check(market, name.title(), side, line, home, away, ko)
                         except Exception:
@@ -119,6 +143,8 @@ def candidates(research: Research, game: dict, min_p: float, max_p: float,
                             continue
                         entries.append({"side": side, "line": line, "p": p})
                         note = note or res.get("note", "")
+                if missing and entries:
+                    note += " | ⚠ " + ", ".join(missing) + " out: more work for him"
                 if entries:
                     rows.append({"player": name.title(), "team": team, "market": market,
                                  "entries": sorted(entries, key=lambda e: -e["p"]),
