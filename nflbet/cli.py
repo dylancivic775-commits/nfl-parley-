@@ -132,7 +132,19 @@ def post_summary(url, cands, counts):
     if any(c.is_demo for c in cands):
         lines.insert(0, "DEMO DATA - NOT A MARKET")
     if not elig:
-        lines.append("No eligible bets. Nothing has passed validation; this is the expected result.")
+        lines.append("No eligible bets: no market has proven an edge yet (game lines failed the backtest; "
+                     "props need ~200 settled paper bets first). This is the expected result.")
+    reasons = {}
+    for c in cands:
+        if c.status == "pass" and c.reasons:
+            key = c.reasons[0].split(":")[0]
+            reasons[key] = reasons.get(key, 0) + 1
+    if reasons:
+        lines.append("Why passed: " + ", ".join(f"{k} {v}" for k, v in sorted(reasons.items(), key=lambda kv: -kv[1])))
+    stale = [c for c in cands if any(r.startswith("STALE") for r in c.reasons)]
+    if stale and len(stale) >= 0.8 * len(cands):
+        lines.append(f"Most prices are stale: the odds provider has not re-checked FanDuel recently "
+                     f"(e.g. {stale[0].reasons[0].split(': ', 1)[-1]}). Fresher pulls come closer to kickoff.")
     for c in elig[:10]:
         lines.append(f"ELIGIBLE {c.label} ({c.matchup}) FD {c.price_american:+.0f} | P {c.final_prob:.1%} | "
                      f"cons EV {c.conservative_ev:+.1%} | min {c.min_american:+.0f} | stake {c.stake:g}")
