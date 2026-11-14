@@ -1,0 +1,21 @@
+# Tests the SPORTRADAR_API_KEY secret. Runs on pushes to the sportradar-integration
+# branch and from the Run workflow button. Posts nothing to Discord and prints no key.
+name: Sportradar check
+
+on:
+  push:
+    branches: [sportradar-integration]
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Test the key and look up a few players
+        run: python sportradar.py --check --season 2026 --week 10
+        env:
+          SPORTRADAR_API_KEY: ${{ secrets.SPORTRADAR_API_KEY }}

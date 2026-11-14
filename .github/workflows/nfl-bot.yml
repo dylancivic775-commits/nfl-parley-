@@ -61,6 +61,7 @@ jobs:
           ${{ inputs.extra }}
         env:
           ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
+          SPORTRADAR_API_KEY: ${{ secrets.SPORTRADAR_API_KEY }}
           DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
           EXCLUDE: ${{ inputs.exclude }}
 

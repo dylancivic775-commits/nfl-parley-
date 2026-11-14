@@ -80,6 +80,8 @@ for _k in list(PROP_STATS):  # alternate lines grade the same stat
 
 SUFFIXES = {"jr", "sr", "ii", "iii", "iv", "v"}
 ATHENA_ALIASES = {"LA": "LAR", "WAS": "WSH", "JAX": "JAC"}
+# Sportradar team aliases that differ from nflverse team codes.
+TEAM_ABBR_SR = {"WSH": "WAS", "LAR": "LA"}
 # Minimum recent volume (average of last 4 games) to bet a player's Over.
 VOLUME = {"rec": ("targets", 4.0), "rush": ("carries", 8.0)}
 RECENCY = 0.85        # weight multiplier per game back in time
@@ -115,10 +117,11 @@ def _download_csv(url: str) -> List[dict]:
 
 class Research:
     def __init__(self, season: int, data_dir: Optional[str] = None, weather: bool = True,
-                 athena=None):
+                 athena=None, sportradar=None):
         self.season = str(season)
         self.weather_on = weather
         self.athena = athena  # optional second opinion (athena.Athena)
+        self.sportradar = sportradar  # optional fresher injury source (sportradar.Sportradar)
         files = {
             "stats": f"stats_player/stats_player_week_{season}.csv",
             "snaps": f"snap_counts/snap_counts_{season}.csv",
@@ -135,6 +138,29 @@ class Research:
         self._index(data)
         self._weather_cache: Dict[str, tuple] = {}
         self._def_cache: Dict[tuple, tuple] = {}
+        self._load_sportradar()
+
+    # ------------------------------------------------- sportradar injuries --
+
+    def _load_sportradar(self) -> None:
+        """Overlay Sportradar's injury designations on the nflverse ones.
+
+        Sportradar is fresher, so where it has a game designation for a player
+        it wins. Any failure just leaves the nflverse data in charge.
+        """
+        self.sr_injuries: Dict[str, dict] = {}
+        if not self.sportradar:
+            return
+        unplayed = [int(g["week"]) for g in self.games if g["home_score"] in ("", "NA")]
+        if not unplayed:
+            return
+        week = min(unplayed)
+        try:
+            self.sr_injuries = self.sportradar.injuries(int(self.season), week)
+            n = sum(1 for v in self.sr_injuries.values() if v["status"])
+            print(f"[sportradar] week {week}: {n} injury designations loaded")
+        except Exception as e:
+            print(f"[sportradar] unavailable ({e}); using nflverse injuries only")
 
     # ----------------------------------------------------------- indexing --
 
@@ -299,6 +325,9 @@ class Research:
         pos = "RB" if pos == "FB" else pos
 
         status = self.injuries.get((k, team, int(game["week"])), "")
+        sr = self.sr_injuries.get(k)
+        if sr and sr["status"] and TEAM_ABBR_SR.get(sr["team"], sr["team"]) == team:
+            status = sr["status"]  # Sportradar is fresher than nflverse
         if status in ("Out", "Doubtful"):
             return {"prob": None, "note": f"injury report: {status}"}
 

@@ -553,6 +553,8 @@ def main() -> None:
     ap.add_argument("--reuse-cache", action="store_true",
                     help="reuse odds in --cache if they were fetched today (no credits)")
     ap.add_argument("--exclude", help="comma-separated players/teams to leave out")
+    ap.add_argument("--no-sportradar", action="store_true",
+                    help="Ignore SPORTRADAR_API_KEY and use only free nflverse injuries.")
     ap.add_argument("--no-research", action="store_true",
                     help="skip the stats/matchup/injury/weather research check")
     ap.add_argument("--no-weather", action="store_true", help="skip the weather forecast")
@@ -641,8 +643,15 @@ def main() -> None:
             if not args.no_athena:
                 from athena import Athena
                 athena = Athena()
+            sportradar = None
+            if not args.no_sportradar and os.environ.get("SPORTRADAR_API_KEY"):
+                try:
+                    from sportradar import Sportradar
+                    sportradar = Sportradar()
+                except Exception as e:
+                    print(f"[sportradar] skipped ({e})")
             research = Research(season, data_dir=args.research_data, weather=not args.no_weather,
-                                athena=athena)
+                                athena=athena, sportradar=sportradar)
             before = len(legs)
             legs, dropped = apply_research(legs, research, args.prop_weight,
                                            args.line_weight, args.line_tolerance,
