@@ -227,6 +227,21 @@ def cmd_settle(args, cfg, store):
     print(paper.settle(store, d, pd.Timestamp.now(tz="UTC")))
 
 
+def cmd_autopilot(args, cfg, store):
+    import os
+    from .autopilot import decide
+    from .data.nflverse import fetch, load_games
+    now = pd.Timestamp(args.now) if args.now else pd.Timestamp.now(tz="UTC")
+    games = load_games(fetch("games", cfg["general"]["raw_dir"], cfg["data"]["nflverse_base"],
+                             max_age_hours=6, offline=args.offline))
+    mode, why = decide(games, store, now)
+    print(f"autopilot: {mode} ({why})")
+    out = os.environ.get("GITHUB_OUTPUT")
+    if out:
+        with open(out, "a") as f:
+            f.write(f"mode={mode}\n")
+
+
 def cmd_status(args, cfg, store):
     log_ = store.df("SELECT source, MAX(ingested_at) AS last, SUM(rows) AS rows, MAX(is_demo) AS demo "
                     "FROM ingestion_log GROUP BY source")
@@ -258,6 +273,8 @@ def main(argv=None):
     p.add_argument("--quote", type=float, help="the sportsbook's actual parlay price (American)")
     p.add_argument("--stake", type=float, default=0.0)
     sub.add_parser("settle")
+    p = sub.add_parser("autopilot", help="decide whether this scheduled run should pull odds")
+    p.add_argument("--now", help="evaluate as of this UTC time (ISO)")
     sub.add_parser("status")
     args = ap.parse_args(argv)
     setup_logging(args.log)
@@ -265,7 +282,7 @@ def main(argv=None):
     store = Store(cfg["general"]["db_path"])
     {"fetch-data": cmd_fetch, "backtest-games": cmd_backtest_games, "backtest-props": cmd_backtest_props,
      "ingest-odds": cmd_ingest, "demo": cmd_demo, "slate": cmd_slate, "parlay": cmd_parlay,
-     "settle": cmd_settle, "status": cmd_status}[args.cmd](args, cfg, store)
+     "settle": cmd_settle, "status": cmd_status, "autopilot": cmd_autopilot}[args.cmd](args, cfg, store)
 
 
 if __name__ == "__main__":

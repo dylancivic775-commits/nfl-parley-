@@ -1,33 +1,31 @@
 # Forward paper tracking with MoneyLine odds. Places NO bets.
 #
-# Each run: restore the ledger (branch paper-ledger) -> pull odds -> evaluate slate -> settle finished
-# games -> save the ledger back. Needs repo secret MONEYLINE_API_KEY; DISCORD_WEBHOOK is optional.
+# GitHub's scheduler can start runs hours late or skip them, so this wakes every 15 minutes during NFL
+# game windows (off-peak minutes) and `nflbet autopilot` decides from real kickoff times whether to spend
+# credits: a pull 5-80 min before each kickoff window (full for 2+ games, lines-only for single prime-time
+# games), one Sunday-morning pull, otherwise nothing. Runs that skip cost no credits. About 80-90 credits
+# per NFL week. Kickoff times are real, so daylight-saving changes need no edits.
 #
-# Credits (measured 2026-11-14): game lines 6 per pull, each prop market 8 (two markets by default).
-# This schedule spends about 90 credits per NFL week (~390/month); ingestion stops at the reserve in
-# config/default.toml (moneyline.credit_reserve).
-#
-# Times are UTC and assume US Eastern STANDARD time (Nov-Mar). For September-early November (EDT),
-# subtract one hour from each cron so the "close" pulls stay 30 minutes before kickoff.
+# Each pulling run: restore ledger (branch paper-ledger) -> pull odds -> paper slate -> settle -> save.
+# Needs repo secret MONEYLINE_API_KEY; DISCORD_WEBHOOK (optional) gets a PAPER summary on full pulls.
 name: Paper tracking
 
 on:
   schedule:
-    - cron: "30 23 * * 4"   # Thu 6:30 PM ET   lines + props (TNF)
-    - cron: "45 0 * * 5"    # Thu 7:45 PM ET   lines (TNF close)
-    - cron: "0 15 * * 0"    # Sun 10:00 AM ET  lines + props
-    - cron: "30 17 * * 0"   # Sun 12:30 PM ET  lines + props (1 PM close)
-    - cron: "40 20 * * 0"   # Sun 3:40 PM ET   lines (late-window close)
-    - cron: "45 0 * * 1"    # Sun 7:45 PM ET   lines (SNF close)
-    - cron: "45 0 * * 2"    # Mon 7:45 PM ET   lines (MNF close)
-    - cron: "0 12 * * 2"    # Tue 7:00 AM ET   settle only (no credits)
+    - cron: "7,22,37,52 22,23 * * 4"     # Thu evening ET (TNF)
+    - cron: "7,22,37,52 0,1 * * 5"
+    - cron: "7,22,37,52 16-23 * * 6"     # Sat (late-season Saturday games)
+    - cron: "7,22,37,52 13-23 * * 0"     # Sun morning through SNF
+    - cron: "7,22,37,52 0,1 * * 1"
+    - cron: "7,22,37,52 0,1 * * 2"       # Mon evening ET (MNF)
+    - cron: "17 12 * * 2"                # Tue morning: settle only (no credits)
   workflow_dispatch:
     inputs:
       mode:
-        description: "full = lines+props, lines = game lines only, settle = no odds pull"
+        description: "auto = decide from kickoff times; full = lines+props; lines; settle = no odds pull"
         type: choice
-        options: [lines, full, settle]
-        default: lines
+        options: [auto, lines, full, settle]
+        default: auto
 
 concurrency:
   group: paper-tracking
@@ -49,18 +47,6 @@ jobs:
 
       - run: pip install numpy pandas scipy
 
-      - name: Choose mode
-        id: mode
-        run: |
-          case "${{ github.event.schedule }}" in
-            "30 23 * * 4"|"0 15 * * 0"|"30 17 * * 0") m=full ;;
-            "0 12 * * 2") m=settle ;;
-            "") m="${{ inputs.mode }}" ;;
-            *) m=lines ;;
-          esac
-          echo "mode=$m" >> "$GITHUB_OUTPUT"
-          echo "mode: $m"
-
       - name: Restore nflverse cache
         uses: actions/cache/restore@v4
         with:
@@ -78,18 +64,33 @@ jobs:
             echo "no paper-ledger branch yet: starting a new ledger"
           fi
 
+      - name: Choose mode
+        id: mode
+        run: |
+          if [ "${{ github.event.schedule }}" = "17 12 * * 2" ]; then
+            m=settle
+          elif [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.mode }}" != "auto" ]; then
+            m="${{ inputs.mode }}"
+          else
+            python -m nflbet.cli --log WARNING autopilot
+            m=$(grep '^mode=' "$GITHUB_OUTPUT" | tail -1 | cut -d= -f2)
+          fi
+          echo "mode=$m" >> "$GITHUB_OUTPUT"
+          echo "mode: $m"
+
       - name: Refresh nflverse data
+        if: steps.mode.outputs.mode != 'skip'
         run: python -m nflbet.cli --log WARNING fetch-data
 
       - name: Save nflverse cache
-        if: always()
+        if: always() && steps.mode.outputs.mode != 'skip'
         uses: actions/cache/save@v4
         with:
           path: data/raw
           key: nflverse-${{ github.run_id }}
 
       - name: Pull odds
-        if: steps.mode.outputs.mode != 'settle'
+        if: steps.mode.outputs.mode == 'full' || steps.mode.outputs.mode == 'lines'
         env:
           MONEYLINE_API_KEY: ${{ secrets.MONEYLINE_API_KEY }}
         run: |
@@ -97,7 +98,7 @@ jobs:
             ${{ steps.mode.outputs.mode == 'lines' && '--no-props' || '' }}
 
       - name: Evaluate slate (paper)
-        if: steps.mode.outputs.mode != 'settle'
+        if: steps.mode.outputs.mode == 'full' || steps.mode.outputs.mode == 'lines'
         env:
           DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
         run: |
@@ -106,13 +107,15 @@ jobs:
           python -m nflbet.cli --offline --log WARNING slate --hours 30 $hook
 
       - name: Settle finished games
+        if: steps.mode.outputs.mode != 'skip'
         run: python -m nflbet.cli --offline --log WARNING settle
 
       - name: Ledger status
+        if: steps.mode.outputs.mode != 'skip'
         run: python -m nflbet.cli --offline --log WARNING status
 
       - name: Save ledger to paper-ledger branch
-        if: always() && hashFiles('data/nflbet.sqlite') != ''
+        if: always() && steps.mode.outputs.mode != 'skip' && hashFiles('data/nflbet.sqlite') != ''
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
