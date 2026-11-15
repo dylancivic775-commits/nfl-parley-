@@ -242,6 +242,15 @@ def cmd_autopilot(args, cfg, store):
             f.write(f"mode={mode}\n")
 
 
+def cmd_report_paper(args, cfg, store):
+    from . import paper
+    text = paper.breakdown_text(paper.paper_breakdown(store))
+    print(text)
+    if args.webhook:
+        from nfl_parlay_bot import send_webhook
+        send_webhook(args.webhook, text)
+
+
 def cmd_status(args, cfg, store):
     log_ = store.df("SELECT source, MAX(ingested_at) AS last, SUM(rows) AS rows, MAX(is_demo) AS demo "
                     "FROM ingestion_log GROUP BY source")
@@ -273,6 +282,8 @@ def main(argv=None):
     p.add_argument("--quote", type=float, help="the sportsbook's actual parlay price (American)")
     p.add_argument("--stake", type=float, default=0.0)
     sub.add_parser("settle")
+    p = sub.add_parser("report-paper", help="paper results by market / side / line size")
+    p.add_argument("--webhook", help="also post the table to this Discord/Slack webhook")
     p = sub.add_parser("autopilot", help="decide whether this scheduled run should pull odds")
     p.add_argument("--now", help="evaluate as of this UTC time (ISO)")
     sub.add_parser("status")
@@ -282,7 +293,8 @@ def main(argv=None):
     store = Store(cfg["general"]["db_path"])
     {"fetch-data": cmd_fetch, "backtest-games": cmd_backtest_games, "backtest-props": cmd_backtest_props,
      "ingest-odds": cmd_ingest, "demo": cmd_demo, "slate": cmd_slate, "parlay": cmd_parlay,
-     "settle": cmd_settle, "status": cmd_status, "autopilot": cmd_autopilot}[args.cmd](args, cfg, store)
+     "settle": cmd_settle, "status": cmd_status, "autopilot": cmd_autopilot,
+     "report-paper": cmd_report_paper}[args.cmd](args, cfg, store)
 
 
 if __name__ == "__main__":

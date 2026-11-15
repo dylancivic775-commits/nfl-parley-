@@ -203,3 +203,73 @@ def forward_evidence(store: Store, bootstrap_reps: int = 1000) -> dict:
         ci = cluster_bootstrap_roi(g, bootstrap_reps)
         out[mk] = {"bets": int(len(g)), "roi": float(g["profit"].sum() / g["stake"].sum()) if len(g) else 0.0, **ci}
     return out
+
+
+# Line-size buckets per market. Low lines (many 0-yard / 0-catch games) are hard to price, so they get
+# their own bucket instead of being averaged in with normal lines.
+LINE_BUCKETS = {
+    "player_reception_yds": [(0, 15, "low (<15)"), (15, 40, "mid (15-40)"), (40, 1e9, "high (40+)")],
+    "player_rush_yds": [(0, 25, "low (<25)"), (25, 60, "mid (25-60)"), (60, 1e9, "high (60+)")],
+    "player_pass_yds": [(0, 200, "low (<200)"), (200, 250, "mid (200-250)"), (250, 1e9, "high (250+)")],
+    "player_receptions": [(0, 2.5, "low (<=2.5)"), (2.5, 4.5, "mid (3.5-4.5)"), (4.5, 1e9, "high (5.5+)")],
+    "player_pass_tds": [(0, 1.0, "0.5"), (1.0, 2.0, "1.5"), (2.0, 1e9, "2.5+")],
+}
+
+
+def line_bucket(market: str, point) -> str:
+    if point is None or market not in LINE_BUCKETS:
+        return "main line" if market in ("moneyline", "spread", "total") else "n/a"
+    for lo, hi, name in LINE_BUCKETS[market]:
+        if lo <= float(point) < hi or (hi >= 1e9 and float(point) >= lo):
+            return name
+    return "n/a"
+
+
+def paper_breakdown(store: Store, bootstrap_reps: int = 1000, min_bets: int = 20,
+                    warn_p: float = 0.90) -> pd.DataFrame:
+    """Settled paper bets (incl. shadow) grouped by market x side x line size, real data only.
+
+    EARLY WARNING ONLY: a group flagged here has lost enough that it is probably not an edge. Groups are
+    never promoted to "eligible" from this split (picking the best of many small groups is multiple
+    testing); eligibility stays per market in the engine.
+    """
+    from .evaluation.metrics import cluster_bootstrap_roi
+    b = store.df("SELECT * FROM paper_bets WHERE status = 'settled' AND kind = 'single' AND is_demo = 0 "
+                 "AND result IN ('win', 'loss', 'push')")
+    cols = ["market", "side", "line", "bets", "W-L-P", "units", "roi", "roi_lo", "roi_hi", "p_losing", "flag"]
+    if b.empty:
+        return pd.DataFrame(columns=cols)
+    legs = b["legs"].map(lambda x: json.loads(x)[0])
+    b["market"] = legs.map(lambda l: l["market"])
+    b["side"] = legs.map(lambda l: l["selection"])
+    b["line"] = legs.map(lambda l: line_bucket(l["market"], l.get("point")))
+    b["cluster"] = b["commence_time"].str[:10]
+    rows = []
+    for keys, g in [(("ALL", "", ""), b)] + list(b.groupby(["market", "side", "line"])) + \
+            [((m, s, "all lines"), g) for (m, s), g in b.groupby(["market", "side"])]:
+        ci = cluster_bootstrap_roi(g, bootstrap_reps)
+        n = len(g)
+        p_losing = ci.get("p_roi_le_0", float("nan"))
+        flag = ""
+        if n >= min_bets and p_losing >= warn_p:
+            flag = "WARNING: probably no edge"
+        elif n < min_bets:
+            flag = f"too few (<{min_bets})"
+        rows.append({"market": keys[0], "side": keys[1], "line": keys[2], "bets": n,
+                     "W-L-P": f"{(g['result'] == 'win').sum()}-{(g['result'] == 'loss').sum()}-{(g['result'] == 'push').sum()}",
+                     "units": round(float(g["profit"].sum()), 2),
+                     "roi": round(float(g["profit"].sum() / g["stake"].sum()), 4),
+                     "roi_lo": round(ci.get("roi_lo", float("nan")), 4), "roi_hi": round(ci.get("roi_hi", float("nan")), 4),
+                     "p_losing": round(p_losing, 3), "flag": flag})
+    return pd.DataFrame(rows, columns=cols)
+
+
+def breakdown_text(df: pd.DataFrame) -> str:
+    if df.empty:
+        return "No settled paper bets yet."
+    lines = ["PAPER RESULTS by market / side / line (early warning only; nothing here makes a bet eligible)"]
+    for r in df.itertuples():
+        name = "ALL" if r.market == "ALL" else f"{r.market.replace('player_', '')} {r.side} {r.line}"
+        lines.append(f"{name:<38} {r.bets:>4} bets  {r._5:<9} {r.units:+7.2f}u  ROI {r.roi:+.1%}"
+                     f"  P(losing) {r.p_losing:.0%}  {r.flag}")
+    return "\n".join(lines)

@@ -110,6 +110,15 @@ jobs:
         if: steps.mode.outputs.mode != 'skip'
         run: python -m nflbet.cli --offline --log WARNING settle
 
+      - name: Paper results by market / side / line
+        if: steps.mode.outputs.mode != 'skip'
+        env:
+          DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
+        run: |
+          hook=""
+          if [ "${{ steps.mode.outputs.mode }}" = "settle" ] && [ -n "$DISCORD_WEBHOOK" ]; then hook="--webhook $DISCORD_WEBHOOK"; fi
+          python -m nflbet.cli --offline --log WARNING report-paper $hook
+
       - name: Ledger status
         if: steps.mode.outputs.mode != 'skip'
         run: python -m nflbet.cli --offline --log WARNING status

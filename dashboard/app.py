@@ -175,6 +175,9 @@ with tab_ledger:
                          f"mean {clv['clv'].mean():+.2%}")
             else:
                 st.caption("CLV: no timestamped closing snapshots yet (ingest odds within 30 min of kickoff).")
+        from nflbet import paper as _paper
+        st.markdown("**By market / side / line size** (early warning only; never makes a bet eligible)")
+        st.dataframe(_paper.paper_breakdown(store), hide_index=True, width="stretch")
         st.dataframe(b[["id", "created_at", "description", "book", "price_american", "stake", "final_prob", "ev",
                         "status", "result", "profit", "closing_price_american", "notes"]], hide_index=True,
                      width="stretch")
