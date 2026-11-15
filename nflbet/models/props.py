@@ -194,3 +194,18 @@ def fit_params(stats: pd.DataFrame, train_seasons) -> PropParams:
         (v, tau2), _ = nnls(A, r2)
         unit_var[m], game_var[m] = float(max(v, 1.0)), float(tau2)
     return PropParams(nb_k, unit_var, pos_opp, pos_eff, game_var)
+
+
+UNVALIDATED_LABEL = "UNVALIDATED - raw model, not paper-tracked"
+
+
+def trust_label(market: str, supported: set, has_market_price: bool) -> str:
+    """How much a prop probability can be trusted, printed next to every one-off number.
+
+    supported: prop markets that passed the predictive check (prop_backtest supported_markets).
+    """
+    if market not in supported:
+        return UNVALIDATED_LABEL
+    if not has_market_price:
+        return "MODEL ONLY - passed predictive check, no market price to blend, no edge evidence yet"
+    return "PAPER-ONLY - passed predictive check, edge vs sportsbook not yet proven"

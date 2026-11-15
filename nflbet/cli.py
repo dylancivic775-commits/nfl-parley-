@@ -242,6 +242,49 @@ def cmd_autopilot(args, cfg, store):
             f.write(f"mode={mode}\n")
 
 
+def cmd_price_prop(args, cfg, store):
+    """One-off model probability for a player prop, with the same guards as the bot and a trust label."""
+    from .decision.engine import load_artifacts, norm_name
+    from .models import props as P
+    now = pd.Timestamp.now(tz="UTC")
+    d = _data(cfg, store, args.offline, now=now)
+    st = d["stats"]
+    supported_names = set((load_artifacts(cfg["general"]["reports_dir"]).get("props") or {}).get("supported_markets", []))
+    market = args.market
+    if market not in P.SPEC:
+        sys.exit(f"market must be one of {sorted(P.SPEC)}")
+    rows = st[st["player_display_name"].map(norm_name) == norm_name(args.player)]
+    if rows.empty:
+        sys.exit(f"{args.player}: not found in recent stats")
+    team, pos = rows.iloc[-1]["team"], rows.iloc[-1]["position"]
+    h = P.history(rows, now)
+    dist = P.build(market, h, pos, P.fit_params(st, sorted(st["season"].unique())[:-1]))
+    if dist is None:
+        sys.exit(f"{market} is not modelled for position {pos}")
+    pw, pp = dist.prob(args.side, args.line)
+    p = pw / max(1 - pp, 1e-9)
+    label = P.trust_label(market, supported_names, has_market_price=False)
+    opp, stat = P.SPEC[market][0], P.SPEC[market][1]
+    print(f"[{label}]")
+    print(f"{args.player} ({pos} {team}) {args.side} {args.line:g} {market}: P = {p:.1%}   [{label}]")
+    print(f"  model mean {dist.mean():.1f}; expected {opp} {dist.opp_mean:.1f}/game; last 6 {stat}: "
+          f"{[int(x) for x in h[stat].tail(6)]}")
+    warnings = []
+    rc = P.role_check(h, opp)
+    if rc:
+        warnings.append(f"ROLE: {rc} - history mixes different roles; the bot would PASS this")
+    if len(h) < cfg["props"]["min_prior_games"]:
+        warnings.append(f"DATA: only {len(h)} recent games - the bot would PASS this")
+    inj = d.get("injuries")
+    if inj is not None:
+        x = inj[(inj["full_name"].map(norm_name) == norm_name(args.player)) & (inj["season"] == rows.iloc[-1]["season"])]
+        if len(x) and x.iloc[-1]["report_status"]:
+            warnings.append(f"INJURY: latest report {x.iloc[-1]['report_status']} (week {x.iloc[-1]['week']})")
+    for w in warnings:
+        print("  !", w)
+    print("  No price was used: compare against the sportsbook yourself, and treat as a lean at most.")
+
+
 def cmd_report_paper(args, cfg, store):
     from . import paper
     text = paper.breakdown_text(paper.paper_breakdown(store))
@@ -282,6 +325,10 @@ def main(argv=None):
     p.add_argument("--quote", type=float, help="the sportsbook's actual parlay price (American)")
     p.add_argument("--stake", type=float, default=0.0)
     sub.add_parser("settle")
+    p = sub.add_parser("price-prop", help="one-off model probability for a prop, with guards and a trust label")
+    p.add_argument("--player", required=True); p.add_argument("--market", required=True,
+                   help="receptions | receiving_yards | rushing_yards | passing_yards | passing_tds")
+    p.add_argument("--side", required=True, choices=["over", "under"]); p.add_argument("--line", type=float, required=True)
     p = sub.add_parser("report-paper", help="paper results by market / side / line size")
     p.add_argument("--webhook", help="also post the table to this Discord/Slack webhook")
     p = sub.add_parser("autopilot", help="decide whether this scheduled run should pull odds")
@@ -294,7 +341,7 @@ def main(argv=None):
     {"fetch-data": cmd_fetch, "backtest-games": cmd_backtest_games, "backtest-props": cmd_backtest_props,
      "ingest-odds": cmd_ingest, "demo": cmd_demo, "slate": cmd_slate, "parlay": cmd_parlay,
      "settle": cmd_settle, "status": cmd_status, "autopilot": cmd_autopilot,
-     "report-paper": cmd_report_paper}[args.cmd](args, cfg, store)
+     "report-paper": cmd_report_paper, "price-prop": cmd_price_prop}[args.cmd](args, cfg, store)
 
 
 if __name__ == "__main__":
