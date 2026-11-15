@@ -69,9 +69,11 @@ tests/                       pytest suite (offline, synthetic fixtures)
 
 ## Automated paper tracking
 
-`.github/workflows/paper-tracking.yml` pulls MoneyLine odds on NFL game days (including ~30 min before each
-kickoff window, so closing prices and CLV are captured), evaluates the slate, settles finished games and
-stores the ledger as `nflbet.sqlite.gz` on the `paper-ledger` branch. About 90 credits per NFL week.
+`.github/workflows/paper-tracking.yml` wakes every 15 minutes during NFL game windows; `nflbet autopilot`
+decides from real kickoff times whether to pull MoneyLine odds (5-80 min before each kickoff window, plus
+one Sunday-morning pull), so late or skipped GitHub schedules don't matter and idle runs cost no credits.
+Each pull evaluates the slate, settles finished games and stores the ledger as `nflbet.sqlite.gz` on the
+`paper-ledger` branch. About 80-90 credits per NFL week.
 Requires the repo secret `MONEYLINE_API_KEY` (and optionally `DISCORD_WEBHOOK` for a short PAPER summary on
 the three main pulls). Scheduled workflows only run from the default branch. To inspect the ledger locally:
 
