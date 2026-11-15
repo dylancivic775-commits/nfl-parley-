@@ -1,13 +1,15 @@
 # Research-only prop sheet: no odds feed, no Odds API credits.
-# Sunday 7:30 AM Eastern (12:30 UTC in winter) it posts each player's chance at common
+# LEGACY / UNVALIDATED. Schedule is OFF (manual "Run workflow" only). When run, it posts each player's chance at common
 # lines and the worst price worth taking to Discord. Pushes to the fair-prices
 # branch only print the sheet (no Discord) so changes can be tested.
 # Optional secrets: DISCORD_WEBHOOK (to post), SPORTRADAR_API_KEY (fresher injuries).
 name: Fair-price sheet
 
 on:
-  schedule:
-    - cron: "30 12 * * 0"
+  # Schedule turned off 2026-11-15: this legacy sheet is unvalidated, its line ladders are not monotonic,
+  # and it posted picks that conflicted with the paper-tracked nflbet slate. Manual runs still work.
+  #   schedule:
+  #     - cron: "30 12 * * 0"
   workflow_dispatch:
     inputs:
       days:
