@@ -80,6 +80,16 @@ class MoneyLine:
     def player_props(self, market: str) -> List[dict]:
         return self._get("/player-props", 8, league="nfl", market=market, limit=100)["data"]
 
+    # single-game endpoints (verified 2026-11-16): every game market for 3 credits, every prop market for 4
+    def event_odds(self, event_id: str) -> dict:
+        return self._get(f"/events/{event_id}/odds", 3)["data"]
+
+    def event_props(self, event_id: str) -> dict:
+        return self._get(f"/events/{event_id}/player-props", 4)["data"]
+
+    def events_between(self, start: str, end: str) -> List[dict]:
+        return self._get("/events", 1, league="nfl", **{"from": start, "to": end}, limit=50)["data"]
+
 
 SIZE_KEYS = ("size", "available", "availableSize", "liquidity", "maxStake", "volume")
 
@@ -151,6 +161,31 @@ def normalise_props(events: Iterable[dict], ingested_at: str, books: Optional[se
                                      "price_american": o.get("price"), "published_at": o.get("lastUpdate"),
                                      "size_available": size_of(o)})
     return rows
+
+
+def fetch_events(event_ids: List[str], prop_markets: List[str], books: Optional[set], reserve: int = 150,
+                 props: bool = True) -> Dict[str, object]:
+    """Single-game pulls: 3 credits (all game lines) + 4 credits (all props) per game. Cheaper than the bulk
+    pulls (6 + 8 per prop market) for windows of up to ~4 games."""
+    api = MoneyLine(reserve=reserve)
+    out: Dict[str, object] = {"rows": [], "skipped": []}
+    keep = set(prop_markets)
+    for eid in event_ids:
+        try:
+            ev = api.event_odds(eid)
+            out["rows"] += normalise_games([ev], iso(utcnow()), books)
+            if props and keep:
+                p = api.event_props(eid)
+                p = p[0] if isinstance(p, list) else p
+                for k in ("eventId", "startTime", "homeTeamName", "awayTeamName", "fetchedAt"):
+                    p.setdefault(k, ev.get(k))
+                out["rows"] += [r for r in normalise_props([p], iso(utcnow()), books) if r["market"] in keep]
+        except MoneyLineError as e:
+            log.warning("event %s skipped: %s", eid, e)
+            out["skipped"].append(eid)
+        time.sleep(1)
+    out["credits_spent"], out["credits_remaining"] = api.spent, api.remaining
+    return out
 
 
 def fetch(prop_markets: List[str], books: Optional[set], reserve: int = 150) -> Dict[str, object]:

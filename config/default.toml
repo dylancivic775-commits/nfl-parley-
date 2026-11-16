@@ -25,7 +25,10 @@ min_books_for_consensus = 3
 # MoneyLine Sports API (mlapi.bet). Costs measured 2026-11-14: game lines 6 credits/pull, each prop market 8.
 # Approved 2026-11-16: rec yds + receptions + rush yds (market-gap flags concentrate here); pass TDs dropped.
 prop_markets = ["player_reception_yds", "player_receptions", "player_rush_yds"]
-sunday_morning_pull = false   # skipped: morning prices were mostly stale; pre-kickoff pulls cover each window
+sunday_morning_pull = false
+# Windows with this many games or fewer (TNF, SNF, MNF, small Sunday-late windows) use the single-game endpoints:
+# 3 credits (all lines) + 4 credits (all props) per game, props included. Bigger windows use the bulk pulls (30).
+single_game_max = 4   # skipped: morning prices were mostly stale; pre-kickoff pulls cover each window
 credit_reserve = 150          # never spend below this many remaining credits
 max_days_ahead = 8            # store only games kicking off within this many days (keeps the ledger small)
 books = ["fanduel", "draftkings", "betmgm", "williamhill_us", "espnbet", "betrivers", "fanatics",

@@ -24,9 +24,9 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "auto = decide from kickoff times; full = lines+props; lines; settle = no odds pull"
+        description: "auto = decide from kickoff times; single = per-game lines+props for games in the next 100 min; full = bulk lines+props; lines; settle = no odds pull"
         type: choice
-        options: [auto, lines, full, settle]
+        options: [auto, single, lines, full, settle]
         default: auto
 
 concurrency:
@@ -92,16 +92,16 @@ jobs:
           key: nflverse-${{ github.run_id }}
 
       - name: Pull odds
-        if: steps.mode.outputs.mode == 'full' || steps.mode.outputs.mode == 'lines'
+        if: steps.mode.outputs.mode == 'full' || steps.mode.outputs.mode == 'lines' || steps.mode.outputs.mode == 'single'
         env:
           MONEYLINE_API_KEY: ${{ secrets.MONEYLINE_API_KEY }}
           DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
         run: |
           python -m nflbet.cli --offline --log WARNING ingest-odds --moneyline \
-            ${{ steps.mode.outputs.mode == 'lines' && '--no-props' || '' }}
+            ${{ steps.mode.outputs.mode == 'lines' && '--no-props' || '' }} ${{ steps.mode.outputs.mode == 'single' && '--single' || '' }}
 
       - name: Evaluate slate (paper)
-        if: steps.mode.outputs.mode == 'full' || steps.mode.outputs.mode == 'lines'
+        if: steps.mode.outputs.mode == 'full' || steps.mode.outputs.mode == 'lines' || steps.mode.outputs.mode == 'single'
         env:
           DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
         run: |

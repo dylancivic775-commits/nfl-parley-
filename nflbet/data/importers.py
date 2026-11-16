@@ -69,11 +69,34 @@ def import_odds_api(store: Store, games: pd.DataFrame, props: bool = True, hours
     return total
 
 
-def import_moneyline(store: Store, games: pd.DataFrame, cfg: dict, props: bool = True) -> dict:
-    from .moneyline import fetch
+def events_in_window(store: Store, now: pd.Timestamp, within_min: float) -> pd.DataFrame:
+    """Events we know of (from earlier pulls) kicking off in (now, now + within_min]."""
+    ev = store.df("SELECT event_id, MAX(commence_time) AS commence_time FROM odds_snapshots WHERE is_demo = 0 "
+                  "GROUP BY event_id")
+    if ev.empty:
+        return ev
+    ev["kickoff"] = pd.to_datetime(ev["commence_time"], utc=True)
+    return ev[(ev["kickoff"] > now) & (ev["kickoff"] <= now + pd.Timedelta(minutes=within_min))]
+
+
+def import_moneyline(store: Store, games: pd.DataFrame, cfg: dict, props: bool = True, single: bool = False,
+                     within_min: float = 100) -> dict:
+    from .moneyline import MoneyLine, fetch, fetch_events
     mc = cfg["moneyline"]
     books = set(mc["books"])
-    res = fetch(mc["prop_markets"] if props else [], books, mc["credit_reserve"])
+    if single:
+        now = pd.Timestamp.now(tz="UTC")
+        ev = events_in_window(store, now, within_min)
+        ids = list(ev["event_id"]) if len(ev) else []
+        if not ids:   # no earlier pull knows the event: look it up (1 credit)
+            api = MoneyLine(reserve=mc["credit_reserve"])
+            for e in api.events_between(now.strftime("%Y-%m-%dT%H:%M:%SZ"),
+                                        (now + pd.Timedelta(minutes=within_min)).strftime("%Y-%m-%dT%H:%M:%SZ")):
+                if pd.Timestamp(e["startTime"]) > now:
+                    ids.append(e["eventId"])
+        res = fetch_events(ids, mc["prop_markets"], books, mc["credit_reserve"], props=props)
+    else:
+        res = fetch(mc["prop_markets"] if props else [], books, mc["credit_reserve"])
     horizon = pd.Timestamp.now(tz="UTC") + pd.Timedelta(days=mc.get("max_days_ahead", 8))
     res["rows"] = [r for r in res["rows"] if pd.Timestamp(r["commence_time"]) <= horizon]
     # props: keep only lines that one of the user's books quotes (others cannot benchmark an actionable price)

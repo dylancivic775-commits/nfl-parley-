@@ -44,3 +44,12 @@ def test_sunday_morning_pull_once():
 def test_sunday_morning_pull_can_be_disabled():
     assert plan(SUNDAY, [], T("2026-11-15 10:07"), sunday_morning=False)[0] == "skip"
     assert plan(SUNDAY, [], T("2026-11-15 12:22"), sunday_morning=False)[0] == "full"   # pre-kick pulls unaffected
+
+
+def test_single_game_endpoints_for_small_windows():
+    # TNF/SNF/MNF and small Sunday-late windows -> per-game pulls with props
+    assert plan(SUNDAY, [], T("2026-11-15 19:37"), single_max=4)[0] == "single"         # SNF (1 game)
+    assert plan(SUNDAY, [], T("2026-11-15 15:22"), single_max=4)[0] == "full"           # 4:05 + 4:25 = 6 games
+    small = [T("2026-11-15 16:05")] * 2 + [T("2026-11-15 16:25")] * 2
+    assert plan(small, [], T("2026-11-15 15:22"), single_max=4)[0] == "single"           # 4 games: 28 < 30 credits
+    assert plan(SUNDAY, [], T("2026-11-15 12:22"), single_max=4)[0] == "full"           # 1 PM slate: bulk

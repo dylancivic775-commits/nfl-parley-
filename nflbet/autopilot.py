@@ -20,7 +20,9 @@ LEAD_MIN, LEAD_MAX = 5, 80
 
 
 def plan(kickoffs: Iterable[pd.Timestamp], pulls: Iterable[pd.Timestamp], now: pd.Timestamp,
-         sunday_morning: bool = True) -> Tuple[str, str]:
+         sunday_morning: bool = True, single_max: int = 0) -> Tuple[str, str]:
+    """single_max > 0: windows with at most that many games (kicking off within the pull lookahead) use the
+    single-game endpoints with props ("single", ~7 credits a game) instead of the bulk pulls."""
     now = pd.Timestamp(now)
     ks = sorted(pd.Timestamp(k) for k in kickoffs)
     ps = [pd.Timestamp(p) for p in pulls]
@@ -32,6 +34,10 @@ def plan(kickoffs: Iterable[pd.Timestamp], pulls: Iterable[pd.Timestamp], now: p
                 continue
             n = sum(1 for x in ks if x == k)
             local = k.tz_convert(ET).strftime("%a %I:%M %p ET")
+            if single_max:
+                n_window = sum(1 for x in upcoming if x <= now + pd.Timedelta(minutes=LEAD_MAX + 20))
+                mode = "single" if n_window <= single_max else "full"
+                return mode, f"{n_window} game(s) in the window (first kicks off {local}, {lead:.0f} min away)"
             return ("full" if n >= 2 else "lines"), f"{n} game(s) kick off {local}, {lead:.0f} min away"
     loc = now.tz_convert(ET)
     if sunday_morning and loc.weekday() == 6 and (9, 30) <= (loc.hour, loc.minute) <= (12, 0):
@@ -42,8 +48,9 @@ def plan(kickoffs: Iterable[pd.Timestamp], pulls: Iterable[pd.Timestamp], now: p
     return "skip", "no kickoff 5-80 min away needing prices"
 
 
-def decide(games: pd.DataFrame, store, now: pd.Timestamp, sunday_morning: bool = True) -> Tuple[str, str]:
+def decide(games: pd.DataFrame, store, now: pd.Timestamp, sunday_morning: bool = True,
+           single_max: int = 0) -> Tuple[str, str]:
     pulls = store.df("SELECT ingested_at FROM ingestion_log WHERE source = 'moneyline' AND rows > 0")
     kick = games.loc[(games["kickoff"] > now - pd.Timedelta(hours=1))
                      & (games["kickoff"] < now + pd.Timedelta(days=1)), "kickoff"].tolist()
-    return plan(kick, pd.to_datetime(pulls["ingested_at"], utc=True).tolist(), now, sunday_morning)
+    return plan(kick, pd.to_datetime(pulls["ingested_at"], utc=True).tolist(), now, sunday_morning, single_max)
