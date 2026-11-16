@@ -35,7 +35,7 @@ books = ["fanduel", "draftkings", "betmgm", "williamhill_us", "espnbet", "betriv
 prop_lines_for_books = ["fanduel", "draftkings", "novig", "polymarket"]
 
 [alerts]
-credit_warning_below = 150    # Discord warning when MoneyLine credits remaining drop below this
+credit_warning_below = 250    # Discord warning when MoneyLine credits remaining drop below this (pulls stop at credit_reserve = 150)
 post_model_slate = false      # Discord gets ONLY market-gap bet lines (one line per bet); model picks stay paper-only
 
 [market_gap]
@@ -50,6 +50,11 @@ min_edge_pp = 0.02
 fair_method = "odds_ratio"        # matches MoneyLine's consensus fair
 fair_min_books = 3                # sportsbooks quoting both sides of the exact line
 # Venues that never set the fair price (exchanges / prediction markets / DFS), per MoneyLine eligibility
+# Exchanges: skip a flag when the venue reports less than this many dollars available at the price. MoneyLine
+# does not report size/liquidity today (checked 2026-11-16), so alerts show "size unknown"; the filter applies
+# automatically if a size field appears.
+exchange_apps = ["novig", "polymarket"]
+min_exchange_size = 20
 non_fair_books = ["novig", "polymarket", "kalshi", "prophetx", "betopenly", "underdog", "prizepicks", "pick6",
                   "dabble_us_dfs", "parlayplay"]
 

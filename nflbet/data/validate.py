@@ -78,6 +78,8 @@ def validate_row(r: dict) -> Tuple[dict | None, str]:
         return None, "prop without player"
     out["player"] = str(r.get("player") or "").strip()
     out["book"] = str(r["book"]).strip().lower()
+    sz = r.get("size_available")
+    out["size_available"] = float(sz) if isinstance(sz, (int, float)) and not pd.isna(sz) else None
     return out, ""
 
 

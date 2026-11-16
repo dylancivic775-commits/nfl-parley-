@@ -102,3 +102,22 @@ def test_game_line_alert_format(cfg):
     f = MG.GapFlag("e", "g", KICK, "KC @ ATL", "spread", "away", "", -3.5, "fanduel", "FanDuel", 110.0,
                    1 / 2.1, 0.52, 5, 0.044, KICK)
     assert MG.alert_line(f, 0.02, {}).startswith("BET FanDuel: KC, spread, cover, -3.5 @ +110 | take it at ")
+
+
+def _with_size(df, book, size):
+    df = df.copy()
+    df["size_available"] = None
+    df.loc[df["book"] == book, "size_available"] = size
+    return df
+
+
+def test_exchange_size_rule_and_display(cfg):
+    rows = base([("novig", "over", 130)])
+    fl = MG.find(offers(rows), cfg, NOW)                                  # no size reported (today's reality)
+    assert fl and fl[0].app == "novig"
+    assert MG.alert_line(fl[0], 0.02, {}).endswith(" | size unknown")
+    assert MG.find(_with_size(offers(rows), "novig", 10.0), cfg, NOW) == []          # under $20: skipped
+    fl = MG.find(_with_size(offers(rows), "novig", 55.0), cfg, NOW)
+    assert MG.alert_line(fl[0], 0.02, {}).endswith(" | size $55")
+    fl = MG.find(offers(base([("fanduel", "over", 130)])), cfg, NOW)
+    assert "size" not in MG.alert_line(fl[0], 0.02, {})                   # sportsbooks: no size segment

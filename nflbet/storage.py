@@ -155,6 +155,9 @@ class Store:
         self.conn.row_factory = sqlite3.Row
         self.conn.executescript(SCHEMA)
         cols = {r[1] for r in self.conn.execute("PRAGMA table_info(odds_snapshots)")}
+        if "size_available" not in cols:      # dollars available at the price (exchanges), when reported
+            self.conn.execute("ALTER TABLE odds_snapshots ADD COLUMN size_available REAL")
+            self.conn.commit()
         if "provider_fetched_at" not in cols:  # migrate databases created before this column existed
             self.conn.execute("ALTER TABLE odds_snapshots ADD COLUMN provider_fetched_at TEXT")
             self.conn.commit()
@@ -187,7 +190,7 @@ class Store:
     def insert_snapshots(self, rows: Iterable[dict], ingestion_id: Optional[int] = None) -> int:
         cols = ["source", "is_demo", "event_id", "game_id", "commence_time", "home_team", "away_team",
                 "book", "market", "outcome", "player", "point", "price_american", "price_decimal",
-                "published_at", "ingested_at", "provider_fetched_at"]
+                "published_at", "ingested_at", "provider_fetched_at", "size_available"]
         n = 0
         with self.tx() as c:
             for r in rows:
