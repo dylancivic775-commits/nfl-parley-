@@ -27,7 +27,25 @@ prop_markets = ["player_reception_yds", "player_pass_tds"]   # only markets that
 credit_reserve = 150          # never spend below this many remaining credits
 max_days_ahead = 8            # store only games kicking off within this many days (keeps the ledger small)
 books = ["fanduel", "draftkings", "betmgm", "williamhill_us", "espnbet", "betrivers", "fanatics",
-         "hardrockbet", "bovada", "betonlineag", "lowvig", "novig"]
+         "hardrockbet", "bovada", "betonlineag", "lowvig", "novig", "polymarket", "ballybet", "betparx",
+         "fliff", "betus", "mybookieag", "rebet", "betanysports", "courtside"]
+# Props: store only lines that at least one of these books quotes (the books you can actually bet).
+prop_lines_for_books = ["fanduel", "draftkings", "novig", "polymarket"]
+
+[market_gap]
+# Market-only rule (no model): flag when one of YOUR apps' fee-adjusted price beats the consensus no-vig fair
+# price by at least min_edge_pp probability points. Paper-tracked as its own strategy; never placed.
+enabled = true
+apps = ["fanduel", "draftkings", "novig", "polymarket"]
+app_names = { fanduel = "FanDuel", draftkings = "DraftKings", novig = "Novig", polymarket = "Polymarket" }
+# Fees per MoneyLine's /v1/odds/bookmakers fee model (2026-11-16). per_contract: fee per $1 contract = rate*P*(1-P)
+fees = { polymarket = { type = "per_contract", rate = 0.0695 }, novig = { type = "none", rate = 0.0 } }
+min_edge_pp = 0.02
+fair_method = "odds_ratio"        # matches MoneyLine's consensus fair
+fair_min_books = 3                # sportsbooks quoting both sides of the exact line
+# Venues that never set the fair price (exchanges / prediction markets / DFS), per MoneyLine eligibility
+non_fair_books = ["novig", "polymarket", "kalshi", "prophetx", "betopenly", "underdog", "prizepicks", "pick6",
+                  "dabble_us_dfs", "parlayplay"]
 
 [model]
 # Team model hyperparameters: tuned on tune_seasons only (see backtest).

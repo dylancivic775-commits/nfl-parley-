@@ -76,10 +76,10 @@ def import_moneyline(store: Store, games: pd.DataFrame, cfg: dict, props: bool =
     res = fetch(mc["prop_markets"] if props else [], books, mc["credit_reserve"])
     horizon = pd.Timestamp.now(tz="UTC") + pd.Timedelta(days=mc.get("max_days_ahead", 8))
     res["rows"] = [r for r in res["rows"] if pd.Timestamp(r["commence_time"]) <= horizon]
-    # props: keep only lines the primary book also quotes (others cannot benchmark an actionable price)
-    primary = cfg["odds"]["primary_book"]
+    # props: keep only lines that one of the user's books quotes (others cannot benchmark an actionable price)
+    mine = set(mc.get("prop_lines_for_books", [cfg["odds"]["primary_book"]]))
     fd = {(r["event_id"], r["market"], r["player"], r["point"]) for r in res["rows"]
-          if r["book"] == primary and r["market"].startswith("player_")}
+          if r["book"] in mine and r["market"].startswith("player_")}
     res["rows"] = [r for r in res["rows"] if not r["market"].startswith("player_")
                    or (r["event_id"], r["market"], r["player"], r["point"]) in fd]
     n, bad = ingest_rows(store, res["rows"], games, "moneyline", "mlapi.bet/v1")

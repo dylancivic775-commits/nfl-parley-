@@ -13,6 +13,7 @@ multiplicative  p_i = q_i / sum(q)                   (proportional; default)
 additive        p_i = q_i - (sum(q) - 1) / n
 power           p_i = q_i ** k, k solved so sum = 1  (removes more margin from longshots)
 shin            Shin (1993) insider-trading model, z solved so sum = 1
+odds_ratio      odds-ratio scaling, c solved so sum = 1 (the method MoneyLine uses for its consensus fair)
 
 where q_i = 1 / d_i are the raw implied probabilities. No-vig probabilities are a *benchmark*, never an
 executable price: EV is always computed against an actual offered price.
@@ -100,6 +101,16 @@ def novig(decs: Sequence[float], method: str = "multiplicative") -> List[float]:
             return list(q)
         k = _solve(lambda k: sum(x ** k for x in q) - 1, 1e-6, 50.0)
         p = [x ** k for x in q]
+        t = sum(p)
+        return [x / t for x in p]
+    if method == "odds_ratio":
+        # p_i / (1 - p_i) = (q_i / (1 - q_i)) / c, c solved so the probabilities sum to 1 (MoneyLine's method)
+        if abs(s - 1) < 1e-12:
+            return list(q)
+        def probs_or(c: float) -> List[float]:
+            return [x / (c + x * (1 - c)) for x in q]
+        c = _solve(lambda c: sum(probs_or(c)) - 1, 1e-6, 1e6)
+        p = probs_or(c)
         t = sum(p)
         return [x / t for x in p]
     if method == "shin":

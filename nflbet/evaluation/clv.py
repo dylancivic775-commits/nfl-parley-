@@ -86,6 +86,10 @@ def apply(store, event_ids=None) -> dict:
                          (leg["event_id"], leg["market"], leg["selection"], leg.get("player") or ""))
             if len(m):
                 matchup = m.iloc[0]["matchup"]
+            else:
+                desc = store.df("SELECT description FROM paper_bets WHERE id = ?", (int(b.id),)).iloc[0]["description"]
+                if "(" in desc and "@" in desc:
+                    matchup = desc[desc.rfind("(") + 1: desc.find(")", desc.rfind("("))]
             cf = match_close(g, leg["market"], leg["selection"], leg.get("player") or "", leg.get("point"), matchup)
             if cf is None:
                 continue
