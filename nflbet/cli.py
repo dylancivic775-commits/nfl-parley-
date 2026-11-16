@@ -121,37 +121,55 @@ def cmd_slate(args, cfg, store):
     counts = paper.record(store, cfg, cands, eng.model_version, now)
     print_slate(cands, counts, eng, args.verbose)
     if args.webhook:
-        post_summary(args.webhook, cands, counts)
+        post_summary(args.webhook, cands, counts, only_if_picks=args.only_if_picks)
 
 
-def post_summary(url, cands, counts):
-    from nfl_parlay_bot import send_webhook
-    elig = [c for c in cands if c.status == "eligible"]
-    watch = [c for c in cands if c.status == "watchlist"]
-    lines = [f"NFLBET PAPER SLATE (no real bets) - eligible {len(elig)}, watchlist {len(watch)}, pass {counts['pass']}"]
+def _pick_line(c, tag):
+    kick = pd.Timestamp(c.commence_time).tz_convert("America/New_York").strftime("%a %-I:%M%p")
+    mn = f"{c.min_american:+.0f}" if c.min_american is not None else "n/a"
+    return (f"{tag} {c.label} | {c.matchup} {kick} | FD {c.price_american:+.0f} (take at {mn} or better) | "
+            f"P {c.final_prob:.0%} vs mkt {c.market_prob:.0%} | EV {c.ev:+.1%}" if c.market_prob is not None else
+            f"{tag} {c.label} | {c.matchup} {kick} | FD {c.price_american:+.0f} (take at {mn} or better) | EV {c.ev:+.1%}")
+
+
+def summary_lines(cands, counts, now=None):
+    """Discord text: takeable picks first (best conservative EV first, games not started), then context."""
+    now = now or pd.Timestamp.now(tz="UTC")
+    live = lambda c: pd.Timestamp(c.commence_time) > now
+    elig = sorted([c for c in cands if c.status == "eligible" and live(c)], key=lambda c: -c.conservative_ev)
+    watch = sorted([c for c in cands if c.status == "watchlist" and live(c)], key=lambda c: -c.conservative_ev)
+    lines = [f"NFLBET SLATE - eligible {len(elig)}, leans {len(watch)}, pass {counts['pass']}"]
     if any(c.is_demo for c in cands):
         lines.insert(0, "DEMO DATA - NOT A MARKET")
-    if not elig:
-        lines.append("No eligible bets: no market has proven an edge yet (game lines failed the backtest; "
-                     "props need ~200 settled paper bets first). This is the expected result.")
+    for c in elig[:10]:
+        lines.append(_pick_line(c, "BET") + f" | stake {c.stake:g}")
+    if watch:
+        lines.append("LEANS - paper-tracked, NOT proven (no market has passed validation yet). Only take at the "
+                     "price shown or better, singles, small equal stakes:")
+        for c in watch[:10]:
+            lines.append(_pick_line(c, "-"))
+    if not elig and not watch:
+        lines.append("Nothing to take right now.")
     reasons = {}
     for c in cands:
         if c.status == "pass" and c.reasons:
             key = c.reasons[0].split(":")[0]
             reasons[key] = reasons.get(key, 0) + 1
     if reasons:
-        lines.append("Why passed: " + ", ".join(f"{k} {v}" for k, v in sorted(reasons.items(), key=lambda kv: -kv[1])))
+        lines.append("Passed: " + ", ".join(f"{k} {v}" for k, v in sorted(reasons.items(), key=lambda kv: -kv[1])))
     stale = [c for c in cands if any(r.startswith("STALE") for r in c.reasons)]
     if stale and len(stale) >= 0.8 * len(cands):
-        lines.append(f"Most prices are stale: the odds provider has not re-checked FanDuel recently "
-                     f"(e.g. {stale[0].reasons[0].split(': ', 1)[-1]}). Fresher pulls come closer to kickoff.")
-    for c in elig[:10]:
-        lines.append(f"ELIGIBLE {c.label} ({c.matchup}) FD {c.price_american:+.0f} | P {c.final_prob:.1%} | "
-                     f"cons EV {c.conservative_ev:+.1%} | min {c.min_american:+.0f} | stake {c.stake:g}")
-    if watch:
-        lines.append("Watchlist (tracked as shadow paper bets, NOT recommendations):")
-        for c in watch[:8]:
-            lines.append(f"  {c.label} ({c.matchup}) FD {c.price_american:+.0f} EV {c.ev:+.1%}")
+        lines.append("Most prices are stale (odds provider has not re-checked FanDuel recently); "
+                     "fresher pulls come closer to kickoff.")
+    return lines, len(elig) + len(watch)
+
+
+def post_summary(url, cands, counts, only_if_picks=False):
+    from nfl_parlay_bot import send_webhook
+    lines, n_picks = summary_lines(cands, counts)
+    if only_if_picks and n_picks == 0:
+        print("[webhook] skipped: no picks to post")
+        return
     send_webhook(url, "\n".join(lines))
 
 
@@ -320,7 +338,8 @@ def main(argv=None):
     p.add_argument("--demo-only", action="store_true"); p.add_argument("--include-demo", action="store_true")
     p.add_argument("--now", help="evaluate as of this UTC time (ISO); defaults to now")
     p.add_argument("-v", "--verbose", action="store_true")
-    p.add_argument("--webhook", help="post a short PAPER summary to this Discord/Slack webhook")
+    p.add_argument("--webhook", help="post the slate (picks first) to this Discord/Slack webhook")
+    p.add_argument("--only-if-picks", action="store_true", help="with --webhook: post only when there are picks")
     p = sub.add_parser("parlay"); p.add_argument("--rec", required=True, help="comma-separated recommendation ids")
     p.add_argument("--quote", type=float, help="the sportsbook's actual parlay price (American)")
     p.add_argument("--stake", type=float, default=0.0)

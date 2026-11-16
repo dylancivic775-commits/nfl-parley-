@@ -7,7 +7,7 @@
 # per NFL week. Kickoff times are real, so daylight-saving changes need no edits.
 #
 # Each pulling run: restore ledger (branch paper-ledger) -> pull odds -> paper slate -> settle -> save.
-# Needs repo secret MONEYLINE_API_KEY; DISCORD_WEBHOOK (optional) gets a PAPER summary on full pulls.
+# Needs repo secret MONEYLINE_API_KEY; DISCORD_WEBHOOK (optional) gets the picks from every pull (lines-only pulls post only when there are picks).
 name: Paper tracking
 
 on:
@@ -103,7 +103,11 @@ jobs:
           DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
         run: |
           hook=""
-          if [ "${{ steps.mode.outputs.mode }}" = "full" ] && [ -n "$DISCORD_WEBHOOK" ]; then hook="--webhook $DISCORD_WEBHOOK"; fi
+          if [ -n "$DISCORD_WEBHOOK" ]; then
+            hook="--webhook $DISCORD_WEBHOOK"
+            # lines-only pulls post only when they have something to take
+            if [ "${{ steps.mode.outputs.mode }}" = "lines" ]; then hook="$hook --only-if-picks"; fi
+          fi
           python -m nflbet.cli --offline --log WARNING slate --hours 30 $hook
 
       - name: Settle finished games
