@@ -253,6 +253,11 @@ def cmd_autopilot(args, cfg, store):
     games = load_games(fetch("games", cfg["general"]["raw_dir"], cfg["data"]["nflverse_base"],
                              max_age_hours=6, offline=args.offline))
     mode, why = decide(games, store, now)
+    if mode == "skip":
+        from .data.history import events_due
+        due = events_due(store, now)
+        if len(due):
+            mode, why = "history", f"{len(due)} finished game(s) need consensus history before it is deleted (1 credit each)"
     print(f"autopilot: {mode} ({why})")
     out = os.environ.get("GITHUB_OUTPUT")
     if out:
@@ -303,6 +308,97 @@ def cmd_price_prop(args, cfg, store):
     print("  No price was used: compare against the sportsbook yourself, and treat as a lean at most.")
 
 
+def _event_meta(store, raw_dir=None) -> dict:
+    """event_id -> (game_id, kickoff) from our snapshots, falling back to a saved events list."""
+    from .data.validate import match_games
+    from .teams import to_abbr
+    meta = {}
+    ev = store.df("SELECT event_id, MAX(game_id) game_id, MAX(commence_time) commence_time FROM odds_snapshots "
+                  "WHERE is_demo = 0 GROUP BY event_id")
+    for r in ev.itertuples():
+        meta[r.event_id] = (r.game_id, pd.Timestamp(r.commence_time))
+    if raw_dir:
+        import glob
+        from .data.nflverse import load_games
+        games = load_games(Path(cfg_raw_dir()) / "games.csv")
+        for f in glob.glob(str(Path(raw_dir) / "events_*.json")):
+            for e in json.load(open(f))["data"]:
+                if e["eventId"] in meta:
+                    continue
+                rows = match_games([{"home_team": to_abbr(e["homeTeamName"]), "away_team": to_abbr(e["awayTeamName"]),
+                                     "commence_time": e["startTime"]}], games)
+                meta[e["eventId"]] = (rows[0]["game_id"], pd.Timestamp(e["startTime"]))
+    return meta
+
+
+_CFG_RAW = {}
+
+
+def cfg_raw_dir():
+    return _CFG_RAW["raw"]
+
+
+def cmd_pull_history(args, cfg, store):
+    """Pull MoneyLine consensus history for events whose window has finished (or ingest saved raw files)."""
+    import glob
+    from .data import history as H
+    from .evaluation import clv
+    from .timeutil import iso, utcnow
+    _CFG_RAW["raw"] = cfg["general"]["raw_dir"]
+    out_dir = args.raw_dir or str(Path(cfg["general"]["raw_dir"]).parent / "history" / "raw")
+    meta = _event_meta(store, out_dir)
+    done = []
+    if args.from_dir:
+        for f in sorted(glob.glob(str(Path(args.from_dir) / "hist_*.json.gz"))):
+            eid = Path(f).name.split("_", 2)[2].replace(".json.gz", "")
+            if eid not in meta:
+                print(f"skip {eid}: unknown event"); continue
+            gid, ko = meta[eid]
+            n = H.ingest(store, H.load_raw(f), eid, gid, ko, iso(utcnow()), f)
+            done.append(eid); print(f"ingested {gid or eid}: {n} closing rows")
+    else:
+        from .data.moneyline import MoneyLine
+        api = MoneyLine(reserve=cfg["moneyline"]["credit_reserve"])
+        due = H.events_due(store, pd.Timestamp.now(tz="UTC"))
+        if due.empty:
+            print("history: nothing due (no priced events 3-60 h after kickoff without history)")
+        for r in due.itertuples():
+            import urllib.request
+            url = f"https://mlapi.bet/v1/events/{r.event_id}/odds-history?limit=2000"
+            req = urllib.request.Request(url, headers={"x-api-key": api.key, "Accept": "application/json"})
+            try:
+                with urllib.request.urlopen(req, timeout=120) as resp:
+                    body = resp.read()
+                    api.remaining = int(float(resp.headers.get("X-Credits-Remaining", api.remaining or 0)))
+                f = H.save_raw(body, out_dir, r.event_id, r.kickoff)
+                n = H.ingest(store, json.loads(body), r.event_id, r.game_id, r.kickoff, iso(utcnow()), str(f))
+                done.append(r.event_id); print(f"history {r.game_id}: {n} closing rows (credits left {api.remaining})")
+            except Exception as e:
+                print(f"history {r.event_id} failed: {str(e)[:120]}")
+            import time; time.sleep(6.5)
+    if done:
+        print("CLV filled:", clv.apply(store, done))
+
+
+def cmd_scorecard(args, cfg, store):
+    from .data.nflverse import FILES, fetch, load_games, load_player_stats
+    from .evaluation import scorecard
+    d = cfg["data"]; raw = cfg["general"]["raw_dir"]
+    games = load_games(fetch("games", raw, d["nflverse_base"], max_age_hours=d["cache_max_age_hours"], offline=args.offline))
+    seasons = sorted(set(games.loc[games["played"], "season"]))[-9:]
+    stats = load_player_stats([fetch("stats", raw, d["nflverse_base"], s, d["cache_max_age_hours"], offline=args.offline)
+                               for s in seasons if s >= 2018], games)
+    snaps = None
+    try:
+        snaps = pd.read_csv(fetch("snaps", raw, d["nflverse_base"], max(seasons), d["cache_max_age_hours"], offline=args.offline),
+                            low_memory=False)
+    except Exception as e:
+        print(f"snap counts unavailable ({e}); players with no stat row will be excluded")
+    res = scorecard.run(store, games, stats, snaps, str(Path(cfg["general"]["reports_dir"]) / "scorecard"),
+                        args.label, reps=args.reps)
+    print(res["markdown"])
+
+
 def cmd_report_paper(args, cfg, store):
     from . import paper
     text = paper.breakdown_text(paper.paper_breakdown(store))
@@ -348,6 +444,11 @@ def main(argv=None):
     p.add_argument("--player", required=True); p.add_argument("--market", required=True,
                    help="receptions | receiving_yards | rushing_yards | passing_yards | passing_tds")
     p.add_argument("--side", required=True, choices=["over", "under"]); p.add_argument("--line", type=float, required=True)
+    p = sub.add_parser("pull-history", help="pull consensus odds history for finished windows (1 credit/event)")
+    p.add_argument("--from-dir", help="ingest saved raw history files instead of calling the API (0 credits)")
+    p.add_argument("--raw-dir", help="where raw files are saved (default data/history/raw)")
+    p = sub.add_parser("scorecard", help="model vs market log loss on every priced prop line")
+    p.add_argument("--label", default="latest"); p.add_argument("--reps", type=int, default=10000)
     p = sub.add_parser("report-paper", help="paper results by market / side / line size")
     p.add_argument("--webhook", help="also post the table to this Discord/Slack webhook")
     p = sub.add_parser("autopilot", help="decide whether this scheduled run should pull odds")
@@ -360,7 +461,7 @@ def main(argv=None):
     {"fetch-data": cmd_fetch, "backtest-games": cmd_backtest_games, "backtest-props": cmd_backtest_props,
      "ingest-odds": cmd_ingest, "demo": cmd_demo, "slate": cmd_slate, "parlay": cmd_parlay,
      "settle": cmd_settle, "status": cmd_status, "autopilot": cmd_autopilot,
-     "report-paper": cmd_report_paper, "price-prop": cmd_price_prop}[args.cmd](args, cfg, store)
+     "report-paper": cmd_report_paper, "pull-history": cmd_pull_history, "scorecard": cmd_scorecard, "price-prop": cmd_price_prop}[args.cmd](args, cfg, store)
 
 
 if __name__ == "__main__":
