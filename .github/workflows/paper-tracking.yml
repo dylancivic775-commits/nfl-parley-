@@ -6,7 +6,9 @@
 # games), one Sunday-morning pull, otherwise nothing. Runs that skip cost no credits. About 80-90 credits
 # per NFL week. Kickoff times are real, so daylight-saving changes need no edits.
 #
-# Each pulling run: restore ledger (branch paper-ledger) -> pull odds -> paper slate -> settle -> save.
+# Each pulling run: restore ledger (branch paper-ledger) -> pull odds -> paper slate -> settle -> pull consensus
+# history (closing lines + CLV) for games that finished 3-60 h ago -> save. A check-in with nothing else to do
+# still runs in "history" mode when finished games need their history (the provider deletes it after 48-72 h).
 # Needs repo secret MONEYLINE_API_KEY; DISCORD_WEBHOOK (optional) gets the picks from every pull (lines-only pulls post only when there are picks).
 name: Paper tracking
 
@@ -114,6 +116,12 @@ jobs:
         if: steps.mode.outputs.mode != 'skip'
         run: python -m nflbet.cli --offline --log WARNING settle
 
+      - name: Pull consensus history for finished windows (1 credit per game; deleted by the provider after 48-72 h)
+        if: steps.mode.outputs.mode != 'skip'
+        env:
+          MONEYLINE_API_KEY: ${{ secrets.MONEYLINE_API_KEY }}
+        run: python -m nflbet.cli --offline --log WARNING pull-history
+
       - name: Paper results by market / side / line
         if: steps.mode.outputs.mode != 'skip'
         env:
@@ -126,6 +134,22 @@ jobs:
       - name: Ledger status
         if: steps.mode.outputs.mode != 'skip'
         run: python -m nflbet.cli --offline --log WARNING status
+
+      - name: Save raw history files to odds-history branch (append-only)
+        if: always() && steps.mode.outputs.mode != 'skip' && hashFiles('data/history/raw/*.json.gz') != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          url="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          tmp=$(mktemp -d)
+          if git clone -q --depth 1 --branch odds-history "$url" "$tmp/h" 2>/dev/null; then cd "$tmp/h"
+          else mkdir "$tmp/h" && cd "$tmp/h" && git init -q -b odds-history && git remote add origin "$url"; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          cp -n "$GITHUB_WORKSPACE"/data/history/raw/*.json.gz . 2>/dev/null || true
+          git add -A
+          if git diff --cached --quiet; then echo "no new history files"; else
+            git commit -qm "odds history $(date -u +%FT%TZ)" && git push -q origin odds-history && echo "history files saved"; fi
 
       - name: Save ledger to paper-ledger branch
         if: always() && steps.mode.outputs.mode != 'skip' && hashFiles('data/nflbet.sqlite') != ''

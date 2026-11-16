@@ -111,6 +111,38 @@ CREATE TABLE IF NOT EXISTS paper_bets (
     closing_price_american REAL,     -- for CLV, when a timestamped closing snapshot exists
     notes TEXT
 );
+CREATE TABLE IF NOT EXISTS history_pulls (
+    event_id TEXT PRIMARY KEY,
+    game_id TEXT,
+    kickoff TEXT,
+    fetched_at TEXT,
+    snapshots INTEGER,
+    rows INTEGER,
+    closing_rows INTEGER,
+    status TEXT,                     -- ok | empty (history already deleted / no pre-kick snapshot) | error
+    raw_path TEXT
+);
+CREATE TABLE IF NOT EXISTS closing_lines (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    event_id TEXT NOT NULL,
+    game_id TEXT,
+    kickoff TEXT,
+    snapshot_at TEXT,                -- last consensus snapshot strictly before kickoff
+    minutes_before_kickoff REAL,
+    market TEXT NOT NULL,
+    alternate INTEGER NOT NULL DEFAULT 0,
+    player TEXT NOT NULL DEFAULT '',
+    player_id TEXT,
+    point REAL,
+    outcome TEXT NOT NULL,           -- provider outcome: Over/Under or team name
+    avg_price REAL,
+    best_price REAL,
+    best_book TEXT,
+    fair_odds REAL,                  -- consensus no-vig price (null for one-sided lines)
+    fair_prob REAL,
+    book_count INTEGER
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_closing ON closing_lines(event_id, market, alternate, player, COALESCE(point, -99999), outcome);
 """
 
 
@@ -126,6 +158,14 @@ class Store:
         if "provider_fetched_at" not in cols:  # migrate databases created before this column existed
             self.conn.execute("ALTER TABLE odds_snapshots ADD COLUMN provider_fetched_at TEXT")
             self.conn.commit()
+        # CLV columns (closing consensus no-vig probability for the same line and side)
+        for table, extra in (("recommendations", ("close_fair_prob REAL", "clv_price_pp REAL", "clv_move_pp REAL")),
+                             ("paper_bets", ("close_fair_prob REAL", "clv_price_pp REAL", "clv_move_pp REAL"))):
+            have = {r[1] for r in self.conn.execute(f"PRAGMA table_info({table})")}
+            for col in extra:
+                if col.split()[0] not in have:
+                    self.conn.execute(f"ALTER TABLE {table} ADD COLUMN {col}")
+        self.conn.commit()
 
     @contextmanager
     def tx(self):
