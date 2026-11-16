@@ -120,8 +120,17 @@ def cmd_slate(args, cfg, store):
     cands = eng.run(offers)
     counts = paper.record(store, cfg, cands, eng.model_version, now)
     print_slate(cands, counts, eng, args.verbose)
+    gap_lines = []
+    if cfg.get("market_gap", {}).get("enabled"):
+        from .decision import market_gap
+        flags = market_gap.find(offers, cfg, now)
+        n_new = market_gap.record(store, flags, now, bool(offers["is_demo"].any()) if len(offers) else False)
+        gap_lines = market_gap.alert_lines(flags, now, cfg["market_gap"]["min_edge_pp"])
+        print(f"\n--- MARKET GAP ({len(flags)} flags, {n_new} new paper bets) ---")
+        for line in gap_lines[1:]:
+            print(" ", line)
     if args.webhook:
-        post_summary(args.webhook, cands, counts, only_if_picks=args.only_if_picks)
+        post_summary(args.webhook, cands, counts, only_if_picks=args.only_if_picks, extra=gap_lines)
 
 
 def _pick_line(c, tag):
@@ -164,9 +173,12 @@ def summary_lines(cands, counts, now=None):
     return lines, len(elig) + len(watch)
 
 
-def post_summary(url, cands, counts, only_if_picks=False):
+def post_summary(url, cands, counts, only_if_picks=False, extra=None):
     from nfl_parlay_bot import send_webhook
     lines, n_picks = summary_lines(cands, counts)
+    if extra:
+        lines = lines[:1] + extra + lines[1:]
+        n_picks += len(extra) - 1
     if only_if_picks and n_picks == 0:
         print("[webhook] skipped: no picks to post")
         return

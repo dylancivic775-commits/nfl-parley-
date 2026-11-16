@@ -192,7 +192,8 @@ def closing_price(snaps: pd.DataFrame, leg: dict, book: str, games: pd.DataFrame
 def forward_evidence(store: Store, bootstrap_reps: int = 1000) -> dict:
     """Per-market evidence from settled forward paper bets (incl. shadow bets), real data only."""
     from .evaluation.metrics import cluster_bootstrap_roi
-    b = store.df("SELECT * FROM paper_bets WHERE status = 'settled' AND kind = 'single' AND is_demo = 0")
+    b = store.df("SELECT * FROM paper_bets WHERE status = 'settled' AND kind = 'single' AND is_demo = 0 "
+                 "AND COALESCE(notes, '') NOT LIKE 'strategy:market-gap%'")
     out = {}
     if b.empty:
         return out
@@ -240,12 +241,17 @@ def paper_breakdown(store: Store, bootstrap_reps: int = 1000, min_bets: int = 20
     if b.empty:
         return pd.DataFrame(columns=cols)
     legs = b["legs"].map(lambda x: json.loads(x)[0])
-    b["market"] = legs.map(lambda l: l["market"])
+    strat = b["notes"].fillna("").map(lambda n: "GAP " if n.startswith("strategy:market-gap") else "")
+    b["market"] = strat + legs.map(lambda l: l["market"])
     b["side"] = legs.map(lambda l: l["selection"])
     b["line"] = legs.map(lambda l: line_bucket(l["market"], l.get("point")))
     b["cluster"] = b["commence_time"].str[:10]
     rows = []
-    for keys, g in [(("ALL", "", ""), b)] + list(b.groupby(["market", "side", "line"])) + \
+    b["_strategy"] = strat
+    tops = [(("ALL", "", ""), b)]
+    if (strat != "").any():
+        tops = [(("ALL model picks", "", ""), b[strat == ""]), (("ALL market-gap", "", ""), b[strat != ""])]
+    for keys, g in tops + list(b.groupby(["market", "side", "line"])) + \
             [((m, s, "all lines"), g) for (m, s), g in b.groupby(["market", "side"])]:
         ci = cluster_bootstrap_roi(g, bootstrap_reps)
         n = len(g)
@@ -269,7 +275,7 @@ def breakdown_text(df: pd.DataFrame) -> str:
         return "No settled paper bets yet."
     lines = ["PAPER RESULTS by market / side / line (early warning only; nothing here makes a bet eligible)"]
     for r in df.itertuples():
-        name = "ALL" if r.market == "ALL" else f"{r.market.replace('player_', '')} {r.side} {r.line}"
+        name = r.market if r.market.startswith("ALL") else f"{r.market.replace('player_', '')} {r.side} {r.line}"
         lines.append(f"{name:<38} {r.bets:>4} bets  {r._5:<9} {r.units:+7.2f}u  ROI {r.roi:+.1%}"
                      f"  P(losing) {r.p_losing:.0%}  {r.flag}")
     return "\n".join(lines)
