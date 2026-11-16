@@ -170,17 +170,53 @@ def record(store, flags: List[GapFlag], now: pd.Timestamp, is_demo: bool = False
     return n
 
 
-def alert_lines(flags: List[GapFlag], now: pd.Timestamp, min_edge: float) -> List[str]:
-    """Discord block: one line per flag, naming the app to bet on."""
-    if not flags:
-        return []
-    out = [f"MARKET GAP - paper-tracked, NOT proven (week-10 test: positive CLV, ROI unknown). Your app pays "
-           f"{min_edge*100:.0f}+ pts over the consensus fair price:"]
-    for f in flags[:15]:
-        kick = pd.Timestamp(f.commence_time).tz_convert("America/New_York").strftime("%a %-I:%M%p")
-        seen = pd.Timestamp(f.price_seen_at).tz_convert("America/New_York").strftime("%-I:%M%p")
-        fair_am = O.decimal_to_american(1 / f.fair_prob) if 0 < f.fair_prob < 1 else float("nan")
-        other = f" | others: {', '.join(f.others[:3])}" if f.others else ""
-        out.append(f"- BET ON {f.app_name.upper()}: {f.label} | {f.matchup} {kick} | {f.app_name} {f.price_american:+.0f} "
-                   f"vs fair {fair_am:+.0f} ({f.fair_books} books) | +{f.edge_pp*100:.1f} pts | price seen {seen}{other}")
-    return out
+STAT_NAMES = {"player_receptions": "receptions", "player_reception_yds": "receiving yds",
+              "player_rush_yds": "rushing yds", "player_pass_yds": "passing yds", "player_pass_tds": "passing TDs"}
+
+
+def min_price(app: str, fair: float, min_edge: float, fees: Dict[str, dict]) -> Optional[float]:
+    """Worst American price at this app that still clears the edge rule (fee-inclusive)."""
+    target = fair - min_edge                         # maximum effective implied probability
+    if not 0 < target < 1:
+        return None
+    f = fees.get(app, {"type": "none"})
+    if f.get("type") == "per_contract":              # p + r p (1-p) = target  ->  solve for p
+        r = float(f["rate"])
+        p = ((1 + r) - ((1 + r) ** 2 - 4 * r * target) ** 0.5) / (2 * r)
+    elif f.get("type") == "commission_on_winnings":
+        r = float(f["rate"])
+        d_eff = 1 / target
+        p = 1 / (1 + (d_eff - 1) / (1 - r))
+    else:
+        p = target
+    return O.decimal_to_american(1 / p)
+
+
+def _am(x: float) -> str:
+    return f"{x:+.0f}"
+
+
+def alert_line(f: GapFlag, min_edge: float, fees: Dict[str, dict]) -> str:
+    """BET [APP]: player, prop, side, line @ price | take it at [min] or better | fair [x], edge +[y] pts | game + kickoff"""
+    away, home = [t.strip() for t in f.matchup.split("@")]
+    if f.market.startswith("player_"):
+        who, prop, side, line = f.player, STAT_NAMES.get(f.market, f.market), f.selection.title(), f"{f.point:g}"
+    elif f.market == "total":
+        who, prop, side, line = f.matchup, "total", f.selection.title(), f"{f.point:g}"
+    elif f.market == "spread":
+        team = home if f.selection == "home" else away
+        who, prop, side, line = team, "spread", "cover", f"{f.point:+g}"
+    else:
+        team = home if f.selection == "home" else away
+        who, prop, side, line = team, "moneyline", "win", "ML"
+    mp = min_price(f.app, f.fair_prob, min_edge, fees)
+    fair_am = O.decimal_to_american(1 / f.fair_prob)
+    kick = pd.Timestamp(f.commence_time).tz_convert("America/New_York").strftime("%a %-I:%M %p ET")
+    return (f"BET {f.app_name}: {who}, {prop}, {side}, {line} @ {_am(f.price_american)} | "
+            f"take it at {_am(mp) if mp is not None else 'n/a'} or better | fair {_am(fair_am)}, edge +{f.edge_pp*100:.1f} pts | "
+            f"{f.matchup} {kick}")
+
+
+def alert_lines(flags: List[GapFlag], now: pd.Timestamp, min_edge: float, fees: Optional[Dict[str, dict]] = None) -> List[str]:
+    """One line per bet, nothing else."""
+    return [alert_line(f, min_edge, fees or {}) for f in flags[:25]]

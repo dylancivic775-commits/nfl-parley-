@@ -40,8 +40,11 @@ def test_flags_app_price_above_fair_and_names_app(cfg):
     assert len(fl) == 1 and fl[0].app == "draftkings" and fl[0].selection == "over"
     assert fl[0].fair_books == 3 and fl[0].edge_pp >= 0.02
     assert "FanDuel -105" in fl[0].others
-    line = MG.alert_lines(fl, NOW, 0.02)[1]
-    assert line.startswith("- BET ON DRAFTKINGS: Tony Pollard Over 1.5 receptions") and "vs fair" in line
+    lines = MG.alert_lines(fl, NOW, 0.02, cfg["market_gap"]["fees"])
+    assert len(lines) == 1                                         # one line per bet, nothing else
+    line = lines[0]
+    assert line.startswith("BET DraftKings: Tony Pollard, receptions, Over, 1.5 @ +115 | take it at ")
+    assert " or better | fair " in line and "edge +3." in line and line.endswith("KC @ ATL Sun 1:00 PM ET")
 
 
 def test_two_sided_app_counts_toward_fair(cfg):
@@ -83,3 +86,19 @@ def test_record_once_per_line_side(cfg, tmp_path):
     assert MG.record(s, fl, NOW) == 1 and MG.record(s, fl, NOW) == 0
     b = s.df("SELECT * FROM paper_bets").iloc[0]
     assert b["book"] == "draftkings" and b["notes"].startswith("strategy:market-gap") and b["model_version"] == "market-gap-v1"
+
+
+def test_min_price_is_where_edge_hits_threshold(cfg):
+    fees = cfg["market_gap"]["fees"]
+    fair = 0.52
+    mp = MG.min_price("draftkings", fair, 0.02, fees)
+    assert fair - MG.effective_implied("draftkings", mp, fees) == pytest.approx(0.02, abs=1e-9)
+    mpp = MG.min_price("polymarket", fair, 0.02, fees)
+    assert fair - MG.effective_implied("polymarket", mpp, fees) == pytest.approx(0.02, abs=1e-9)
+    assert O.american_to_decimal(mpp) > O.american_to_decimal(mp)   # the fee demands a better quoted price
+
+
+def test_game_line_alert_format(cfg):
+    f = MG.GapFlag("e", "g", KICK, "KC @ ATL", "spread", "away", "", -3.5, "fanduel", "FanDuel", 110.0,
+                   1 / 2.1, 0.52, 5, 0.044, KICK)
+    assert MG.alert_line(f, 0.02, {}).startswith("BET FanDuel: KC, spread, cover, -3.5 @ +110 | take it at ")

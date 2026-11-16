@@ -39,3 +39,8 @@ def test_sunday_morning_pull_once():
     assert plan(SUNDAY, [], T("2026-11-15 10:07"))[0] == "full"
     assert plan(SUNDAY, [T("2026-11-15 10:07")], T("2026-11-15 10:22"))[0] == "skip"
     assert plan(SUNDAY, [], T("2026-11-15 08:52"))[0] == "skip"
+
+
+def test_sunday_morning_pull_can_be_disabled():
+    assert plan(SUNDAY, [], T("2026-11-15 10:07"), sunday_morning=False)[0] == "skip"
+    assert plan(SUNDAY, [], T("2026-11-15 12:22"), sunday_morning=False)[0] == "full"   # pre-kick pulls unaffected

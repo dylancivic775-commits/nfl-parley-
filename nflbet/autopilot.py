@@ -19,7 +19,8 @@ ET = "America/New_York"
 LEAD_MIN, LEAD_MAX = 5, 80
 
 
-def plan(kickoffs: Iterable[pd.Timestamp], pulls: Iterable[pd.Timestamp], now: pd.Timestamp) -> Tuple[str, str]:
+def plan(kickoffs: Iterable[pd.Timestamp], pulls: Iterable[pd.Timestamp], now: pd.Timestamp,
+         sunday_morning: bool = True) -> Tuple[str, str]:
     now = pd.Timestamp(now)
     ks = sorted(pd.Timestamp(k) for k in kickoffs)
     ps = [pd.Timestamp(p) for p in pulls]
@@ -33,7 +34,7 @@ def plan(kickoffs: Iterable[pd.Timestamp], pulls: Iterable[pd.Timestamp], now: p
             local = k.tz_convert(ET).strftime("%a %I:%M %p ET")
             return ("full" if n >= 2 else "lines"), f"{n} game(s) kick off {local}, {lead:.0f} min away"
     loc = now.tz_convert(ET)
-    if loc.weekday() == 6 and (9, 30) <= (loc.hour, loc.minute) <= (12, 0):
+    if sunday_morning and loc.weekday() == 6 and (9, 30) <= (loc.hour, loc.minute) <= (12, 0):
         today = [k for k in upcoming if k.tz_convert(ET).date() == loc.date()]
         since = loc.normalize().replace(hour=9).tz_convert("UTC")
         if today and not any(p >= since for p in ps):
@@ -41,8 +42,8 @@ def plan(kickoffs: Iterable[pd.Timestamp], pulls: Iterable[pd.Timestamp], now: p
     return "skip", "no kickoff 5-80 min away needing prices"
 
 
-def decide(games: pd.DataFrame, store, now: pd.Timestamp) -> Tuple[str, str]:
+def decide(games: pd.DataFrame, store, now: pd.Timestamp, sunday_morning: bool = True) -> Tuple[str, str]:
     pulls = store.df("SELECT ingested_at FROM ingestion_log WHERE source = 'moneyline' AND rows > 0")
     kick = games.loc[(games["kickoff"] > now - pd.Timedelta(hours=1))
                      & (games["kickoff"] < now + pd.Timedelta(days=1)), "kickoff"].tolist()
-    return plan(kick, pd.to_datetime(pulls["ingested_at"], utc=True).tolist(), now)
+    return plan(kick, pd.to_datetime(pulls["ingested_at"], utc=True).tolist(), now, sunday_morning)
