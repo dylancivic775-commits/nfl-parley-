@@ -78,7 +78,7 @@ def cmd_ingest(args, cfg, store):
     elif args.moneyline:
         from .data.moneyline import MoneyLineError
         try:
-            r = importers.import_moneyline(store, d["games"], cfg, props=not args.no_props)
+            r = importers.import_moneyline(store, d["games"], cfg, props=not args.no_props, single=args.single)
         except MoneyLineError as e:
             print(f"MoneyLine pull skipped: {e}")
             warn_credits(cfg, None, str(e))
@@ -291,7 +291,8 @@ def cmd_autopilot(args, cfg, store):
     now = pd.Timestamp(args.now) if args.now else pd.Timestamp.now(tz="UTC")
     games = load_games(fetch("games", cfg["general"]["raw_dir"], cfg["data"]["nflverse_base"],
                              max_age_hours=6, offline=args.offline))
-    mode, why = decide(games, store, now, cfg["moneyline"].get("sunday_morning_pull", True))
+    mode, why = decide(games, store, now, cfg["moneyline"].get("sunday_morning_pull", True),
+                       cfg["moneyline"].get("single_game_max", 0))
     if mode == "skip":
         from .data.history import events_due
         due = events_due(store, now)
@@ -469,6 +470,8 @@ def main(argv=None):
     sub.add_parser("backtest-props")
     p = sub.add_parser("ingest-odds"); p.add_argument("--api", action="store_true", help="The Odds API")
     p.add_argument("--moneyline", action="store_true", help="MoneyLine Sports API (mlapi.bet)"); p.add_argument("--csv")
+    p.add_argument("--single", action="store_true",
+                   help="MoneyLine single-game endpoints for games kicking off in the next 100 min (~7 credits a game)")
     p.add_argument("--no-props", action="store_true")
     p = sub.add_parser("demo"); p.add_argument("--days", type=float, default=7)
     p = sub.add_parser("slate"); p.add_argument("--hours", type=float, default=120)
