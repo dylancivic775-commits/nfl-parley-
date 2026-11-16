@@ -76,11 +76,34 @@ def cmd_ingest(args, cfg, store):
         n = importers.import_odds_api(store, d["games"], props=not args.no_props)
         print(f"ingested {n} snapshot rows from The Odds API")
     elif args.moneyline:
-        r = importers.import_moneyline(store, d["games"], cfg, props=not args.no_props)
+        from .data.moneyline import MoneyLineError
+        try:
+            r = importers.import_moneyline(store, d["games"], cfg, props=not args.no_props)
+        except MoneyLineError as e:
+            print(f"MoneyLine pull skipped: {e}")
+            warn_credits(cfg, None, str(e))
+            return
+        warn_credits(cfg, r["credits_remaining"])
         print(f"MoneyLine: inserted {r['inserted']} rows, rejected {r['rejected']}, credits spent {r['credits_spent']}, "
               f"remaining {r['credits_remaining']}" + (f", props skipped: {r['props_skipped']}" if r["props_skipped"] else ""))
     else:
         sys.exit("choose --moneyline, --api or --csv FILE")
+
+
+def warn_credits(cfg, remaining, reason: str = "") -> None:
+    """Discord warning when MoneyLine credits are low (or a pull was refused). Uses $DISCORD_WEBHOOK."""
+    import os
+    limit = cfg.get("alerts", {}).get("credit_warning_below", 150)
+    if remaining is not None and remaining >= limit and not reason:
+        return
+    msg = (f"WARNING: MoneyLine credits low: {remaining if remaining is not None else 'unknown'} left "
+           f"(warn below {limit}; pulls stop at the {cfg['moneyline']['credit_reserve']} reserve)."
+           + (f" Pull refused: {reason}" if reason else ""))
+    print(msg)
+    hook = os.environ.get("DISCORD_WEBHOOK")
+    if hook:
+        from nfl_parlay_bot import send_webhook
+        send_webhook(hook, msg)
 
 
 def cmd_demo(args, cfg, store):
@@ -125,12 +148,16 @@ def cmd_slate(args, cfg, store):
         from .decision import market_gap
         flags = market_gap.find(offers, cfg, now)
         n_new = market_gap.record(store, flags, now, bool(offers["is_demo"].any()) if len(offers) else False)
-        gap_lines = market_gap.alert_lines(flags, now, cfg["market_gap"]["min_edge_pp"])
+        gap_lines = market_gap.alert_lines(flags, now, cfg["market_gap"]["min_edge_pp"], cfg["market_gap"].get("fees", {}))
         print(f"\n--- MARKET GAP ({len(flags)} flags, {n_new} new paper bets) ---")
-        for line in gap_lines[1:]:
-            print(" ", line)
+        for line in gap_lines:
+            print(line)
     if args.webhook:
-        post_summary(args.webhook, cands, counts, only_if_picks=args.only_if_picks, extra=gap_lines)
+        if cfg.get("alerts", {}).get("post_model_slate", True):
+            post_summary(args.webhook, cands, counts, only_if_picks=args.only_if_picks, extra=gap_lines)
+        elif gap_lines:
+            from nfl_parlay_bot import send_webhook
+            send_webhook(args.webhook, "\n".join(gap_lines))      # your format: one line per bet, nothing else
 
 
 def _pick_line(c, tag):
@@ -264,7 +291,7 @@ def cmd_autopilot(args, cfg, store):
     now = pd.Timestamp(args.now) if args.now else pd.Timestamp.now(tz="UTC")
     games = load_games(fetch("games", cfg["general"]["raw_dir"], cfg["data"]["nflverse_base"],
                              max_age_hours=6, offline=args.offline))
-    mode, why = decide(games, store, now)
+    mode, why = decide(games, store, now, cfg["moneyline"].get("sunday_morning_pull", True))
     if mode == "skip":
         from .data.history import events_due
         due = events_due(store, now)
@@ -388,6 +415,8 @@ def cmd_pull_history(args, cfg, store):
             except Exception as e:
                 print(f"history {r.event_id} failed: {str(e)[:120]}")
             import time; time.sleep(6.5)
+        if len(due):
+            warn_credits(cfg, api.remaining)
     if done:
         print("CLV filled:", clv.apply(store, done))
 

@@ -95,6 +95,7 @@ jobs:
         if: steps.mode.outputs.mode == 'full' || steps.mode.outputs.mode == 'lines'
         env:
           MONEYLINE_API_KEY: ${{ secrets.MONEYLINE_API_KEY }}
+          DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
         run: |
           python -m nflbet.cli --offline --log WARNING ingest-odds --moneyline \
             ${{ steps.mode.outputs.mode == 'lines' && '--no-props' || '' }}
@@ -120,6 +121,7 @@ jobs:
         if: steps.mode.outputs.mode != 'skip'
         env:
           MONEYLINE_API_KEY: ${{ secrets.MONEYLINE_API_KEY }}
+          DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
         run: python -m nflbet.cli --offline --log WARNING pull-history
 
       - name: Paper results by market / side / line

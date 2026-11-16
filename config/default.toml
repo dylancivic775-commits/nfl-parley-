@@ -23,7 +23,9 @@ min_books_for_consensus = 3
 
 [moneyline]
 # MoneyLine Sports API (mlapi.bet). Costs measured 2026-11-14: game lines 6 credits/pull, each prop market 8.
-prop_markets = ["player_reception_yds", "player_pass_tds"]   # only markets that passed the predictive check
+# Approved 2026-11-16: rec yds + receptions + rush yds (market-gap flags concentrate here); pass TDs dropped.
+prop_markets = ["player_reception_yds", "player_receptions", "player_rush_yds"]
+sunday_morning_pull = false   # skipped: morning prices were mostly stale; pre-kickoff pulls cover each window
 credit_reserve = 150          # never spend below this many remaining credits
 max_days_ahead = 8            # store only games kicking off within this many days (keeps the ledger small)
 books = ["fanduel", "draftkings", "betmgm", "williamhill_us", "espnbet", "betrivers", "fanatics",
@@ -31,6 +33,10 @@ books = ["fanduel", "draftkings", "betmgm", "williamhill_us", "espnbet", "betriv
          "fliff", "betus", "mybookieag", "rebet", "betanysports", "courtside"]
 # Props: store only lines that at least one of these books quotes (the books you can actually bet).
 prop_lines_for_books = ["fanduel", "draftkings", "novig", "polymarket"]
+
+[alerts]
+credit_warning_below = 150    # Discord warning when MoneyLine credits remaining drop below this
+post_model_slate = false      # Discord gets ONLY market-gap bet lines (one line per bet); model picks stay paper-only
 
 [market_gap]
 # Market-only rule (no model): flag when one of YOUR apps' fee-adjusted price beats the consensus no-vig fair
