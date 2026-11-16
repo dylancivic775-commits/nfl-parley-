@@ -81,6 +81,18 @@ class MoneyLine:
         return self._get("/player-props", 8, league="nfl", market=market, limit=100)["data"]
 
 
+SIZE_KEYS = ("size", "available", "availableSize", "liquidity", "maxStake", "volume")
+
+
+def size_of(o: dict):
+    """Dollars available at this price, if the provider ever reports it (it does not as of 2026-11-16)."""
+    for k in SIZE_KEYS:
+        v = o.get(k)
+        if isinstance(v, (int, float)):
+            return float(v)
+    return None
+
+
 def _keep(book: str, books: Optional[set]) -> bool:
     return books is None or book in books
 
@@ -109,7 +121,8 @@ def normalise_games(events: Iterable[dict], ingested_at: str, books: Optional[se
                         continue
                     rows.append({**base, "book": bk["bookmakerId"], "market": market, "outcome": outcome, "player": "",
                                  "point": o.get("point"), "price_american": o.get("price"),
-                                 "published_at": mk.get("lastUpdate") or bk.get("lastUpdate")})
+                                 "published_at": mk.get("lastUpdate") or bk.get("lastUpdate"),
+                                 "size_available": size_of(o)})
     return rows
 
 
@@ -135,7 +148,8 @@ def normalise_props(events: Iterable[dict], ingested_at: str, books: Optional[se
                             continue
                         rows.append({**base, "book": o["bookmakerId"], "market": m, "outcome": sel,
                                      "player": p.get("playerName", ""), "point": ln.get("point"),
-                                     "price_american": o.get("price"), "published_at": o.get("lastUpdate")})
+                                     "price_american": o.get("price"), "published_at": o.get("lastUpdate"),
+                                     "size_available": size_of(o)})
     return rows
 
 

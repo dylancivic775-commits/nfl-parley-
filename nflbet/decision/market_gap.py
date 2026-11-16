@@ -44,6 +44,8 @@ class GapFlag:
     price_seen_at: str
     label: str = ""
     others: List[str] = field(default_factory=list)   # other apps' prices for the same side
+    size_available: Optional[float] = None             # exchanges: dollars at the price, when reported
+    is_exchange: bool = False
 
 
 def effective_implied(book: str, american: float, fees: Dict[str, dict]) -> float:
@@ -55,6 +57,11 @@ def effective_implied(book: str, american: float, fees: Dict[str, dict]) -> floa
         d = O.american_to_decimal(american)
         return 1.0 / (1 + (d - 1) * (1 - float(f["rate"])))
     return p
+
+
+def _size(r) -> Optional[float]:
+    v = getattr(r, "size_available", None)
+    return None if v is None or pd.isna(v) else float(v)
 
 
 def _other(sel: str) -> str:
@@ -103,6 +110,11 @@ def find(offers: pd.DataFrame, cfg: dict, now: pd.Timestamp, games: Optional[pd.
                 continue
             fair = float(np.mean(plist))
             mine = grp[(grp["outcome"] == side) & grp["book"].isin(apps)]
+            exch = set(mg.get("exchange_apps", []))
+            min_size = float(mg.get("min_exchange_size", 0))
+            if "size_available" in mine:          # an exchange reporting too little size at the price is not bettable
+                too_small = mine["book"].isin(exch) & mine["size_available"].notna() & (mine["size_available"] < min_size)
+                mine = mine[~too_small]
             best = None
             prices = []
             for r in mine.itertuples():
@@ -121,7 +133,8 @@ def find(offers: pd.DataFrame, cfg: dict, now: pd.Timestamp, games: Optional[pd.
                                  r.player or "", None if pd.isna(r.point) else float(r.point), best[0],
                                  names.get(best[0], best[0]), float(best[1]), float(best[2]), fair, len(plist), float(edge),
                                  str(r.ingested_at),
-                                 others=[f"{names.get(b, b)} {a:+.0f}" for b, a, _ in sorted(prices, key=lambda x: x[2]) if b != best[0]]))
+                                 others=[f"{names.get(b, b)} {a:+.0f}" for b, a, _ in sorted(prices, key=lambda x: x[2]) if b != best[0]],
+                                 size_available=_size(r), is_exchange=best[0] in exch))
     for f in flags:
         f.label = label(f)
     flags.sort(key=lambda f: -f.edge_pp)
@@ -212,9 +225,12 @@ def alert_line(f: GapFlag, min_edge: float, fees: Dict[str, dict]) -> str:
     mp = min_price(f.app, f.fair_prob, min_edge, fees)
     fair_am = O.decimal_to_american(1 / f.fair_prob)
     kick = pd.Timestamp(f.commence_time).tz_convert("America/New_York").strftime("%a %-I:%M %p ET")
+    size = ""
+    if f.is_exchange:
+        size = f" | size ${f.size_available:,.0f}" if f.size_available is not None else " | size unknown"
     return (f"BET {f.app_name}: {who}, {prop}, {side}, {line} @ {_am(f.price_american)} | "
             f"take it at {_am(mp) if mp is not None else 'n/a'} or better | fair {_am(fair_am)}, edge +{f.edge_pp*100:.1f} pts | "
-            f"{f.matchup} {kick}")
+            f"{f.matchup} {kick}{size}")
 
 
 def alert_lines(flags: List[GapFlag], now: pd.Timestamp, min_edge: float, fees: Optional[Dict[str, dict]] = None) -> List[str]:
