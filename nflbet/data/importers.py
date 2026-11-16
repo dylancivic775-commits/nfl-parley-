@@ -94,7 +94,9 @@ def import_moneyline(store: Store, games: pd.DataFrame, cfg: dict, props: bool =
                                         (now + pd.Timedelta(minutes=within_min)).strftime("%Y-%m-%dT%H:%M:%SZ")):
                 if pd.Timestamp(e["startTime"]) > now:
                     ids.append(e["eventId"])
-        res = fetch_events(ids, mc["prop_markets"], books, mc["credit_reserve"], props=props)
+        rc = cfg.get("role_check", {})
+        res = fetch_events(ids, mc["prop_markets"], books, mc["credit_reserve"], props=props,
+                           injuries=bool(rc.get("enabled", True) and rc.get("injury_reports_single", True)))
     else:
         res = fetch(mc["prop_markets"] if props else [], books, mc["credit_reserve"])
     horizon = pd.Timestamp.now(tz="UTC") + pd.Timedelta(days=mc.get("max_days_ahead", 8))
@@ -106,5 +108,6 @@ def import_moneyline(store: Store, games: pd.DataFrame, cfg: dict, props: bool =
     res["rows"] = [r for r in res["rows"] if not r["market"].startswith("player_")
                    or (r["event_id"], r["market"], r["player"], r["point"]) in fd]
     n, bad = ingest_rows(store, res["rows"], games, "moneyline", "mlapi.bet/v1")
-    return {"inserted": n, "rejected": len(bad), "credits_spent": res["credits_spent"],
+    roles = store.insert_role_rows(res.get("roles", []))
+    return {"inserted": n, "role_rows": roles, "rejected": len(bad), "credits_spent": res["credits_spent"],
             "credits_remaining": res["credits_remaining"], "props_skipped": res["skipped"]}

@@ -87,6 +87,9 @@ class MoneyLine:
     def event_props(self, event_id: str) -> dict:
         return self._get(f"/events/{event_id}/player-props", 4)["data"]
 
+    def team_injuries(self, team_id: str) -> dict:
+        return self._get(f"/teams/{team_id}/injuries", 1)
+
     def events_between(self, start: str, end: str) -> List[dict]:
         return self._get("/events", 1, league="nfl", **{"from": start, "to": end}, limit=50)["data"]
 
@@ -164,11 +167,15 @@ def normalise_props(events: Iterable[dict], ingested_at: str, books: Optional[se
 
 
 def fetch_events(event_ids: List[str], prop_markets: List[str], books: Optional[set], reserve: int = 150,
-                 props: bool = True) -> Dict[str, object]:
+                 props: bool = True, injuries: bool = False) -> Dict[str, object]:
     """Single-game pulls: 3 credits (all game lines) + 4 credits (all props) per game. Cheaper than the bulk
-    pulls (6 + 8 per prop market) for windows of up to ~4 games."""
+    pulls (6 + 8 per prop market) for windows of up to ~4 games. ``injuries`` adds both teams' injury reports
+    (1 credit each) for the pre-pick role check. ``roles`` holds availability rows from the props payload
+    (all markets, so passing lines name the starting QB) plus the injury reports."""
+    from ..decision.role_check import rows_from_injuries, rows_from_props
+    from ..teams import to_abbr
     api = MoneyLine(reserve=reserve)
-    out: Dict[str, object] = {"rows": [], "skipped": []}
+    out: Dict[str, object] = {"rows": [], "skipped": [], "roles": []}
     keep = set(prop_markets)
     for eid in event_ids:
         try:
@@ -180,9 +187,21 @@ def fetch_events(event_ids: List[str], prop_markets: List[str], books: Optional[
                 for k in ("eventId", "startTime", "homeTeamName", "awayTeamName", "fetchedAt"):
                     p.setdefault(k, ev.get(k))
                 out["rows"] += [r for r in normalise_props([p], iso(utcnow()), books) if r["market"] in keep]
+                out["roles"] += rows_from_props([p], iso(utcnow()))
         except MoneyLineError as e:
             log.warning("event %s skipped: %s", eid, e)
             out["skipped"].append(eid)
+            continue
+        if injuries:
+            from ..decision.role_check import team_id
+            for name in (ev.get("awayTeamName"), ev.get("homeTeamName")):
+                ab = to_abbr(name)
+                if not ab:
+                    continue
+                try:
+                    out["roles"] += rows_from_injuries(api.team_injuries(team_id(ab)), ab, eid, iso(utcnow()))
+                except MoneyLineError as e:
+                    log.warning("injury report %s skipped: %s", ab, e)
         time.sleep(1)
     out["credits_spent"], out["credits_remaining"] = api.spent, api.remaining
     return out
@@ -190,13 +209,16 @@ def fetch_events(event_ids: List[str], prop_markets: List[str], books: Optional[
 
 def fetch(prop_markets: List[str], books: Optional[set], reserve: int = 150) -> Dict[str, object]:
     """Pull game lines (always) and the requested prop markets (while credits allow)."""
+    from ..decision.role_check import rows_from_props
     api = MoneyLine(reserve=reserve)
-    out: Dict[str, object] = {"rows": [], "skipped": []}
+    out: Dict[str, object] = {"rows": [], "skipped": [], "roles": []}
     now = iso(utcnow())
     out["rows"] += normalise_games(api.game_odds(), now, books)
     for m in prop_markets:
         try:
-            out["rows"] += normalise_props(api.player_props(m), iso(utcnow()), books)
+            payload = api.player_props(m)
+            out["rows"] += normalise_props(payload, iso(utcnow()), books)
+            out["roles"] += rows_from_props(payload, iso(utcnow()))   # availability only (no extra credits)
         except MoneyLineError as e:
             log.warning("props %s skipped: %s", m, e)
             out["skipped"].append(m)

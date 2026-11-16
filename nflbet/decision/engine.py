@@ -75,6 +75,8 @@ class Candidate:
     risks: List[str] = field(default_factory=list)
     stake: float = 0.0
     scenarios: Dict[str, float] = field(default_factory=dict)
+    role_status: str = ""                   # set by decision.role_check (labels only; never changes the numbers)
+    role_notes: List[str] = field(default_factory=list)
 
 
 def load_artifacts(reports_dir: str) -> dict:

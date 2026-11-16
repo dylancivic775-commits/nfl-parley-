@@ -44,12 +44,16 @@ def record(store: Store, cfg: dict, cands: List[Candidate], model_version: str, 
             held.add((l["game_id"], l["market"], l["selection"], l.get("player") or "", l.get("point")))
     day = now.tz_convert(cfg["general"]["timezone"]).strftime("%Y-%m-%d")
     track_watch = cfg.get("paper", {}).get("track_watchlist", True)
-    counts = {"eligible": 0, "watchlist": 0, "pass": 0, "paper_bets": 0, "shadow_bets": 0}
+    counts = {"eligible": 0, "watchlist": 0, "pass": 0, "paper_bets": 0, "shadow_bets": 0, "role_blocked": 0}
     for c in cands:
         counts[c.status] += 1
         stake, cap_note = 0.0, ""
         key = (c.game_id, c.market, c.selection, c.player or "", c.point)
-        if c.status == "eligible" and key not in held:
+        role = getattr(c, "role_status", "") or None
+        blocked = role == "ROLE_BLOCKED"          # pre-pick role check: Out/Doubtful player -> no paper bet
+        if blocked and c.status != "pass":
+            counts["role_blocked"] += 1
+        if c.status == "eligible" and key not in held and not blocked:
             p_cons = c.conservative_prob * (1 - c.model_push)
             raw = BR.base_stake(cfg, p_cons, c.model_push, O.american_to_decimal(c.price_american))
             stake, cap_note = BR.apply_caps(cfg, raw, [c.game_id], day, exp)
@@ -69,15 +73,17 @@ def record(store: Store, cfg: dict, cands: List[Candidate], model_version: str, 
             "fair_american": c.fair_american, "min_american": c.min_american, "status": c.status,
             "reasons": json.dumps(c.reasons), "factors": json.dumps({"factors": c.factors, "risks": c.risks,
                                                                      "scenarios": c.scenarios,
-                                                                     "label": c.label}), "stake": stake})
-        shadow = c.status == "watchlist" and track_watch and key not in held
+                                                                     "label": c.label}), "stake": stake,
+            "role_status": role, "role_notes": json.dumps(getattr(c, "role_notes", []) or [])})
+        shadow = c.status == "watchlist" and track_watch and key not in held and not blocked
         if (stake > 0) or shadow:
             store.insert("paper_bets", {
                 "created_at": created, "recommendation_id": rec_id, "run_id": run_id, "model_version": model_version,
                 "is_demo": int(c.is_demo), "kind": "single", "game_id": c.game_id, "commence_time": c.commence_time,
                 "description": f"{c.label} ({c.matchup})", "legs": json.dumps([leg_of(c)]), "book": c.book,
                 "price_american": c.price_american, "stake": stake if stake > 0 else 1.0,
-                "final_prob": c.final_prob, "ev": c.ev, "notes": "shadow-watchlist" if shadow else ""})
+                "final_prob": c.final_prob, "ev": c.ev, "notes": "shadow-watchlist" if shadow else "",
+                "role_status": role})
             held.add(key)
             counts["shadow_bets" if shadow else "paper_bets"] += 1
     counts["run_id"] = run_id
