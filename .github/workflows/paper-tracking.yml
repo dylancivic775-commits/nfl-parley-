@@ -1,4 +1,4 @@
-# Forward paper tracking with MoneyLine odds. Places NO bets.
+# Forward paper tracking with MoneyLine odds. Places NO bets. MANUAL ONLY (no schedule).
 #
 # GitHub's scheduler can start runs hours late or skip them, so this wakes every 15 minutes during NFL
 # game windows (off-peak minutes) and `nflbet autopilot` decides from real kickoff times whether to spend
@@ -13,14 +13,8 @@
 name: Paper tracking
 
 on:
-  schedule:
-    - cron: "7,22,37,52 22,23 * * 4"     # Thu evening ET (TNF)
-    - cron: "7,22,37,52 0,1 * * 5"
-    - cron: "7,22,37,52 16-23 * * 6"     # Sat (late-season Saturday games)
-    - cron: "7,22,37,52 13-23 * * 0"     # Sun morning through SNF
-    - cron: "7,22,37,52 0,1 * * 1"
-    - cron: "7,22,37,52 0,1 * * 2"       # Mon evening ET (MNF)
-    - cron: "17 12 * * 2"                # Tue morning: settle only (no credits)
+  # MANUAL ONLY (2026-11-17): the project is now an on-demand rundown. No schedule: nothing runs, posts to
+  # Discord or spends credits unless started from the Run workflow button.
   workflow_dispatch:
     inputs:
       mode:

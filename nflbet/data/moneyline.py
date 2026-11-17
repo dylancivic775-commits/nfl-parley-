@@ -87,6 +87,9 @@ class MoneyLine:
     def event_props(self, event_id: str) -> dict:
         return self._get(f"/events/{event_id}/player-props", 4)["data"]
 
+    def event_history(self, event_id: str) -> dict:
+        return self._get(f"/events/{event_id}/odds-history", 1, limit=2000)
+
     def team_injuries(self, team_id: str) -> dict:
         return self._get(f"/teams/{team_id}/injuries", 1)
 
