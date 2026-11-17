@@ -16,8 +16,7 @@ on:
         description: "Include games in the next N days"
         type: string
         default: "2"
-  push:
-    branches: [fair-prices]
+  # push trigger removed 2026-11-17: manual-only, like every workflow.
 
 jobs:
   sheet:
