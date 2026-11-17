@@ -39,7 +39,7 @@ DROP_STATUS = LG.BLOCK_STATUS
 MAX_LEANS = 5
 PICKS_FILE = Path("picks/rundown_picks.csv")
 PICK_COLS = ["date", "game", "kickoff", "event_id", "game_id", "label", "market", "player", "side", "point",
-             "book", "price", "take_at", "tag"]
+             "book", "price", "take_at", "tag", "support"]
 
 
 def _et(ts) -> str:
@@ -98,6 +98,110 @@ class Lean:
     support: List[str] = field(default_factory=list)
     risks: List[str] = field(default_factory=list)
     tag: str = "opinion, no proven edge"
+    tier: str = ""                            # strong / moderate / weak support
+    tier_why: str = ""
+    analysts: List[str] = field(default_factory=list)   # "Source (date)" agreeing with this bet
+
+
+# ---------------------------------------------------------------------------------------------- analysts --
+# Analyst picks come from a web search done when the rundown is asked for (0 credits). They are passed in as a
+# CSV: game, market, player, side, point, source, date, url, recycled. Only this week's pages count.
+
+MARKET_ALIASES = {"receptions": "player_receptions", "receiving yards": "player_reception_yds",
+                  "rec yds": "player_reception_yds", "rushing yards": "player_rush_yds", "rush yds": "player_rush_yds",
+                  "passing yards": "player_pass_yds", "pass yds": "player_pass_yds", "passing tds": "player_pass_tds",
+                  "pass tds": "player_pass_tds", "ml": "moneyline"}
+ANALYST_NOTE = ("Agreement between analysts is not an edge: it shows what is popular, and popular sides are often "
+                "already priced in.")
+
+
+def load_analysts(path, now: pd.Timestamp, max_age_days: int = 7) -> tuple:
+    """(usable picks, number ignored as old / undated / recycled)."""
+    df = pd.read_csv(path, dtype=str).fillna("")
+    if df.empty:
+        return df, 0
+    df["dt"] = pd.to_datetime(df["date"], utc=True, errors="coerce")
+    rec = df.get("recycled", pd.Series("", index=df.index)).str.lower().isin(["1", "true", "yes", "y"])
+    ok = df["dt"].notna() & (df["dt"] >= now - pd.Timedelta(days=max_age_days)) & \
+        (df["dt"] <= now + pd.Timedelta(days=1)) & ~rec
+    d = df[ok].copy()
+    d["market"] = d["market"].str.strip().str.lower().map(lambda m: MARKET_ALIASES.get(m, m))
+    d["side"] = d["side"].str.strip()
+    d["pt"] = pd.to_numeric(d.get("point", ""), errors="coerce")
+    d["nm"] = d["player"].map(norm_name)
+    return d, int((~ok).sum())
+
+
+def _norm_side(side: str, home: str, away: str) -> str:
+    s = side.strip().lower()
+    if s in ("over", "under", "home", "away"):
+        return s
+    ab = to_abbr(side.strip()) or side.strip().upper()
+    return "home" if ab == home else "away" if ab == away else s
+
+
+def analysts_for_game(d: pd.DataFrame, g: dict) -> pd.DataFrame:
+    """This game's analyst picks, one row per distinct pick with its sources."""
+    if d is None or d.empty:
+        return pd.DataFrame()
+    teams = {g["home"], g["away"]}
+    def in_game(x):
+        return any((to_abbr(t.strip()) or t.strip().upper()) in teams for t in str(x).replace("@", ",").replace(" vs ", ",").split(","))
+    x = d[d["game"].map(in_game)].copy()
+    if x.empty:
+        return x
+    x["side_n"] = x["side"].map(lambda s: _norm_side(s, g["home"], g["away"]))
+    rows = []
+    for (mk, nm, side, pt), grp in x.groupby(["market", "nm", "side_n", x["pt"].fillna(-999)], dropna=False):
+        srcs = grp.drop_duplicates("source")
+        rows.append({"market": mk, "nm": nm, "player": grp["player"].iloc[0], "side": side,
+                     "point": None if pt == -999 else float(pt), "n": len(srcs),
+                     "sources": [f"{r.source} ({pd.Timestamp(r.date).strftime('%b %-d')})" for r in srcs.itertuples()]})
+    return pd.DataFrame(rows).sort_values("n", ascending=False)
+
+
+def analysts_matching(av: pd.DataFrame, market: str, player: str, side: str, point) -> List[str]:
+    if av is None or av.empty:
+        return []
+    x = av[(av["market"] == market) & (av["nm"] == norm_name(player or "")) & (av["side"] == side)]
+    x = x[x["point"].isna() | (x["point"].astype(float) - (float(point) if point is not None else -999)).abs().lt(1e-9)]
+    return sorted({s for lst in x["sources"] for s in lst})
+
+
+def analyst_lines(av: pd.DataFrame, ignored: int, checked: bool) -> List[str]:
+    if not checked:
+        return ["  not checked (no analyst picks were gathered for this rundown)"]
+    L = []
+    if av is None or av.empty:
+        L.append("  no picks found from this week's credible sources")
+    else:
+        for r in av.itertuples():
+            what = " ".join(x for x in (r.player, r.market.replace("player_", "").replace("_", " "), r.side,
+                                        "" if r.point is None or pd.isna(r.point) else f"{r.point:g}") if x)
+            tag = f"{r.n} sources agree" if r.n >= 2 else "single source"
+            L.append(f"  {what}: {tag} - {', '.join(r.sources)}")
+    if ignored:
+        L.append(f"  ({ignored} old-season, undated or recycled item(s) ignored)")
+    L.append(f"  Note: {ANALYST_NOTE}")
+    return L
+
+
+def classify(l: "Lean", price_ok: bool) -> None:
+    """strong / moderate / weak support. Weak is never presented as value."""
+    moved = l.move is not None and l.move > 0.005
+    agree = len(l.analysts) >= 2
+    model = l.model_p is not None and l.market_p is not None and l.model_p > l.market_p
+    have = [w for w, ok in (("price at or better than take-it-at", price_ok), ("line moved this way", moved),
+                            (f"{len(l.analysts)} analysts agree", agree), ("model leans this way", model)) if ok]
+    miss = [w for w, ok in (("price worse than take-it-at", not price_ok), ("no line move this way", not moved),
+                            ("fewer than 2 analysts agree", not agree)) if ok]
+    if price_ok and moved and agree:
+        l.tier = "strong support"
+    elif price_ok and (moved or agree):
+        l.tier = "moderate support"
+    else:
+        l.tier = "weak support"
+    l.tier_why = "has: " + (", ".join(have) or "nothing") + ("; lacks: " + ", ".join(miss) if miss else "")
 
 
 def best_price(offers: pd.DataFrame, market: str, player: str, side: str, point) -> tuple:
@@ -171,17 +275,21 @@ def move_toward(history: pd.DataFrame, market: str, player: str, side: str, poin
     return float(x.iloc[-1]["fair_prob"] - x.iloc[0]["fair_prob"])
 
 
-def build_leans(cands, offers, gate, history, matchup_teams, event_id, game_id, recent: Dict[str, str]):
-    """Model leans inside the 12-pt gate -> (kept leans ranked, pass list [(label, reason)])."""
-    keep, passed = [], []
+def build_leans(cands, offers, gate, history, matchup_teams, event_id, game_id, recent: Dict[str, str],
+                av: Optional[pd.DataFrame] = None):
+    """Best 5 for the game, ALWAYS ranked even when support is weak, each labelled strong / moderate / weak support.
+    Pool: model leans inside the 12-pt gate plus any bet 1+ analysts named. Injury and QB drops still apply.
+    Returns (best 5, pass list [(label, reason)])."""
+    pool, passed = [], []
     risks_qb = qb_change(gate, event_id, matchup_teams)
     for c in cands:
         if c.event_id != event_id or c.model_prob is None or c.market_prob is None:
             continue
-        gap = c.model_prob - c.market_prob
-        if gap <= 0 or gap > 0.12:
-            continue
         prop = c.market.startswith("player_")
+        named = analysts_matching(av, c.market, c.player if prop else "", c.selection, c.point)
+        gap = c.model_prob - c.market_prob
+        if not named and (gap <= 0 or gap > 0.12):
+            continue
         why = status_drop(gate, event_id, game_id, c.player if prop else "", matchup_teams)
         if why:
             passed.append((c.label, why)); continue
@@ -189,24 +297,31 @@ def build_leans(cands, offers, gate, history, matchup_teams, event_id, game_id, 
         if book is None:
             passed.append((c.label, "no FanDuel/DraftKings price")); continue
         ta = take_at(c.model_prob, c.market_prob)
-        if ta is None or O.american_to_decimal(price) < O.american_to_decimal(ta):
-            passed.append((c.label, f"best price {price:+.0f} worse than take-it-at {ta:+.0f}" if ta else "no playable price"))
-            continue
+        price_ok = ta is not None and O.american_to_decimal(price) >= O.american_to_decimal(ta)
         mv = move_toward(history, c.market, c.player if prop else "", c.selection, c.point) if prop else None
         ln = Lean(c.label, c.market, c.player or "", c.selection, c.point, book, price, ta, c.model_prob, c.market_prob, mv)
+        ln.analysts = named
         ln.support.append(f"model {c.model_prob:.0%} vs market {c.market_prob:.0%} (model = one input, no proven edge)")
         if mv is not None and mv > 0.005:
             ln.support.append(f"line moved this way since open (+{mv * 100:.1f} pts)")
         elif mv is not None and mv < -0.005:
             ln.risks.append(f"line moved against since open ({mv * 100:.1f} pts)")
+        if named:
+            ln.support.append(("analysts: " if len(named) >= 2 else "single source: ") + ", ".join(named))
         if prop and recent.get(norm_name(c.player)):
             ln.support.append(recent[norm_name(c.player)])
+        if gap <= 0:
+            ln.risks.append(f"the model disagrees ({c.model_prob:.0%} vs market {c.market_prob:.0%})")
+        if gap > 0.12:
+            ln.risks.append(f"model and market disagree by {gap:.0%}: usually missing information, not edge")
         team = gate.player_team(c.player, event_id, game_id) if prop else None
         ln.risks += [r for r in risks_qb if not prop or r.startswith(str(team))]
-        ln.risks.append("market fair price says this is a small negative bet; the lean rests on the model")
-        keep.append(ln)
-    keep.sort(key=lambda l: (-(len(l.support)), -(l.model_p - l.market_p)))
-    return keep[:MAX_LEANS], passed + [(l.label, "outside the top 5") for l in keep[MAX_LEANS:]]
+        ln.risks.append("the market's fair price says this is a small negative bet")
+        classify(ln, price_ok)
+        pool.append(ln)
+    order = {"strong support": 0, "moderate support": 1, "weak support": 2}
+    pool.sort(key=lambda l: (order[l.tier], -len(l.analysts), -(l.move or 0), -(l.model_p - l.market_p)))
+    return pool[:MAX_LEANS], passed + [(l.label, f"outside the best 5 ({l.tier})") for l in pool[MAX_LEANS:]]
 
 
 def gap_bets(offers, cfg, now, gate, matchup_teams, event_id, game_id):
@@ -224,7 +339,8 @@ def gap_bets(offers, cfg, now, gate, matchup_teams, event_id, game_id):
 
 # ------------------------------------------------------------------------------------------------- card --
 
-def card(g: dict, gate, offers, flags, leans, passed, history, cfg) -> str:
+def card(g: dict, gate, offers, flags, leans, passed, history, cfg, av: Optional[pd.DataFrame] = None,
+         ignored: int = 0, analysts_checked: bool = False) -> str:
     teams = [g["away"], g["home"]]
     L = [f"=== {g['label']} - {_et(g['kickoff'])} ==="]
     inj_lines = []
@@ -244,6 +360,7 @@ def card(g: dict, gate, offers, flags, leans, passed, history, cfg) -> str:
         else:
             inj_lines.append(f"{t} QB UNCONFIRMED" + (f" (lines for {', '.join(qbs)})" if qbs else ""))
     L += ["NEWS/STATUS:"] + [f"  {x}" for x in inj_lines]
+    L += ["WHAT ANALYSTS ARE SAYING (this week only):"] + analyst_lines(av, ignored, analysts_checked)
     L.append("MARKET:")
     for mk in ("spread", "total", "moneyline"):
         x = offers[offers["book"].isin(BOOKS) & (offers["market"] == mk)]
@@ -270,12 +387,16 @@ def card(g: dict, gate, offers, flags, leans, passed, history, cfg) -> str:
     L.append("PRICE-GAP BETS:")
     fees, me = cfg["market_gap"].get("fees", {}), cfg["market_gap"]["min_edge_pp"]
     L += [f"  {MG.alert_line(f, me, fees)} | price-gap" for f in flags] or ["  none (no FanDuel/DraftKings price 2+ pts better than fair)"]
-    L.append(f"LEANS (up to {MAX_LEANS}):")
+    L.append(f"BEST {MAX_LEANS} (ranked; weak ones are listed for completeness, not as value):")
     if not leans:
-        L.append("  none qualify")
+        L.append("  none: no bet passed the injury and QB checks with a FanDuel/DraftKings price")
+    elif len(leans) < MAX_LEANS:
+        L.append(f"  only {len(leans)} candidate(s) passed the injury and QB checks")
     for i, l in enumerate(leans, 1):
-        pt = f" {l.point:g}" if l.point is not None else ""
-        L.append(f"  {i}. {l.label} | best {BOOK_NAMES[l.book]} {l.price:+.0f} | take it at {l.take_at:+.0f} or better | {l.tag}")
+        ta = f"take it at {l.take_at:+.0f} or better" if l.take_at is not None else "no take-it-at price"
+        verdict = " - NOT value at this price" if l.tier == "weak support" else ""
+        L.append(f"  {i}. [{l.tier.upper()}{verdict}] {l.label} | best {BOOK_NAMES[l.book]} {l.price:+.0f} | {ta} | {l.tag}")
+        L.append(f"     why this rating: {l.tier_why}")
         L.append(f"     support: {'; '.join(l.support)}")
         L.append(f"     could go wrong: {'; '.join(l.risks)}")
     L.append("PASS LIST:")
@@ -304,12 +425,14 @@ def save_picks(leans_by_game: List[tuple], flags_by_game: List[tuple], now: pd.T
                 w.writerow({"date": date, "game": g["label"], "kickoff": str(g["kickoff"]), "event_id": g["eventId"],
                             "game_id": f.game_id, "label": f.label, "market": f.market, "player": f.player,
                             "side": f.selection, "point": f.point, "book": f.app, "price": f.price_american,
-                            "take_at": MG.min_price(f.app, f.fair_prob, 0.02, {}), "tag": "price-gap"}); n += 1
+                            "take_at": MG.min_price(f.app, f.fair_prob, 0.02, {}), "tag": "price-gap",
+                            "support": "price-gap"}); n += 1
         for g, game_id, leans in leans_by_game:
             for l in leans:
                 w.writerow({"date": date, "game": g["label"], "kickoff": str(g["kickoff"]), "event_id": g["eventId"],
                             "game_id": game_id, "label": l.label, "market": l.market, "player": l.player, "side": l.side,
-                            "point": l.point, "book": l.book, "price": l.price, "take_at": l.take_at, "tag": l.tag}); n += 1
+                            "point": l.point, "book": l.book, "price": l.price, "take_at": l.take_at, "tag": l.tag,
+                            "support": l.tier}); n += 1
     return n
 
 
