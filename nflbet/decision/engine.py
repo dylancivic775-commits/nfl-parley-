@@ -75,6 +75,7 @@ class Candidate:
     risks: List[str] = field(default_factory=list)
     stake: float = 0.0
     scenarios: Dict[str, float] = field(default_factory=dict)
+    model_version: str = ""                 # exact model + settings that produced this pick
     role_status: str = ""                   # set by decision.role_check (labels only; never changes the numbers)
     role_notes: List[str] = field(default_factory=list)
 
@@ -169,6 +170,10 @@ class Engine:
                 last = g.iloc[-1]
                 self.stats_by_name.setdefault((norm_name(last["player_display_name"]), last["team"]), []).append(g)
         self.injuries = data.get("injuries")
+        pcfg = cfg.get("props", {})
+        self.prop_version = (f"{P.PROP_MODEL_VERSION}|w={self.dc.get('prop_model_weight', 0.5):g}"
+                             f"|zero_fill={int(bool(pcfg.get('zero_fill_history', False)))}"
+                             f"|supported={','.join(sorted(self.supported_props)) or 'none'}")
 
     # ------------------------------------------------------------------- shared --
 
@@ -433,6 +438,7 @@ class Engine:
         cands = self.game_candidates(offers) + self.prop_candidates(offers)
         for c in cands:
             c.reasons = [r for r in c.reasons if r]
+            c.model_version = self.prop_version if c.market.startswith("player_") else self.model_version
         order = {"eligible": 0, "watchlist": 1, "pass": 2}
         cands.sort(key=lambda c: (order[c.status], -(c.conservative_ev if c.conservative_ev is not None else -9)))
         return cands

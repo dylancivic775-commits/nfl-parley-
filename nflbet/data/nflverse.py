@@ -131,6 +131,38 @@ def load_injuries(paths: Iterable[Path], games: pd.DataFrame) -> pd.DataFrame:
     return df
 
 
+def zero_rows(stats: pd.DataFrame, snaps: pd.DataFrame, games: pd.DataFrame) -> pd.DataFrame:
+    """Player-games with offensive snaps but no stat row: real zeros the weekly stats file omits.
+
+    Without them a receiver's history skips his zero-catch games, so the prop model overstates his
+    opportunity and under-weights zeros (see docs/results/prop_research.md)."""
+    from ..decision.engine import norm_name
+    sn = snaps[(snaps["offense_snaps"].fillna(0) > 0) & snaps["position"].isin(["WR", "TE", "RB", "FB"])
+               & (snaps["game_type"] == "REG")].copy()
+    if sn.empty or stats.empty:
+        return stats.iloc[0:0]
+    sn["nm"] = sn["player"].map(norm_name)
+    st_ = stats.assign(nm=stats["player_display_name"].map(norm_name))
+    have = set(zip(st_["nm"], st_["team"], st_["season"], st_["week"]))
+    ids = st_.drop_duplicates(["nm", "team", "season"], keep="last").set_index(["nm", "team", "season"])
+    out = []
+    for r in sn.itertuples():
+        key = (r.nm, r.team, r.season)
+        if (r.nm, r.team, r.season, r.week) in have or key not in ids.index:
+            continue
+        base = ids.loc[key]
+        out.append({"player_id": base["player_id"], "player_display_name": base["player_display_name"],
+                    "position": base["position"], "season": r.season, "week": r.week, "season_type": "REG",
+                    "game_id": r.game_id, "team": r.team, "opponent_team": r.opponent})
+    z = pd.DataFrame(out)
+    if z.empty:
+        return stats.iloc[0:0]
+    for c in ["completions", "attempts", "passing_yards", "passing_tds", "carries", "rushing_yards",
+              "receptions", "targets", "receiving_yards", "target_share"]:
+        z[c] = 0.0
+    return z.merge(games[["game_id", "kickoff", "result_available_at"]], on="game_id", how="inner")
+
+
 def load_all(cfg: dict, seasons: List[int], store=None, offline: bool = False,
              with_props: bool = True) -> dict:
     d = cfg["data"]
@@ -153,6 +185,19 @@ def load_all(cfg: dict, seasons: List[int], store=None, offline: bool = False,
                 log.warning("no injuries for %s: %s", s, e)
         if stat_paths:
             out["stats"] = load_player_stats(stat_paths, games)
+            if cfg.get("props", {}).get("zero_fill_history", False):
+                snaps = []
+                for s in seasons:
+                    try:
+                        snaps.append(pd.read_csv(fetch("snaps", raw, d["nflverse_base"], s, d["cache_max_age_hours"],
+                                                       store, offline), low_memory=False))
+                    except Exception as e:
+                        log.warning("no snap counts for %s: %s", s, e)
+                if snaps:
+                    z = zero_rows(out["stats"], pd.concat(snaps, ignore_index=True), games)
+                    out["stats"] = (pd.concat([out["stats"], z], ignore_index=True)
+                                    .sort_values(["kickoff", "player_id"]).reset_index(drop=True))
+                    out["zero_rows_added"] = len(z)
         if inj_paths:
             out["injuries"] = load_injuries(inj_paths, games)
     return out
