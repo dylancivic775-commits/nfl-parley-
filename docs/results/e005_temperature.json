@@ -1,0 +1,95 @@
+{
+  "V1_a": {
+    "player_receptions": 0.78,
+    "player_reception_yds": 0.54,
+    "player_rush_yds": 0.46
+  },
+  "V2_ab": {
+    "player_receptions": [
+      0.62,
+      -0.4
+    ],
+    "player_reception_yds": [
+      0.58,
+      -0.3
+    ],
+    "player_rush_yds": [
+      0.56,
+      -0.3
+    ]
+  },
+  "results": [
+    {
+      "set": "DEV pseudo 2026 wk7-10",
+      "variant": "V1 a per market (pseudo fit)",
+      "n": 1532,
+      "games": 56,
+      "ll": 0.67195412820527,
+      "ll_base": 0.6763763026785237,
+      "diff": -0.004422174473253668,
+      "lo": -0.010117255610794988,
+      "hi": 0.0013797503025222996
+    },
+    {
+      "set": "DEV pseudo 2026 wk7-10",
+      "variant": "V2 Platt per market (pseudo fit)",
+      "n": 1532,
+      "games": 56,
+      "ll": 0.667201298135076,
+      "ll_base": 0.6763763026785237,
+      "diff": -0.009175004543447782,
+      "lo": -0.022620717793364012,
+      "hi": 0.004051592445998312
+    },
+    {
+      "set": "DEV real wk10",
+      "variant": "V1 a per market (pseudo fit)",
+      "n": 2285,
+      "games": 12,
+      "ll": 0.7198019153530621,
+      "ll_base": 0.7663618112153937,
+      "diff": -0.04655989586233157,
+      "lo": -0.09100347549283479,
+      "hi": -0.019469625319695538,
+      "vs_market": 0.03460567574041861,
+      "vs_market_lo": 0.010307958699291778,
+      "vs_market_hi": 0.06866917729713459,
+      "ll_market": 0.6851962396126435
+    },
+    {
+      "set": "DEV real wk10",
+      "variant": "V2 Platt per market (pseudo fit)",
+      "n": 2285,
+      "games": 12,
+      "ll": 0.723357121106403,
+      "ll_base": 0.7663618112153937,
+      "diff": -0.04300469010899064,
+      "lo": -0.07514678019486996,
+      "hi": -0.01387786860049002,
+      "vs_market": 0.03816088149375954,
+      "vs_market_lo": -0.0026651971405963243,
+      "vs_market_hi": 0.0945078305965573,
+      "ll_market": 0.6851962396126435
+    },
+    {
+      "set": "DEV real wk10",
+      "variant": "V3 a per market (real, leave-one-game-out)",
+      "n": 2285,
+      "games": 12,
+      "ll": 0.6990441785596188,
+      "ll_base": 0.7663618112153937,
+      "diff": -0.06731763265577483,
+      "lo": -0.13456034082402193,
+      "hi": -0.024296620450797675,
+      "vs_market": 0.013847938946975356,
+      "vs_market_lo": 0.0027242521111445627,
+      "vs_market_hi": 0.027440746541985472,
+      "ll_market": 0.6851962396126435
+    }
+  ],
+  "V3_a_mean": {
+    "player_receptions": 0.20000000000000004,
+    "player_reception_yds": 0.20000000000000004,
+    "player_rush_yds": 0.20000000000000004
+  }
+}

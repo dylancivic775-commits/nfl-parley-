@@ -1,0 +1,67 @@
+# On-demand betting rundown
+
+This project is now for fun, on demand. Nothing runs on a schedule, posts to Discord or spends credits unless you
+ask. Every GitHub Actions workflow is manual-only (Run workflow button). No paper bets are recorded.
+
+## How to use it
+
+Ask Claude: **"give me today's betting rundown"**, or name a game (**"rundown for BAL"**). Claude then:
+
+1. **Plans and states the credit cost first:**
+   `python -m nflbet.cli rundown --dry-run [--game BAL]`. The dry run itself costs 1 credit for the schedule lookup.
+2. **Pulls once:** `python -m nflbet.cli rundown [--game BAL] [--cap 60]`. That is MoneyLine single-game lines,
+   props, both teams' injury reports and the line history.
+3. **Searches the web** for this week's news and analyst takes: injuries, role changes, weather, line moves and
+   credible analyst picks. Only sources from this season and this week count; old-season pages and recycled
+   creator videos are ignored. Each source is cited with its date.
+4. **Writes one short card per game:**
+   - key news and who is confirmed in or out, with timestamps;
+   - a market summary;
+   - price-gap bets first;
+   - up to 5 leans, each with the best price, a take-it-at price, its support, what could go wrong and a label;
+   - a pass list;
+   - "flat small stakes, singles only, no parlays".
+
+   If nothing qualifies, the card says so. Bets are never invented to fill it.
+
+Ask **"how did my picks do"** to run `python -m nflbet.cli grade-picks`. It grades from nflverse box scores and costs 0 credits.
+
+## Credits
+
+| | Credits |
+|---|---|
+| Schedule lookup | 1 |
+| Per game: lines 3 + props 4 + both injury reports 2 + line history 1 | 10 |
+| One game | 11 |
+| Default cap per rundown | 60 (5 games) |
+
+Over the cap, the biggest games are kept: prime time first, then late afternoon, then the rest. Skipped games are
+listed. Pulls also stop at the 150-credit reserve.
+
+## Rules the card follows
+
+- **Price-gap:** a FanDuel or DraftKings price 2+ probability points better than the consensus no-vig fair price.
+- **Leans:** the prop/game model is **one input** with no proven edge. It is weighted equally with the market and never more.
+  The take-it-at price is the worst price that is still +2% EV at that 50/50 blend. Every lean is labelled
+  "opinion, no proven edge".
+- **Drops:** any bet on a player listed Out, Doubtful or Questionable (also IR, Suspended, NFI, PUP, Day-to-Day,
+  Unknown), and anything that depends on an unconfirmed starting QB. A starting QB counts as confirmed when the books
+  post passing lines for exactly one QB on that team. A confirmed QB change is shown as a risk, not a drop.
+- **Sources:**
+  - Injuries: MoneyLine's team injury report, which is *unofficial* (not the NFL's inactives list).
+  - Starters: books' passing lines.
+  - Every source is shown with its timestamp.
+
+## Saved picks
+
+Every lean and price-gap bet a rundown shows is appended to `picks/rundown_picks.csv`, with its date, price, book and
+take-it-at price. `grade-picks` reads that file and shows the record at 1 unit per pick:
+- win, loss or push;
+- **void** when the player did not play;
+- **pending** until the box score is out.
+
+## What else is in the repo
+
+The research system (paper ledger, backtests, scorecard, market-gap alerts, role check and lineup gate) is still in
+the code but runs only by hand. `docs/IMPROVEMENT_LOG.md` is the paused research log, with every experiment and its
+result. `AUDIT.md` and `docs/results/` hold the earlier findings: the model has not beaten the market in any test.

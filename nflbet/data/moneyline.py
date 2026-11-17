@@ -87,6 +87,9 @@ class MoneyLine:
     def event_props(self, event_id: str) -> dict:
         return self._get(f"/events/{event_id}/player-props", 4)["data"]
 
+    def event_history(self, event_id: str) -> dict:
+        return self._get(f"/events/{event_id}/odds-history", 1, limit=2000)
+
     def team_injuries(self, team_id: str) -> dict:
         return self._get(f"/teams/{team_id}/injuries", 1)
 
@@ -104,6 +107,14 @@ def size_of(o: dict):
         if isinstance(v, (int, float)):
             return float(v)
     return None
+
+
+def _ts(s):
+    from datetime import datetime, timezone
+    try:
+        return datetime.fromisoformat(str(s).replace("Z", "+00:00"))
+    except ValueError:
+        return datetime.max.replace(tzinfo=timezone.utc)
 
 
 def _keep(book: str, books: Optional[set]) -> bool:
@@ -207,13 +218,36 @@ def fetch_events(event_ids: List[str], prop_markets: List[str], books: Optional[
     return out
 
 
-def fetch(prop_markets: List[str], books: Optional[set], reserve: int = 150) -> Dict[str, object]:
-    """Pull game lines (always) and the requested prop markets (while credits allow)."""
-    from ..decision.role_check import rows_from_props
+def fetch(prop_markets: List[str], books: Optional[set], reserve: int = 150,
+          lineup_within_min: Optional[float] = None) -> Dict[str, object]:
+    """Pull game lines (always) and the requested prop markets (while credits allow).
+
+    ``lineup_within_min``: for games kicking off within that many minutes, also pull both teams' injury reports
+    (1 credit per team) and the passing-yards market once (8 credits; names each game's starting QB)."""
+    from ..decision.role_check import rows_from_injuries, rows_from_props, team_id
+    from ..teams import to_abbr
     api = MoneyLine(reserve=reserve)
     out: Dict[str, object] = {"rows": [], "skipped": [], "roles": []}
     now = iso(utcnow())
-    out["rows"] += normalise_games(api.game_odds(), now, books)
+    events = api.game_odds()
+    out["rows"] += normalise_games(events, now, books)
+    if lineup_within_min:
+        t0 = utcnow()
+        soon = [e for e in events if 0 < (_ts(e.get("startTime")) - t0).total_seconds() / 60 <= lineup_within_min]
+        for ev in soon:
+            for name in (ev.get("awayTeamName"), ev.get("homeTeamName")):
+                ab = to_abbr(name)
+                if not ab:
+                    continue
+                try:
+                    out["roles"] += rows_from_injuries(api.team_injuries(team_id(ab)), ab, ev["eventId"], iso(utcnow()))
+                except MoneyLineError as e:
+                    log.warning("injury report %s skipped: %s", ab, e)
+        if soon and "player_pass_yds" not in prop_markets:
+            try:
+                out["roles"] += rows_from_props(api.player_props("player_pass_yds"), iso(utcnow()))
+            except MoneyLineError as e:
+                log.warning("passing lines (starting QBs) skipped: %s", e)
     for m in prop_markets:
         try:
             payload = api.player_props(m)

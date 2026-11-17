@@ -2,8 +2,9 @@
 name: Tests
 
 on:
-  push:
-  pull_request:
+  # Manual only (2026-11-17): the user asked that nothing runs unless started by hand. Run tests locally with
+  # `python -m pytest -q`, or start this from the Run workflow button.
+  workflow_dispatch:
 
 jobs:
   test:

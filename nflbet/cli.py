@@ -142,26 +142,50 @@ def cmd_slate(args, cfg, store):
     eng = Engine(cfg, d, arts, now, forward=paper.forward_evidence(store))
     cands = eng.run(offers)
     from .decision import role_check     # labels model picks only; never changes probabilities, EV or gates
-    roles = role_check.apply(cands, cfg, store.role_reports(as_of=now.strftime("%Y-%m-%dT%H:%M:%SZ")),
-                             d.get("stats"), d["games"], now)
+    reports = store.role_reports(as_of=now.strftime("%Y-%m-%dT%H:%M:%SZ"))
+    roles = role_check.apply(cands, cfg, reports, d.get("stats"), d["games"], now)
+    # lineup / inactives gate: blocks picks and alerts (Out/Doubtful/Questionable, QB unknown or changed, stale data)
+    from .decision import lineup_gate as LG
+    gate = LG.LineupGate(cfg, reports, d.get("stats"), d["games"], now) if LG.enabled(cfg) else None
+    model_verdicts = LG.gate_model_picks(cands, gate) if gate else {}
+    if gate:                                   # final labels after the gate
+        roles = {k: sum(getattr(c, "role_status", "") == k for c in cands) for k in roles}
     counts = paper.record(store, cfg, cands, eng.model_version, now)
     counts["roles"] = roles
     print_slate(cands, counts, eng, args.verbose)
-    gap_lines = []
+    model_blocks = [LG.block_line(LG.model_desc(cands[i]), v) for i, v in model_verdicts.items() if v.blocked]
+    if model_blocks:
+        print(f"\n--- LINEUP GATE: {len(model_blocks)} model picks blocked ---")
+        print("\n".join(model_blocks))
+    gap_lines, block_lines = [], []
     if cfg.get("market_gap", {}).get("enabled"):
         from .decision import market_gap
+        mg = cfg["market_gap"]
         flags = market_gap.find(offers, cfg, now)
+        blocked = []
+        if gate:
+            ok, blocked = LG.gate_flags(flags, gate)
+            flags = [f for f, _ in ok]
         n_new = market_gap.record(store, flags, now, bool(offers["is_demo"].any()) if len(offers) else False)
-        gap_lines = market_gap.alert_lines(flags, now, cfg["market_gap"]["min_edge_pp"], cfg["market_gap"].get("fees", {}))
-        print(f"\n--- MARKET GAP ({len(flags)} flags, {n_new} new paper bets) ---")
-        for line in gap_lines:
+        gap_lines = market_gap.alert_lines(flags, now, mg["min_edge_pp"], mg.get("fees", {}))
+        if gate:
+            gap_lines = [LG.alert_with_source(line, v) for line, (_, v) in zip(gap_lines, ok)]
+            soon, later = LG.split_by_window(blocked, now, gate.c["window_minutes"])
+            block_lines = [LG.block_line(LG.flag_desc(f, mg.get("fees", {}), mg["min_edge_pp"]), v)
+                           for f, v in soon[:25]]
+            if later:
+                block_lines.append(LG.held_line(len(later), gate.c["window_minutes"]))
+        print(f"\n--- MARKET GAP ({len(flags)} flags, {n_new} new paper bets, {len(blocked)} blocked by lineup gate) ---")
+        for line in gap_lines + block_lines:
             print(line)
     if args.webhook:
         if cfg.get("alerts", {}).get("post_model_slate", True):
-            post_summary(args.webhook, cands, counts, only_if_picks=args.only_if_picks, extra=gap_lines)
-        elif gap_lines:
+            post_summary(args.webhook, cands, counts, only_if_picks=args.only_if_picks,
+                         extra=gap_lines + block_lines + model_blocks)
+        elif gap_lines or block_lines:
             from nfl_parlay_bot import send_webhook
-            send_webhook(args.webhook, "\n".join(gap_lines))      # your format: one line per bet, nothing else
+            # your format: one line per bet; one line per block (with the reason and the lineup source)
+            send_webhook(args.webhook, "\n".join(gap_lines + block_lines))
 
 
 def _pick_line(c, tag):
@@ -455,6 +479,117 @@ def cmd_scorecard(args, cfg, store):
     print(res["markdown"])
 
 
+def recent_usage(stats: pd.DataFrame, now: pd.Timestamp) -> dict:
+    """norm name -> 'last 4: targets a/b/c/d, carries ...' (only nonzero opportunity columns)."""
+    from .decision.engine import norm_name
+    if stats is None or stats.empty:
+        return {}
+    st = stats[stats["kickoff"] < now].sort_values("kickoff")
+    out = {}
+    for name, g in st.groupby("player_display_name"):
+        g = g.tail(4)
+        if "season" in g and g["season"].iloc[-1] != st["season"].max():
+            continue                                   # only players active this season
+        parts = [f"{c} " + "/".join(str(int(v)) for v in g[c]) for c in ("targets", "carries") if g[c].sum() > 0]
+        if parts:
+            out[norm_name(name)] = "last 4: " + ", ".join(parts)
+    return out
+
+
+def cmd_rundown(args, cfg, store):
+    """On-demand rundown: plan + credit cost, one single-game pull per game, cards. No paper bets, no posts."""
+    from . import rundown as RD
+    from .data import history as H, importers
+    from .data.moneyline import MoneyLine, MoneyLineError, fetch_events
+    from .decision import lineup_gate as LG
+    from .decision.engine import Engine, latest_offers, load_artifacts
+    from .storage import Store
+    mc = cfg["moneyline"]
+    now = pd.Timestamp.now(tz="UTC")
+    api = MoneyLine(reserve=mc["credit_reserve"])
+    end = now + pd.Timedelta(days=7 if args.game else 1)
+    events = api.events_between(now.strftime("%Y-%m-%dT%H:%M:%SZ"), end.strftime("%Y-%m-%dT%H:%M:%SZ"))
+    p = RD.plan(events, now, args.game or "", args.cap)
+    print(f"PLAN: {len(p['games'])} game(s), about {p['credits']} credits "
+          f"({RD.SCHEDULE_CREDITS} schedule + {RD.CREDITS_PER_GAME} per game: lines 3, props 4, injuries 2, line history 1); "
+          f"cap {p['cap']}; credits left before pull: {api.remaining}")
+    for g in p["games"]:
+        print(f"  {g['label']} {RD._et(g['kickoff'])}")
+    if p["skipped"]:
+        print("  over the cap, skipped: " + ", ".join(f"{g['label']} {RD._et(g['kickoff'])}" for g in p["skipped"]))
+    if not p["games"]:
+        print("No games to cover." + (" No game matched." if args.game else " No games left today (ET)."))
+        return
+    if args.dry_run:
+        return
+    d = _data(cfg, store, args.offline, now=now)
+    rs = Store(args.db)
+    ids = [g["eventId"] for g in p["games"]]
+    res = fetch_events(ids, mc["prop_markets"], set(mc["books"]), mc["credit_reserve"], props=True, injuries=True)
+    importers.ingest_rows(rs, res["rows"], d["games"], "moneyline", "mlapi.bet/v1")
+    rs.insert_role_rows(res["roles"])
+    hist = {}
+    for eid in ids:
+        try:
+            r = H.rows_from_payload(api.event_history(eid))
+            if len(r):
+                r["fair_prob"] = r["fair_odds"].map(H.fair_prob)
+            hist[eid] = r
+        except MoneyLineError as e:
+            print(f"line history skipped for {eid}: {e}")
+            hist[eid] = pd.DataFrame()
+    now = pd.Timestamp.now(tz="UTC")
+    asof = now.strftime("%Y-%m-%dT%H:%M:%SZ")
+    snaps = rs.snapshots(as_of=asof)
+    snaps = snaps[snaps["event_id"].isin(ids) & (snaps["is_demo"] == 0)]
+    offers = latest_offers(snaps, now)
+    reports = rs.role_reports(as_of=asof)
+    gate = LG.LineupGate(cfg, reports, d.get("stats"), d["games"], now)
+    eng = Engine(cfg, d, load_artifacts(cfg["general"]["reports_dir"]), now)
+    cands = eng.run(offers) if len(offers) else []
+    recent = recent_usage(d.get("stats"), now)
+    spent = (res.get("credits_spent") or 0) + api.spent
+    left = min(x for x in (res.get("credits_remaining"), api.remaining) if x is not None) \
+        if any(x is not None for x in (res.get("credits_remaining"), api.remaining)) else None
+    print(f"PULLED at {RD._et(now)}: {spent} credits spent, {left} left. Sources: MoneyLine prices (FanDuel/DraftKings + "
+          "consensus), MoneyLine injury reports (UNOFFICIAL, not inactives), starting QBs from books' passing lines.\n")
+    saved_l, saved_f = [], []
+    for g in p["games"]:
+        o = offers[offers["event_id"] == g["eventId"]]
+        gid = o["game_id"].dropna().iloc[0] if len(o) and o["game_id"].notna().any() else None
+        if gid is None:
+            print(f"=== {g['label']}: no prices returned ===\n")
+            continue
+        teams = [g["away"], g["home"]]
+        flags, fpass = RD.gap_bets(o, cfg, now, gate, teams, g["eventId"], gid)
+        leans, lpass = RD.build_leans(cands, o, gate, hist.get(g["eventId"]), teams, g["eventId"], gid, recent)
+        print(RD.card(g, gate, o, flags, leans, fpass + lpass, hist.get(g["eventId"]), cfg) + "\n")
+        saved_l.append((g, gid, leans)); saved_f.append((g, flags))
+    if not args.no_save:
+        n = RD.save_picks(saved_l, saved_f, now)
+        print(f"saved {n} pick(s) to {RD.PICKS_FILE}")
+
+
+def cmd_grade_picks(args, cfg, store):
+    """Grade saved rundown picks from nflverse (0 MoneyLine credits)."""
+    from . import rundown as RD
+    from .data.nflverse import fetch
+    if not RD.PICKS_FILE.exists():
+        print("No saved picks yet.")
+        return
+    picks = pd.read_csv(RD.PICKS_FILE)
+    d = _data(cfg, store, args.offline)
+    snaps = None
+    try:
+        dc = cfg["data"]
+        snaps = pd.read_csv(fetch("snaps", cfg["general"]["raw_dir"], dc["nflverse_base"],
+                                  current_season(pd.Timestamp.now(tz="UTC")), dc["cache_max_age_hours"],
+                                  offline=args.offline), low_memory=False)
+    except Exception as e:
+        print(f"snap counts unavailable ({e}): players with no stat line stay void")
+    print(RD.record_text(RD.grade_picks(picks, d["games"], d.get("stats"), snaps)))
+
+
 def cmd_report_paper(args, cfg, store):
     from . import paper
     text = paper.breakdown_text(paper.paper_breakdown(store))
@@ -512,6 +647,13 @@ def main(argv=None):
     p = sub.add_parser("autopilot", help="decide whether this scheduled run should pull odds")
     p.add_argument("--now", help="evaluate as of this UTC time (ISO)")
     sub.add_parser("status")
+    p = sub.add_parser("rundown", help="on-demand betting rundown (single-game pulls, ~10 credits a game, cap 60)")
+    p.add_argument("--game", help="one game: team abbreviation or name (default: today's remaining games, ET)")
+    p.add_argument("--cap", type=int, default=60, help="credit cap per rundown (default 60)")
+    p.add_argument("--dry-run", action="store_true", help="plan and credit cost only (1 credit for the schedule)")
+    p.add_argument("--no-save", action="store_true", help="do not append the leans to picks/rundown_picks.csv")
+    p.add_argument("--db", default="data/rundown.sqlite", help="scratch database for rundown pulls (not the paper ledger)")
+    sub.add_parser("grade-picks", help="grade saved rundown picks from nflverse (0 credits)")
     args = ap.parse_args(argv)
     setup_logging(args.log)
     cfg = load_config(args.config)
@@ -519,7 +661,8 @@ def main(argv=None):
     {"fetch-data": cmd_fetch, "backtest-games": cmd_backtest_games, "backtest-props": cmd_backtest_props,
      "ingest-odds": cmd_ingest, "demo": cmd_demo, "slate": cmd_slate, "parlay": cmd_parlay,
      "settle": cmd_settle, "status": cmd_status, "autopilot": cmd_autopilot,
-     "report-paper": cmd_report_paper, "pull-history": cmd_pull_history, "scorecard": cmd_scorecard, "price-prop": cmd_price_prop}[args.cmd](args, cfg, store)
+     "report-paper": cmd_report_paper, "pull-history": cmd_pull_history, "scorecard": cmd_scorecard, "price-prop": cmd_price_prop,
+     "rundown": cmd_rundown, "grade-picks": cmd_grade_picks}[args.cmd](args, cfg, store)
 
 
 if __name__ == "__main__":

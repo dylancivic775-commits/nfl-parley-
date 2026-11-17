@@ -3,8 +3,7 @@
 name: Sportradar check
 
 on:
-  push:
-    branches: [sportradar-integration]
+  # Manual only (2026-11-17).
   workflow_dispatch:
 
 jobs:
