@@ -71,6 +71,17 @@ max_age_minutes = 90          # older injury/availability data -> ROLE_UNVERIFIE
 lookback_games = 3            # "recent" = the team's last N games (history QB, material teammates)
 material_opportunities = 4.0  # targets + carries per game for a teammate's absence to count as material
 
+[lineup_gate]
+# Runs before any pick is paper-tracked or any alert is posted. BLOCKS when a player is Out / Doubtful /
+# Questionable (or IR, Suspended, NFI, PUP, Day-to-Day, Unknown wording), when a team's starting QB is unknown,
+# listed on the injury report, or changed from last week, or when lineup data was fetched more than
+# max_minutes_before_kickoff before kickoff. No official inactives feed is available: the source is MoneyLine's
+# team injury report, labelled "not official inactives" on every alert and block line. Today's starter = the QB
+# the books post passing lines for. Changes nothing in the model, the blend weight or the 12-point gate.
+enabled = true
+max_minutes_before_kickoff = 90
+window_minutes = 100          # bulk pulls fetch lineups for games kicking off within this many minutes
+
 [model]
 # Team model hyperparameters: tuned on tune_seasons only (see backtest).
 half_life_days = 300

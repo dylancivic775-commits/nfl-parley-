@@ -142,26 +142,50 @@ def cmd_slate(args, cfg, store):
     eng = Engine(cfg, d, arts, now, forward=paper.forward_evidence(store))
     cands = eng.run(offers)
     from .decision import role_check     # labels model picks only; never changes probabilities, EV or gates
-    roles = role_check.apply(cands, cfg, store.role_reports(as_of=now.strftime("%Y-%m-%dT%H:%M:%SZ")),
-                             d.get("stats"), d["games"], now)
+    reports = store.role_reports(as_of=now.strftime("%Y-%m-%dT%H:%M:%SZ"))
+    roles = role_check.apply(cands, cfg, reports, d.get("stats"), d["games"], now)
+    # lineup / inactives gate: blocks picks and alerts (Out/Doubtful/Questionable, QB unknown or changed, stale data)
+    from .decision import lineup_gate as LG
+    gate = LG.LineupGate(cfg, reports, d.get("stats"), d["games"], now) if LG.enabled(cfg) else None
+    model_verdicts = LG.gate_model_picks(cands, gate) if gate else {}
+    if gate:                                   # final labels after the gate
+        roles = {k: sum(getattr(c, "role_status", "") == k for c in cands) for k in roles}
     counts = paper.record(store, cfg, cands, eng.model_version, now)
     counts["roles"] = roles
     print_slate(cands, counts, eng, args.verbose)
-    gap_lines = []
+    model_blocks = [LG.block_line(LG.model_desc(cands[i]), v) for i, v in model_verdicts.items() if v.blocked]
+    if model_blocks:
+        print(f"\n--- LINEUP GATE: {len(model_blocks)} model picks blocked ---")
+        print("\n".join(model_blocks))
+    gap_lines, block_lines = [], []
     if cfg.get("market_gap", {}).get("enabled"):
         from .decision import market_gap
+        mg = cfg["market_gap"]
         flags = market_gap.find(offers, cfg, now)
+        blocked = []
+        if gate:
+            ok, blocked = LG.gate_flags(flags, gate)
+            flags = [f for f, _ in ok]
         n_new = market_gap.record(store, flags, now, bool(offers["is_demo"].any()) if len(offers) else False)
-        gap_lines = market_gap.alert_lines(flags, now, cfg["market_gap"]["min_edge_pp"], cfg["market_gap"].get("fees", {}))
-        print(f"\n--- MARKET GAP ({len(flags)} flags, {n_new} new paper bets) ---")
-        for line in gap_lines:
+        gap_lines = market_gap.alert_lines(flags, now, mg["min_edge_pp"], mg.get("fees", {}))
+        if gate:
+            gap_lines = [LG.alert_with_source(line, v) for line, (_, v) in zip(gap_lines, ok)]
+            soon, later = LG.split_by_window(blocked, now, gate.c["window_minutes"])
+            block_lines = [LG.block_line(LG.flag_desc(f, mg.get("fees", {}), mg["min_edge_pp"]), v)
+                           for f, v in soon[:25]]
+            if later:
+                block_lines.append(LG.held_line(len(later), gate.c["window_minutes"]))
+        print(f"\n--- MARKET GAP ({len(flags)} flags, {n_new} new paper bets, {len(blocked)} blocked by lineup gate) ---")
+        for line in gap_lines + block_lines:
             print(line)
     if args.webhook:
         if cfg.get("alerts", {}).get("post_model_slate", True):
-            post_summary(args.webhook, cands, counts, only_if_picks=args.only_if_picks, extra=gap_lines)
-        elif gap_lines:
+            post_summary(args.webhook, cands, counts, only_if_picks=args.only_if_picks,
+                         extra=gap_lines + block_lines + model_blocks)
+        elif gap_lines or block_lines:
             from nfl_parlay_bot import send_webhook
-            send_webhook(args.webhook, "\n".join(gap_lines))      # your format: one line per bet, nothing else
+            # your format: one line per bet; one line per block (with the reason and the lineup source)
+            send_webhook(args.webhook, "\n".join(gap_lines + block_lines))
 
 
 def _pick_line(c, tag):
