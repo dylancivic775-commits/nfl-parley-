@@ -506,6 +506,9 @@ def cmd_rundown(args, cfg, store):
     from .storage import Store
     mc = cfg["moneyline"]
     now = pd.Timestamp.now(tz="UTC")
+    rs = Store(args.db)
+    if args.no_pull:
+        return _rundown_cards(args, cfg, rs, RD, now, pulled=None)
     api = MoneyLine(reserve=mc["credit_reserve"])
     end = now + pd.Timedelta(days=7 if args.game else 1)
     events = api.events_between(now.strftime("%Y-%m-%dT%H:%M:%SZ"), end.strftime("%Y-%m-%dT%H:%M:%SZ"))
@@ -523,7 +526,6 @@ def cmd_rundown(args, cfg, store):
     if args.dry_run:
         return
     d = _data(cfg, store, args.offline, now=now)
-    rs = Store(args.db)
     ids = [g["eventId"] for g in p["games"]]
     res = fetch_events(ids, mc["prop_markets"], set(mc["books"]), mc["credit_reserve"], props=True, injuries=True)
     importers.ingest_rows(rs, res["rows"], d["games"], "moneyline", "mlapi.bet/v1")
@@ -535,12 +537,56 @@ def cmd_rundown(args, cfg, store):
             if len(r):
                 r["fair_prob"] = r["fair_odds"].map(H.fair_prob)
             hist[eid] = r
+            if len(r):                                   # kept so a re-render (--no-pull) costs 0 credits
+                rs.conn.execute("CREATE TABLE IF NOT EXISTS rundown_history (event_id TEXT, payload TEXT)")
+                rs.conn.execute("DELETE FROM rundown_history WHERE event_id = ?", (eid,))
+                rs.conn.execute("INSERT INTO rundown_history VALUES (?, ?)", (eid, r.to_json(date_format="iso")))
+                rs.conn.commit()
         except MoneyLineError as e:
             print(f"line history skipped for {eid}: {e}")
             hist[eid] = pd.DataFrame()
-    now = pd.Timestamp.now(tz="UTC")
+    spent = (res.get("credits_spent") or 0) + api.spent
+    left = min(x for x in (res.get("credits_remaining"), api.remaining) if x is not None) \
+        if any(x is not None for x in (res.get("credits_remaining"), api.remaining)) else None
+    return _rundown_cards(args, cfg, rs, RD, pd.Timestamp.now(tz="UTC"), pulled=(spent, left), games=p["games"],
+                          hist=hist, d=d)
+
+
+def _rundown_cards(args, cfg, rs, RD, now, pulled, games=None, hist=None, d=None):
+    """Build the cards from what is stored in the rundown database (no API calls here)."""
+    from io import StringIO
+    from .teams import to_abbr
+    from .decision import lineup_gate as LG
+    from .decision.engine import Engine, latest_offers, load_artifacts
+    d = d or _data(cfg, rs, args.offline, now=now)
     asof = now.strftime("%Y-%m-%dT%H:%M:%SZ")
     snaps = rs.snapshots(as_of=asof)
+    if games is None:                              # --no-pull: the games of the last pull still to kick off
+        last = snaps["ingested_at"].max() if len(snaps) else None
+        x = snaps[(snaps["ingested_at"] >= (pd.Timestamp(last) - pd.Timedelta(minutes=30)).strftime("%Y-%m-%dT%H:%M:%SZ"))
+                  & (pd.to_datetime(snaps["commence_time"], utc=True) > now)] if last else snaps.iloc[0:0]
+        if args.game:
+            ab = (to_abbr(args.game) or args.game).upper()
+            x = x[x["home_team"].map(to_abbr).eq(ab) | x["away_team"].map(to_abbr).eq(ab)]
+        games = [{"eventId": e.event_id, "kickoff": pd.Timestamp(e.commence_time), "home": to_abbr(e.home_team),
+                  "away": to_abbr(e.away_team), "label": f"{to_abbr(e.away_team)} @ {to_abbr(e.home_team)}"}
+                 for e in x.drop_duplicates("event_id").itertuples()]
+        hist = {}
+        try:
+            for eid, js in rs.conn.execute("SELECT event_id, payload FROM rundown_history"):
+                h = pd.read_json(StringIO(js))
+                if len(h):
+                    h["snapshot_ts"] = pd.to_datetime(h["snapshot_ts"], utc=True)
+                hist[eid] = h
+        except Exception:
+            pass
+        if not games:
+            print("No stored pull for upcoming games: run the rundown without --no-pull.")
+            return
+        age = (now - pd.Timestamp(last)).total_seconds() / 60
+        print(f"RE-RENDER from the pull at {RD._et(pd.Timestamp(last))} ({age:.0f} min ago), 0 credits."
+              + (" Prices may have moved." if age > 30 else ""))
+    ids = [g["eventId"] for g in games]
     snaps = snaps[snaps["event_id"].isin(ids) & (snaps["is_demo"] == 0)]
     offers = latest_offers(snaps, now)
     reports = rs.role_reports(as_of=asof)
@@ -548,13 +594,13 @@ def cmd_rundown(args, cfg, store):
     eng = Engine(cfg, d, load_artifacts(cfg["general"]["reports_dir"]), now)
     cands = eng.run(offers) if len(offers) else []
     recent = recent_usage(d.get("stats"), now)
-    spent = (res.get("credits_spent") or 0) + api.spent
-    left = min(x for x in (res.get("credits_remaining"), api.remaining) if x is not None) \
-        if any(x is not None for x in (res.get("credits_remaining"), api.remaining)) else None
-    print(f"PULLED at {RD._et(now)}: {spent} credits spent, {left} left. Sources: MoneyLine prices (FanDuel/DraftKings + "
-          "consensus), MoneyLine injury reports (UNOFFICIAL, not inactives), starting QBs from books' passing lines.\n")
+    if pulled:
+        print(f"PULLED at {RD._et(now)}: {pulled[0]} credits spent, {pulled[1]} left.")
+    print("Sources: MoneyLine prices (FanDuel/DraftKings + consensus), MoneyLine injury reports (UNOFFICIAL, not "
+          "inactives), starting QBs from books' passing lines.\n")
+    av_all, ignored = (RD.load_analysts(args.analysts, now) if args.analysts else (None, 0))
     saved_l, saved_f = [], []
-    for g in p["games"]:
+    for g in games:
         o = offers[offers["event_id"] == g["eventId"]]
         gid = o["game_id"].dropna().iloc[0] if len(o) and o["game_id"].notna().any() else None
         if gid is None:
@@ -562,8 +608,10 @@ def cmd_rundown(args, cfg, store):
             continue
         teams = [g["away"], g["home"]]
         flags, fpass = RD.gap_bets(o, cfg, now, gate, teams, g["eventId"], gid)
-        leans, lpass = RD.build_leans(cands, o, gate, hist.get(g["eventId"]), teams, g["eventId"], gid, recent)
-        print(RD.card(g, gate, o, flags, leans, fpass + lpass, hist.get(g["eventId"]), cfg) + "\n")
+        av = RD.analysts_for_game(av_all, g) if av_all is not None else None
+        leans, lpass = RD.build_leans(cands, o, gate, hist.get(g["eventId"]), teams, g["eventId"], gid, recent, av)
+        print(RD.card(g, gate, o, flags, leans, fpass + lpass, hist.get(g["eventId"]), cfg, av, ignored,
+                      analysts_checked=bool(args.analysts)) + "\n")
         saved_l.append((g, gid, leans)); saved_f.append((g, flags))
     if not args.no_save:
         n = RD.save_picks(saved_l, saved_f, now)
@@ -653,6 +701,9 @@ def main(argv=None):
     p.add_argument("--dry-run", action="store_true", help="plan and credit cost only (1 credit for the schedule)")
     p.add_argument("--no-save", action="store_true", help="do not append the leans to picks/rundown_picks.csv")
     p.add_argument("--db", default="data/rundown.sqlite", help="scratch database for rundown pulls (not the paper ledger)")
+    p.add_argument("--analysts", help="CSV of this week's analyst picks from the web search: "
+                   "game,market,player,side,point,source,date,url,recycled")
+    p.add_argument("--no-pull", action="store_true", help="re-render from the last pull (0 credits)")
     sub.add_parser("grade-picks", help="grade saved rundown picks from nflverse (0 credits)")
     args = ap.parse_args(argv)
     setup_logging(args.log)

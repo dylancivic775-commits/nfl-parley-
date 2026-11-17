@@ -91,13 +91,14 @@ def test_leans_best_price_take_at_and_pass_reasons():
     cands = [cand("KeAndre Lambert-Smith", 0.58, 0.47), cand("Quentin Johnston", 0.60, 0.55),
              cand("Ladd McConkey", 0.50, 0.45), cand("Zay Flowers", 0.40, 0.45)]          # last: model below market
     leans, passed = RD.build_leans(cands, off, gate(rows), None, ["LAC", "BAL"], EV, GID, {})
-    assert [l.player for l in leans] == ["KeAndre Lambert-Smith"]
-    l = leans[0]
+    # both survive the injury/QB checks and are ranked; the one priced worse than take-it-at is weak, not value
+    assert [l.player for l in leans] == ["KeAndre Lambert-Smith", "Quentin Johnston"]
+    l, j = leans
     assert l.book == "draftkings" and l.price == 101 and l.take_at is not None and l.tag == "opinion, no proven edge"
     assert "model 58% vs market 47% (model = one input, no proven edge)" in l.support
-    reasons = dict(passed)
-    assert reasons["Ladd McConkey Over 1.5 receptions"] == "Ladd McConkey Out"
-    assert reasons["Quentin Johnston Over 1.5 receptions"].startswith("best price -200 worse than take-it-at")
+    assert l.tier == "weak support" and "price at or better than take-it-at" in l.tier_why   # no move, no analysts
+    assert j.tier == "weak support" and "price worse than take-it-at" in j.tier_why
+    assert dict(passed) == {"Ladd McConkey Over 1.5 receptions": "Ladd McConkey Out"}       # injury drop kept
 
 
 def RD_props_team(player, team):
@@ -192,6 +193,121 @@ def test_rundown_command_end_to_end(monkeypatch, tmp_path, capsys):
     assert "PLAN: 1 game(s), about 11 credits" in out
     assert "=== LAC @ BAL" in out and "MoneyLine injury report, unofficial" in out
     assert "BAL QB Jacoby Brissett confirmed by books' passing lines" in out and "(CHANGE)" in out
-    assert "PRICE-GAP BETS:\n  none" in out and "LEANS (up to 5):\n  none qualify" in out
+    assert "PRICE-GAP BETS:\n  none" in out
+    assert "BEST 5 (ranked; weak ones are listed for completeness, not as value):\n  none:" in out
+    assert "WHAT ANALYSTS ARE SAYING (this week only):\n  not checked" in out
     assert "Flat small stakes, singles only, no parlays." in out
     assert "saved 0 pick(s)" in out
+
+    # re-render with this week's analyst picks: no API call at all (0 credits)
+    class NoAPI:
+        def __init__(self, *a, **k):
+            raise AssertionError("--no-pull must not call MoneyLine")
+    monkeypatch.setattr(moneyline, "MoneyLine", NoAPI)
+    an = write_analysts(tmp_path, [("LAC @ BAL", "spread", "", "BAL", -4.5, "ESPN", now.strftime("%Y-%m-%d"), "u", ""),
+                                   ("LAC @ BAL", "spread", "", "BAL", -4.5, "CBS Sports", now.strftime("%Y-%m-%d"), "u", "")])
+    cli.main(["rundown", "--no-pull", "--analysts", str(an), "--db", str(tmp_path / "r.sqlite")])
+    out = capsys.readouterr().out
+    assert "RE-RENDER from the pull at" in out and "0 credits" in out
+    assert "spread home -4.5: 2 sources agree - ESPN" in out and "Agreement between analysts is not an edge" in out
+
+
+# ------------------------------------------------------------------------------- support tiers + analysts --
+
+def lean(move=None, analysts=(), model=0.56, market=0.50):
+    l = RD.Lean("X Over 1.5 receptions", "player_receptions", "X", "over", 1.5, "fanduel", -105, -110, model, market, move)
+    l.analysts = list(analysts)
+    return l
+
+
+def test_support_tiers():
+    for kw, price_ok, tier in (({"move": 0.02, "analysts": ["A (Nov 16)", "B (Nov 15)"]}, True, "strong support"),
+                               ({"move": 0.02}, True, "moderate support"),
+                               ({"analysts": ["A (Nov 16)", "B (Nov 15)"]}, True, "moderate support"),
+                               ({"analysts": ["A (Nov 16)"]}, True, "weak support"),          # single source
+                               ({"move": 0.02, "analysts": ["A", "B"]}, False, "weak support"),  # price too short
+                               ({}, True, "weak support")):
+        l = lean(**kw)
+        RD.classify(l, price_ok)
+        assert l.tier == tier, (kw, price_ok, l.tier)
+    l = lean(); RD.classify(l, False)
+    assert l.tier_why == ("has: model leans this way; lacks: price worse than take-it-at, no line move this way, "
+                          "fewer than 2 analysts agree")
+
+
+def test_best5_always_ranked_and_weak_never_called_value():
+    players = ["A One", "B Two", "C Three", "D Four", "E Five", "F Six"]
+    rows = report("LAC") + report("BAL") + qb_lines([("Justin Herbert", "LAC"), ("Jacoby Brissett", "BAL")])
+    for p in players:
+        rows += RD_props_team(p, "LAC")
+    off = offers([("fanduel", "player_receptions", "over", p, 1.5, -200) for p in players])     # all too short
+    cands = [cand(p, 0.55 + i / 100, 0.50) for i, p in enumerate(players)]
+    leans, passed = RD.build_leans(cands, off, gate(rows), None, ["LAC", "BAL"], EV, GID, {})
+    assert len(leans) == 5 and all(l.tier == "weak support" for l in leans)
+    assert leans[0].player == "F Six"                                  # biggest model lean first among equals
+    assert passed == [("A One Over 1.5 receptions", "outside the best 5 (weak support)")]
+    g = {"label": "LAC @ BAL", "kickoff": pd.Timestamp(KICK), "eventId": EV, "home": "BAL", "away": "LAC"}
+    from nflbet.config import load_config
+    txt = RD.card(g, gate(rows), off, [], leans, passed, None, load_config())
+    assert txt.count("[WEAK SUPPORT - NOT value at this price]") == 5
+
+
+def write_analysts(tmp_path, rows):
+    p = tmp_path / "an.csv"
+    pd.DataFrame(rows, columns=["game", "market", "player", "side", "point", "source", "date", "url", "recycled"]).to_csv(p, index=False)
+    return p
+
+
+def test_analysts_week_only_consensus_and_single_source(tmp_path):
+    p = write_analysts(tmp_path, [
+        ("LAC @ BAL", "receptions", "KeAndre Lambert-Smith", "over", 1.5, "Action Network", "2026-11-16", "u1", ""),
+        ("LAC @ BAL", "receptions", "KeAndre Lambert-Smith", "over", 1.5, "ESPN", "2026-11-15", "u2", ""),
+        ("LAC @ BAL", "receptions", "KeAndre Lambert-Smith", "over", 1.5, "ESPN", "2026-11-15", "u3", ""),    # same source twice
+        ("LAC @ BAL", "spread", "", "BAL", -4.5, "CBS Sports", "2026-11-16", "u4", ""),
+        ("LAC @ BAL", "spread", "", "BAL", -4.5, "Old Blog", "2025-11-16", "u5", ""),                        # last season
+        ("LAC @ BAL", "rush yds", "Derrick Henry", "over", 79.5, "TikTok creator", "2026-11-16", "u6", "yes"),  # recycled
+        ("NYJ @ NE", "spread", "", "NE", -3, "ESPN", "2026-11-16", "u7", ""),                                 # other game
+    ])
+    d, ignored = RD.load_analysts(p, NOW)
+    assert ignored == 2
+    g = {"label": "LAC @ BAL", "home": "BAL", "away": "LAC"}
+    av = RD.analysts_for_game(d, g)
+    assert len(av) == 2
+    lines = "\n".join(RD.analyst_lines(av, ignored, True))
+    assert "KeAndre Lambert-Smith receptions over 1.5: 2 sources agree - Action Network (Nov 16), ESPN (Nov 15)" in lines
+    assert "spread home -4.5: single source - CBS Sports (Nov 16)" in lines
+    assert "(2 old-season, undated or recycled item(s) ignored)" in lines
+    assert "Agreement between analysts is not an edge" in lines
+    assert RD.analysts_matching(av, "player_receptions", "KeAndre Lambert-Smith", "over", 1.5) == \
+        ["Action Network (Nov 16)", "ESPN (Nov 15)"]
+
+
+def test_analyst_agreement_lifts_tier_but_injury_drop_still_wins(tmp_path):
+    p = write_analysts(tmp_path, [
+        ("LAC @ BAL", "receptions", "KeAndre Lambert-Smith", "over", 1.5, "Action Network", "2026-11-16", "", ""),
+        ("LAC @ BAL", "receptions", "KeAndre Lambert-Smith", "over", 1.5, "ESPN", "2026-11-16", "", ""),
+        ("LAC @ BAL", "receptions", "Ladd McConkey", "over", 1.5, "ESPN", "2026-11-16", "", ""),
+        ("LAC @ BAL", "receptions", "Ladd McConkey", "over", 1.5, "CBS Sports", "2026-11-16", "", "")])
+    d, _ = RD.load_analysts(p, NOW)
+    av = RD.analysts_for_game(d, {"label": "LAC @ BAL", "home": "BAL", "away": "LAC"})
+    off = offers([("draftkings", "player_receptions", "over", "KeAndre Lambert-Smith", 1.5, 101),
+                  ("fanduel", "player_receptions", "over", "Ladd McConkey", 1.5, 120)])
+    rows = report("LAC", [("Ladd McConkey", "WR", "Out")]) + report("BAL") + \
+        qb_lines([("Justin Herbert", "LAC"), ("Jacoby Brissett", "BAL")]) + RD_props_team("KeAndre Lambert-Smith", "LAC")
+    leans, passed = RD.build_leans([cand("KeAndre Lambert-Smith", 0.58, 0.47), cand("Ladd McConkey", 0.50, 0.45)],
+                                   off, gate(rows), None, ["LAC", "BAL"], EV, GID, {}, av)
+    assert [l.player for l in leans] == ["KeAndre Lambert-Smith"] and leans[0].tier == "moderate support"
+    assert "analysts: Action Network (Nov 16), ESPN (Nov 16)" in leans[0].support
+    assert dict(passed) == {"Ladd McConkey Over 1.5 receptions": "Ladd McConkey Out"}
+
+
+def test_analyst_only_pick_listed_even_when_model_disagrees():
+    av = pd.DataFrame([{"market": "player_receptions", "nm": "keandre lambert smith", "player": "KeAndre Lambert-Smith",
+                        "side": "over", "point": 1.5, "n": 2, "sources": ["A (Nov 16)", "B (Nov 16)"]}])
+    rows = report("LAC") + report("BAL") + qb_lines([("Justin Herbert", "LAC"), ("Jacoby Brissett", "BAL")]) + \
+        RD_props_team("KeAndre Lambert-Smith", "LAC")
+    off = offers([("fanduel", "player_receptions", "over", "KeAndre Lambert-Smith", 1.5, -110)])
+    leans, _ = RD.build_leans([cand("KeAndre Lambert-Smith", 0.45, 0.52)], off, gate(rows), None, ["LAC", "BAL"],
+                              EV, GID, {}, av)
+    assert len(leans) == 1 and leans[0].tier == "weak support"                 # price worse than take-it-at
+    assert any("the model disagrees" in r for r in leans[0].risks)

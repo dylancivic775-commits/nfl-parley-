@@ -9,20 +9,28 @@ Ask Claude: **"give me today's betting rundown"**, or name a game (**"rundown fo
 
 1. **Plans and states the credit cost first:**
    `python -m nflbet.cli rundown --dry-run [--game BAL]`. The dry run itself costs 1 credit for the schedule lookup.
-2. **Pulls once:** `python -m nflbet.cli rundown [--game BAL] [--cap 60]`. That is MoneyLine single-game lines,
-   props, both teams' injury reports and the line history.
-3. **Searches the web** for this week's news and analyst takes: injuries, role changes, weather, line moves and
-   credible analyst picks. Only sources from this season and this week count; old-season pages and recycled
-   creator videos are ignored. Each source is cited with its date.
+2. **Searches the web** (0 credits) for this week's news and analyst takes: injuries, role changes, weather, line
+   moves and credible analyst picks. Only sources from this season and this week count; old-season pages and
+   recycled creator videos are ignored. Each source is cited with its date. Analyst picks go into a small CSV:
+   `game,market,player,side,point,source,date,url,recycled`.
+3. **Pulls once:** `python -m nflbet.cli rundown [--game BAL] [--cap 60] --analysts picks.csv`. That is MoneyLine
+   single-game lines, props, both teams' injury reports and the line history. To add analyst picks after the pull,
+   re-render with `--no-pull --analysts picks.csv`, which costs 0 credits.
 4. **Writes one short card per game:**
    - key news and who is confirmed in or out, with timestamps;
    - a market summary;
+   - **what analysts are saying:** picks that 2+ credible sources from this week agree on, each with source and date.
+     Single-source picks are marked as such. Agreement between analysts is not an edge;
    - price-gap bets first;
-   - up to 5 leans, each with the best price, a take-it-at price, its support, what could go wrong and a label;
+   - **best 5**, always ranked, even when support is weak. Each one shows the best price, a take-it-at price, its
+     support, what could go wrong, a label, and a support rating with the reason:
+     - **strong:** price at or better than take-it-at, the line moved this way, and 2+ analysts agree;
+     - **moderate:** price at or better than take-it-at, plus a line move or 2+ analysts;
+     - **weak:** anything less. Weak ones are marked "NOT value at this price";
    - a pass list;
    - "flat small stakes, singles only, no parlays".
 
-   If nothing qualifies, the card says so. Bets are never invented to fill it.
+   If fewer than 5 bets survive the injury and QB checks, the card says how many. Bets are never invented to fill it.
 
 Ask **"how did my picks do"** to run `python -m nflbet.cli grade-picks`. It grades from nflverse box scores and costs 0 credits.
 
