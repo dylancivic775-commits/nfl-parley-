@@ -132,6 +132,9 @@ min_validation_bets = 100     # a threshold needs at least this many validation 
 max_validation_p_loss = 0.10  # bootstrap P(ROI<=0) on validation must be below this to enable a threshold
 
 [props]
+# Fill played-but-no-stat games (snap counts > 0, no stat row) as zeros in player history. Improves log loss on
+# held-out pseudo-line weeks (2026 wk 7-10) but NOT on real week-10 market lines: off until real lines confirm.
+zero_fill_history = false
 markets = ["receptions", "receiving_yards", "rushing_yards", "passing_yards", "passing_tds"]
 min_prior_games = 4
 first_season = 2019

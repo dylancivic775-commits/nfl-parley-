@@ -40,6 +40,7 @@ SPEC = {
 ODDS_MARKET = {"player_receptions": "receptions", "player_reception_yds": "receiving_yards",
                "player_rush_yds": "rushing_yards", "player_pass_yds": "passing_yards",
                "player_pass_tds": "passing_tds"}
+PROP_MODEL_VERSION = "props-v1"   # bump on any change to the distributions or their inputs
 HALF_LIFE_GAMES = 4.0
 K0_GAMES = 2.0
 MAX_HISTORY = 12

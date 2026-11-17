@@ -63,7 +63,8 @@ def record(store: Store, cfg: dict, cands: List[Candidate], model_version: str, 
                 BR.commit(exp, stake, [c.game_id], day)
         c.stake = stake
         rec_id = store.insert("recommendations", {
-            "run_id": run_id, "created_at": created, "model_version": model_version, "is_demo": int(c.is_demo),
+            "run_id": run_id, "created_at": created, "model_version": c.model_version or model_version,
+            "is_demo": int(c.is_demo),
             "game_id": c.game_id, "event_id": c.event_id, "commence_time": c.commence_time, "matchup": c.matchup,
             "market": c.market, "selection": c.selection, "player": c.player, "point": c.point, "book": c.book,
             "price_american": c.price_american, "price_published_at": c.price_published_at,
@@ -78,7 +79,8 @@ def record(store: Store, cfg: dict, cands: List[Candidate], model_version: str, 
         shadow = c.status == "watchlist" and track_watch and key not in held and not blocked
         if (stake > 0) or shadow:
             store.insert("paper_bets", {
-                "created_at": created, "recommendation_id": rec_id, "run_id": run_id, "model_version": model_version,
+                "created_at": created, "recommendation_id": rec_id, "run_id": run_id,
+                "model_version": c.model_version or model_version,
                 "is_demo": int(c.is_demo), "kind": "single", "game_id": c.game_id, "commence_time": c.commence_time,
                 "description": f"{c.label} ({c.matchup})", "legs": json.dumps([leg_of(c)]), "book": c.book,
                 "price_american": c.price_american, "stake": stake if stake > 0 else 1.0,

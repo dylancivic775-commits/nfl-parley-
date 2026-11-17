@@ -247,6 +247,7 @@ def print_slate(cands, counts, eng, verbose=False):
     demo = any(c.is_demo for c in cands)
     if demo:
         print("=" * 78 + "\nDEMO DATA - synthetic prices, NOT a market. Nothing here is a recommendation.\n" + "=" * 78)
+    print(f"prop model {eng.prop_version}")
     print(f"model {eng.model_version} | game-market threshold: "
           f"{eng.game_threshold if eng.game_threshold is not None else 'none (no validated edge)'} | "
           f"supported prop markets: {sorted(eng.supported_props) or 'none'}")
