@@ -288,7 +288,9 @@ def card(g: dict, gate, offers, flags, leans, passed, history, cfg) -> str:
 
 # ------------------------------------------------------------------------------------------- pick file --
 
-def save_picks(leans_by_game: List[tuple], flags_by_game: List[tuple], now: pd.Timestamp, path: Path = PICKS_FILE) -> int:
+def save_picks(leans_by_game: List[tuple], flags_by_game: List[tuple], now: pd.Timestamp,
+               path: Optional[Path] = None) -> int:
+    path = Path(path or PICKS_FILE)                  # resolved at call time
     path.parent.mkdir(parents=True, exist_ok=True)
     new = not path.exists()
     n = 0
