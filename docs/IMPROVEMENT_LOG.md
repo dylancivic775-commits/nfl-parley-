@@ -23,6 +23,17 @@ Every improvement cycle starts by reading this file, not from memory. Experiment
   - Pulls stay inside the weekly plan: stop at 150 credits, warn at 250.
   - A cycle that errors is retried once; on a second failure, report the error and pause the loop.
 
+## Schedule (scheduled tasks firing into this session)
+| Task | When (ET) | ID |
+|---|---|---|
+| Improvement cycle | every 2 h (switch to daily 1:37 PM when the backlog has no runnable 0-credit items) | trig_01T1VxLwnMGQVcYHyDQXmiPX |
+| Game-window backup timer: dispatches `paper-tracking.yml` mode=auto (skips at 0 credits if already pulled) | Thu/Sun/Mon 7:22 PM; Sun 12:12 PM; Sun 3:17 PM | trig_01YKgHmgjkJshp8zp3tYjzGF, trig_01DsESRjUuq4AGUi29Lpmxc7, trig_01G7uavvWFT2S9mC9KoJ9SLS |
+| Weekly Tuesday: grade, history, CLV, scorecard, challenger re-test, 3-week CLV pause check | Tue 10:13 AM | trig_013bF7BRmzAYTP43BLcrBULv |
+| Weekly Wednesday digest | Wed 10:47 AM | trig_01W4eBxv6yDdy9jgMq5TnJfm |
+| One-offs | Tue Nov 17 8:30 AM (MNF history), 9:00 AM (audit fixes); Thu Nov 19 7:00 PM (TNF backup) | trig_01B74rJztAiJwLKDekiazurh, trig_01F3YanQ8DCJXf53jczQL9zx, trig_01LSzsHMsYbePkcQ4pBHkarr |
+
+External timer (cron-job.org → `workflow_dispatch`): **not in place.** It needs a fine-grained GitHub token that only the user can create. Until then the backup timers above cover the game windows. Saturday games (late season) are not covered yet; this is in the backlog.
+
 ## Current champion
 | Role | Version | Notes |
 |---|---|---|
@@ -52,6 +63,7 @@ Last cycle: **cycle 1 (E-005), 2026-11-17 ~00:55Z.** Next: backlog rank 1.
 | 11 | (h) Historical prop prices for weeks 1–9 | MoneyLine: none (history starts 2026-10-21 and is deleted after 48–72 h). Cost estimate in E-000 | Quote only | Yes (spend) |
 | — | Tuesday fixes in progress | AUDIT #2 CLV window, #3 game-clustered bootstrap, #4 scheduler + missed-run alert, #6 versioning (props done in PR #15), #7 grading | 0 | Per item |
 | — | AUDIT #5 shared gate / remove legacy Discord posting | Legacy fair-price script still posts on manual runs | 0 | Yes |
+| — | Saturday-game backup timer (late-season Saturday slates, from Dec 2026) | Not covered by the backup timers | 0 | No |
 | — | AUDIT #8 staleness: measure MoneyLine's re-poll cadence near kickoff | 248–402 stale prices per run (AUDIT §4) | 0 (logs) | No |
 
 ## Experiment log (newest first; failed ideas stay)
