@@ -99,6 +99,22 @@ pass through it. It changes no probability, EV, uncertainty, blend weight or eli
 Sources: MoneyLine team injury reports (single-game pulls, 1 credit per team) and the per-player availability and
 passing lines that arrive with the props pull. nflverse injury rows carry no publication time and never verify.
 
+## Lineup and inactives gate (`nflbet/decision/lineup_gate.py`)
+
+Runs on every slate, after the role check, on model picks AND market-gap alerts. It blocks (no paper bet, no
+alert) when the player is Out, Doubtful or Questionable (also IR, Suspended, NFI, PUP, Day-to-Day, Unknown);
+when a team's starting QB is unknown, is on the injury report, or differs from last week's starter; or when the
+lineup data was fetched more than 90 minutes before kickoff (or not at all). Game lines check both teams' QBs.
+
+* Inactives: no official feed is available, so the source is MoneyLine's team injury report, labelled
+  "MoneyLine injury report (not official inactives)" with its fetch time on every alert and block line.
+* Today's starter: the one QB the books post passing lines for in that game (MoneyLine props). None or two
+  priced means unknown.
+* Last week's starter: nflverse schedule QB for the team's last played game, else that box score's most attempts.
+
+Discord gets one `BLOCKED ...` line per blocked alert with the reasons and the source. It changes no
+probability, EV, blend weight or the 12-point gate.
+
 ## Bankroll (`nflbet/decision/bankroll.py`)
 
 Paper only. Flat stakes, or fractional Kelly (10%) on the **conservative** probability. Caps: per bet 2%,

@@ -209,8 +209,8 @@ def _am(x: float) -> str:
     return f"{x:+.0f}"
 
 
-def alert_line(f: GapFlag, min_edge: float, fees: Dict[str, dict]) -> str:
-    """BET [APP]: player, prop, side, line @ price | take it at [min] or better | fair [x], edge +[y] pts | game + kickoff"""
+def describe(f: GapFlag):
+    """(who, prop, side, line) as shown in alerts."""
     away, home = [t.strip() for t in f.matchup.split("@")]
     if f.market.startswith("player_"):
         who, prop, side, line = f.player, STAT_NAMES.get(f.market, f.market), f.selection.title(), f"{f.point:g}"
@@ -222,6 +222,12 @@ def alert_line(f: GapFlag, min_edge: float, fees: Dict[str, dict]) -> str:
     else:
         team = home if f.selection == "home" else away
         who, prop, side, line = team, "moneyline", "win", "ML"
+    return who, prop, side, line
+
+
+def alert_line(f: GapFlag, min_edge: float, fees: Dict[str, dict]) -> str:
+    """BET [APP]: player, prop, side, line @ price | take it at [min] or better | fair [x], edge +[y] pts | game + kickoff"""
+    who, prop, side, line = describe(f)
     mp = min_price(f.app, f.fair_prob, min_edge, fees)
     fair_am = O.decimal_to_american(1 / f.fair_prob)
     kick = pd.Timestamp(f.commence_time).tz_convert("America/New_York").strftime("%a %-I:%M %p ET")

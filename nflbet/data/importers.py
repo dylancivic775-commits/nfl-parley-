@@ -94,11 +94,14 @@ def import_moneyline(store: Store, games: pd.DataFrame, cfg: dict, props: bool =
                                         (now + pd.Timedelta(minutes=within_min)).strftime("%Y-%m-%dT%H:%M:%SZ")):
                 if pd.Timestamp(e["startTime"]) > now:
                     ids.append(e["eventId"])
-        rc = cfg.get("role_check", {})
+        rc, lg = cfg.get("role_check", {}), cfg.get("lineup_gate", {})
         res = fetch_events(ids, mc["prop_markets"], books, mc["credit_reserve"], props=props,
-                           injuries=bool(rc.get("enabled", True) and rc.get("injury_reports_single", True)))
+                           injuries=bool((rc.get("enabled", True) and rc.get("injury_reports_single", True))
+                                         or lg.get("enabled", False)))
     else:
-        res = fetch(mc["prop_markets"] if props else [], books, mc["credit_reserve"])
+        lg = cfg.get("lineup_gate", {})
+        res = fetch(mc["prop_markets"] if props else [], books, mc["credit_reserve"],
+                    lineup_within_min=lg.get("window_minutes", 100) if lg.get("enabled", False) else None)
     horizon = pd.Timestamp.now(tz="UTC") + pd.Timedelta(days=mc.get("max_days_ahead", 8))
     res["rows"] = [r for r in res["rows"] if pd.Timestamp(r["commence_time"]) <= horizon]
     # props: keep only lines that one of the user's books quotes (others cannot benchmark an actionable price)
