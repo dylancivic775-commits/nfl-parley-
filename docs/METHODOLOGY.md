@@ -83,6 +83,22 @@ For each FanDuel offer:
    evidence accumulates). **pass** = everything else, always with a reason.
 6. Ranking: by conservative EV, never by payout.
 
+## Pre-pick role check (`nflbet/decision/role_check.py`)
+
+Runs after the engine on model picks only (props, and game lines that use the model); market-gap alerts never
+pass through it. It changes no probability, EV, uncertainty, blend weight or eligibility gate. It adds one label:
+
+* `ROLE_BLOCKED`: the player is Out / Doubtful / IR / Suspended / NFI / PUP on a fresh MoneyLine report. The pick
+  is not paper-tracked or posted; its recommendation row is kept for audit.
+* `ROLE_FLAGGED`: a material teammate (same skill group, 4+ targets+carries a game in the team's last 3 games) is
+  out, the starting QB differs from the QB with the most attempts in those games, or the player is Questionable.
+* `ROLE_UNVERIFIED`: the injury report or availability is missing, older than 90 minutes, or `unknown`, or the
+  starting QB is not confirmed (no passing line for that game).
+* `ROLE_CHECKED`: all of the above verified from fresh, timestamped data with nothing changed.
+
+Sources: MoneyLine team injury reports (single-game pulls, 1 credit per team) and the per-player availability and
+passing lines that arrive with the props pull. nflverse injury rows carry no publication time and never verify.
+
 ## Bankroll (`nflbet/decision/bankroll.py`)
 
 Paper only. Flat stakes, or fractional Kelly (10%) on the **conservative** probability. Caps: per bet 2%,

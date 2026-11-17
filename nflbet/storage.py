@@ -142,6 +142,20 @@ CREATE TABLE IF NOT EXISTS closing_lines (
     fair_prob REAL,
     book_count INTEGER
 );
+CREATE TABLE IF NOT EXISTS role_reports (    -- injury / availability observations for the pre-pick role check
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    event_id TEXT,
+    team TEXT NOT NULL,
+    player TEXT NOT NULL,            -- '__report__' marks that a team injury report was fetched
+    position TEXT,
+    status TEXT,                     -- report status (Out, Doubtful, ...) or prop availability (active, unknown, ...)
+    source TEXT NOT NULL,            -- injury_report | props
+    markets TEXT,                    -- props: market types offered for the player (passing lines name the starter)
+    last_changed_at TEXT,            -- provider observation time of the status change (injury reports)
+    fetched_at TEXT,
+    ingested_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_role_team ON role_reports(team, source, ingested_at);
 CREATE UNIQUE INDEX IF NOT EXISTS ux_closing ON closing_lines(event_id, market, alternate, player, COALESCE(point, -99999), outcome);
 """
 
@@ -162,8 +176,11 @@ class Store:
             self.conn.execute("ALTER TABLE odds_snapshots ADD COLUMN provider_fetched_at TEXT")
             self.conn.commit()
         # CLV columns (closing consensus no-vig probability for the same line and side)
-        for table, extra in (("recommendations", ("close_fair_prob REAL", "clv_price_pp REAL", "clv_move_pp REAL")),
-                             ("paper_bets", ("close_fair_prob REAL", "clv_price_pp REAL", "clv_move_pp REAL"))):
+        # role check label (ROLE_CHECKED / ROLE_FLAGGED / ROLE_UNVERIFIED / ROLE_BLOCKED) and its notes
+        for table, extra in (("recommendations", ("close_fair_prob REAL", "clv_price_pp REAL", "clv_move_pp REAL",
+                                                  "role_status TEXT", "role_notes TEXT")),
+                             ("paper_bets", ("close_fair_prob REAL", "clv_price_pp REAL", "clv_move_pp REAL",
+                                             "role_status TEXT"))):
             have = {r[1] for r in self.conn.execute(f"PRAGMA table_info({table})")}
             for col in extra:
                 if col.split()[0] not in have:
@@ -226,6 +243,23 @@ class Store:
         sets = ", ".join(f"{k} = ?" for k in fields)
         with self.tx() as c:
             c.execute(f"UPDATE {table} SET {sets} WHERE id = ?", list(fields.values()) + [row_id])
+
+    def insert_role_rows(self, rows: Iterable[dict]) -> int:
+        cols = ["event_id", "team", "player", "position", "status", "source", "markets", "last_changed_at",
+                "fetched_at", "ingested_at"]
+        n = 0
+        with self.tx() as c:
+            for r in rows:
+                c.execute(f"INSERT INTO role_reports({', '.join(cols)}) VALUES ({', '.join('?' * len(cols))})",
+                          [r.get(k) for k in cols])
+                n += 1
+        return n
+
+    def role_reports(self, as_of: Optional[str] = None) -> pd.DataFrame:
+        q, params = "SELECT * FROM role_reports", ()
+        if as_of:
+            q, params = q + " WHERE ingested_at <= ?", (as_of,)
+        return pd.read_sql_query(q, self.conn, params=params)
 
     def df(self, query: str, params: tuple = ()) -> pd.DataFrame:
         return pd.read_sql_query(query, self.conn, params=params)

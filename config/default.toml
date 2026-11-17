@@ -61,6 +61,16 @@ min_exchange_size = 20
 non_fair_books = ["novig", "polymarket", "kalshi", "prophetx", "betopenly", "underdog", "prizepicks", "pick6",
                   "dabble_us_dfs", "parlayplay"]
 
+[role_check]
+# Pre-pick validation of MODEL picks only (labels/blocks; never changes probabilities, EV, blend or gates).
+# Market-gap alerts do not use it. Sources: MoneyLine team injury reports (timestamped) and the availability /
+# passing lines that come with the props pull. nflverse injury rows have no publication time and never verify.
+enabled = true
+injury_reports_single = true  # single-game pulls also fetch both teams' injury reports (+2 credits per game)
+max_age_minutes = 90          # older injury/availability data -> ROLE_UNVERIFIED
+lookback_games = 3            # "recent" = the team's last N games (history QB, material teammates)
+material_opportunities = 4.0  # targets + carries per game for a teammate's absence to count as material
+
 [model]
 # Team model hyperparameters: tuned on tune_seasons only (see backtest).
 half_life_days = 300

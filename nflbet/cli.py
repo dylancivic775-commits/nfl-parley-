@@ -141,7 +141,11 @@ def cmd_slate(args, cfg, store):
     offers = latest_offers(snaps, now)
     eng = Engine(cfg, d, arts, now, forward=paper.forward_evidence(store))
     cands = eng.run(offers)
+    from .decision import role_check     # labels model picks only; never changes probabilities, EV or gates
+    roles = role_check.apply(cands, cfg, store.role_reports(as_of=now.strftime("%Y-%m-%dT%H:%M:%SZ")),
+                             d.get("stats"), d["games"], now)
     counts = paper.record(store, cfg, cands, eng.model_version, now)
+    counts["roles"] = roles
     print_slate(cands, counts, eng, args.verbose)
     gap_lines = []
     if cfg.get("market_gap", {}).get("enabled"):
@@ -163,6 +167,9 @@ def cmd_slate(args, cfg, store):
 def _pick_line(c, tag):
     kick = pd.Timestamp(c.commence_time).tz_convert("America/New_York").strftime("%a %-I:%M%p")
     mn = f"{c.min_american:+.0f}" if c.min_american is not None else "n/a"
+    role = getattr(c, "role_status", "")
+    if role:
+        tag = f"{tag} [{role}]"
     return (f"{tag} {c.label} | {c.matchup} {kick} | FD {c.price_american:+.0f} (take at {mn} or better) | "
             f"P {c.final_prob:.0%} vs mkt {c.market_prob:.0%} | EV {c.ev:+.1%}" if c.market_prob is not None else
             f"{tag} {c.label} | {c.matchup} {kick} | FD {c.price_american:+.0f} (take at {mn} or better) | EV {c.ev:+.1%}")
@@ -171,7 +178,7 @@ def _pick_line(c, tag):
 def summary_lines(cands, counts, now=None):
     """Discord text: takeable picks first (best conservative EV first, games not started), then context."""
     now = now or pd.Timestamp.now(tz="UTC")
-    live = lambda c: pd.Timestamp(c.commence_time) > now
+    live = lambda c: pd.Timestamp(c.commence_time) > now and getattr(c, "role_status", "") != "ROLE_BLOCKED"
     elig = sorted([c for c in cands if c.status == "eligible" and live(c)], key=lambda c: -c.conservative_ev)
     watch = sorted([c for c in cands if c.status == "watchlist" and live(c)], key=lambda c: -c.conservative_ev)
     lines = [f"NFLBET SLATE - eligible {len(elig)}, leans {len(watch)}, pass {counts['pass']}"]
@@ -220,7 +227,11 @@ def print_slate(cands, counts, eng, verbose=False):
           f"{eng.game_threshold if eng.game_threshold is not None else 'none (no validated edge)'} | "
           f"supported prop markets: {sorted(eng.supported_props) or 'none'}")
     print(f"eligible {counts['eligible']}  watchlist {counts['watchlist']}  pass {counts['pass']}  "
-          f"-> paper bets {counts['paper_bets']}, shadow {counts['shadow_bets']} (run {counts['run_id']})\n")
+          f"-> paper bets {counts['paper_bets']}, shadow {counts['shadow_bets']} (run {counts['run_id']})")
+    if counts.get("roles"):
+        print("role check (model picks): " + ", ".join(f"{k} {v}" for k, v in counts["roles"].items())
+              + f"; blocked from paper tracking {counts.get('role_blocked', 0)}")
+    print()
     for status in ("eligible", "watchlist"):
         sel = [c for c in cands if c.status == status]
         print(f"--- {status.upper()} ({len(sel)}) ---")
@@ -232,9 +243,12 @@ def print_slate(cands, counts, eng, verbose=False):
             mkt = f"{c.market_prob:.1%}" if c.market_prob is not None else "n/a"
             print(f"  {c.label:<42} {c.matchup:<11} FD {c.price_american:+.0f} @ {c.price_ingested_at[11:16]}Z | "
                   f"P {c.final_prob:.1%}±{c.prob_sd:.1%} mkt {mkt} | EV {c.ev:+.1%} cons {c.conservative_ev:+.1%} | "
-                  f"fair {fair} min {mn}" + (f" | stake {c.stake:g}" if c.stake else ""))
+                  f"fair {fair} min {mn}" + (f" | stake {c.stake:g}" if c.stake else "")
+                  + (f" | {c.role_status}" if c.role_status else ""))
             for r in c.reasons:
                 print(f"      why not eligible: {r}")
+            for r in c.role_notes:
+                print(f"      role: {r}")
             if verbose:
                 for f in c.factors:
                     print(f"      + {f}")
