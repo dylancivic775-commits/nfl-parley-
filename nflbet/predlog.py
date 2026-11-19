@@ -211,8 +211,13 @@ def evidence_class(r: dict, spec: dict, max_age_min: float) -> str:
     if _missing(r.get("fingerprint")) or r.get("fingerprint") != spec.get("fingerprint"):
         return "excluded: fingerprint mismatch"
     for k in ("odds_seen_at", "kickoff", "created_at"):        # NaN/NaT/empty read back from CSV are missing
-        if _missing(r.get(k)) or pd.isna(pd.Timestamp(r[k])):
+        if _missing(r.get(k)):
             return f"excluded: no {k.replace('_', ' ')}"
+        try:
+            if pd.isna(pd.Timestamp(r[k])):
+                return f"excluded: no {k.replace('_', ' ')}"
+        except (ValueError, TypeError):
+            return f"excluded: bad {k.replace('_', ' ')}"
     freeze, seen = pd.Timestamp(spec["freeze"]), pd.Timestamp(r["odds_seen_at"])
     ko, created = pd.Timestamp(r["kickoff"]), pd.Timestamp(r["created_at"])
     if seen < freeze:

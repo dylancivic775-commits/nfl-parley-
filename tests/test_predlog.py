@@ -267,7 +267,8 @@ def test_append_never_mixes_schemas(frozen, tmp_path):
 
 @pytest.mark.parametrize("field,value", [("odds_seen_at", float("nan")), ("odds_seen_at", ""),
                                          ("odds_age_min", float("nan")), ("kickoff", float("nan")),
-                                         ("created_at", None), ("fingerprint", float("nan"))])
+                                         ("created_at", None), ("fingerprint", float("nan")),
+                                         ("kickoff", "garbage")])
 def test_missing_values_are_never_clean(frozen, field, value):
     r = [x for x in rows(frozen) if x["version"] == "champ"][0]
     assert r["evidence"] == "clean"

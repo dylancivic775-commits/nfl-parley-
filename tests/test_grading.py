@@ -12,7 +12,7 @@ LEG = {"game_id": "g1", "market": "player_receptions", "selection": "under", "po
 
 
 def snaps(rows):
-    return pd.DataFrame(rows, columns=["game_id", "player", "offense_snaps", "defense_snaps", "st_snaps"])
+    return pd.DataFrame(rows, columns=["game_id", "player", "offense_snaps", "defense_snaps", "st_snaps"]).assign(team="LAC")
 
 
 def test_game_not_played_is_pending():
@@ -42,3 +42,20 @@ def test_absent_from_posted_snaps_with_known_name_is_void():
 def test_unmatched_name_stays_review():
     s = snaps([("g1", "Someone Else", 40, 0, 0)])             # McConkey never appears: cannot rule out a name mismatch
     assert resolve(LEG, GAMES, STATS, s) == "review"
+
+
+def test_blank_player_name_in_snaps_does_not_crash():
+    s = snaps([("g1", float("nan"), 10, 0, 0), ("g1", "Ladd McConkey", 0, 0, 5)])
+    assert resolve(LEG, GAMES, STATS, s) == "win"
+
+
+def test_shared_name_two_players_goes_to_review():
+    s = pd.concat([snaps([("g0", "Ladd McConkey", 50, 0, 0)]).assign(pfr_player_id="McCoLa00"),
+                   snaps([("g1", "Ladd McConkey", 0, 30, 0)]).assign(team="BUF", pfr_player_id="McCoLa01")])
+    assert resolve(LEG, GAMES, STATS, s) == "review"                  # a different player with the same name
+
+
+def test_traded_player_same_id_is_not_ambiguous():
+    s = pd.concat([snaps([("g0", "Ladd McConkey", 50, 0, 0)]).assign(team="ARI", pfr_player_id="McCoLa00"),
+                   snaps([("g1", "Someone Else", 40, 0, 0)]).assign(pfr_player_id="ElseSo00")])
+    assert resolve(LEG, GAMES, STATS, s) == "void"                    # one id on two teams: absent from g1 -> void
