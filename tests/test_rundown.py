@@ -1,5 +1,6 @@
 """On-demand rundown: credit plan and cap, drop rules, leans, pick file and grading."""
 import pandas as pd
+import pytest
 
 from nflbet import rundown as RD
 from nflbet.decision.engine import Candidate
@@ -111,6 +112,46 @@ def RD_props_team(player, team):
 def test_nothing_qualifies_gives_empty_list_not_filler():
     leans, passed = RD.build_leans([], offers([]), gate(CLEAN), None, ["LAC", "BAL"], EV, GID, {})
     assert leans == [] and passed == []
+
+
+@pytest.mark.parametrize("reason", [
+    "INJURY/ROLE: opportunity fell below the recent baseline",
+    "INJURY: listed Out",
+    "DATA: model and market disagree; treating as missing information",
+    "STALE: price is too old",
+    "STARTED: game already started",
+])
+def test_engine_hard_blocks_survive_analyst_override(reason):
+    player = "KeAndre Lambert-Smith"
+    c = cand(player, 0.58, 0.50)
+    c.status, c.reasons = "pass", [reason]
+    av = pd.DataFrame([{"market": c.market, "nm": "keandre lambert smith", "player": player,
+                        "side": "over", "point": 1.5, "n": 2, "sources": ["A", "B"]}])
+    rows = CLEAN + RD_props_team(player, "LAC")
+    off = offers([("fanduel", c.market, "over", player, 1.5, 101)])
+    leans, passed = RD.build_leans([c], off, gate(rows), None, ["LAC", "BAL"], EV, GID, {}, av)
+    assert leans == []
+    assert passed == [(c.label, reason)]
+
+
+def test_explicit_role_block_survives_rundown():
+    c = cand("KeAndre Lambert-Smith", 0.58, 0.50)
+    c.role_status = "ROLE_BLOCKED"
+    c.role_notes = ["LINEUP: player unavailable"]
+    rows = CLEAN + RD_props_team(c.player, "LAC")
+    off = offers([("fanduel", c.market, "over", c.player, 1.5, 101)])
+    leans, passed = RD.build_leans([c], off, gate(rows), None, ["LAC", "BAL"], EV, GID, {})
+    assert leans == []
+    assert passed == [(c.label, "LINEUP: player unavailable")]
+
+
+def test_price_only_pass_remains_an_opinion():
+    c = cand("KeAndre Lambert-Smith", 0.58, 0.50)
+    c.status, c.reasons = "pass", ["no edge at offered price (EV -1.0%)"]
+    rows = CLEAN + RD_props_team(c.player, "LAC")
+    off = offers([("fanduel", c.market, "over", c.player, 1.5, 101)])
+    leans, passed = RD.build_leans([c], off, gate(rows), None, ["LAC", "BAL"], EV, GID, {})
+    assert len(leans) == 1 and passed == []
 
 
 # ----------------------------------------------------------------------------------- picks + grading --
@@ -311,3 +352,4 @@ def test_analyst_only_pick_listed_even_when_model_disagrees():
                               EV, GID, {}, av)
     assert len(leans) == 1 and leans[0].tier == "weak support"                 # price worse than take-it-at
     assert any("the model disagrees" in r for r in leans[0].risks)
+
