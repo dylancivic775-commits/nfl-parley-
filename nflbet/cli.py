@@ -591,7 +591,8 @@ def _rundown_cards(args, cfg, rs, RD, now, pulled, games=None, hist=None, d=None
     offers = latest_offers(snaps, now)
     reports = rs.role_reports(as_of=asof)
     gate = LG.LineupGate(cfg, reports, d.get("stats"), d["games"], now)
-    eng = Engine(cfg, d, load_artifacts(cfg["general"]["reports_dir"]), now)
+    arts = load_artifacts(cfg["general"]["reports_dir"])
+    eng = Engine(cfg, d, arts, now)
     cands = eng.run(offers) if len(offers) else []
     recent = recent_usage(d.get("stats"), now)
     if pulled:
@@ -600,6 +601,10 @@ def _rundown_cards(args, cfg, rs, RD, now, pulled, games=None, hist=None, d=None
           "inactives), starting QBs from books' passing lines.\n")
     av_all, ignored = (RD.load_analysts(args.analysts, now) if args.analysts else (None, 0))
     from . import predlog as PL
+    versions, mismatched = PL.live_versions(cfg, arts, getattr(eng, "prop_params", None))
+    for m in mismatched:
+        print(f"PREDICTION LOG: {m}")
+    max_age = cfg["data"]["odds_max_age_minutes"]
     saved_l, saved_f, preds = [], [], []
     for g in games:
         o = offers[offers["event_id"] == g["eventId"]]
@@ -614,15 +619,18 @@ def _rundown_cards(args, cfg, rs, RD, now, pulled, games=None, hist=None, d=None
         print(RD.card(g, gate, o, flags, leans, fpass + lpass, hist.get(g["eventId"]), cfg, av, ignored,
                       analysts_checked=bool(args.analysts)) + "\n")
         saved_l.append((g, gid, leans)); saved_f.append((g, flags))
-        preds += PL.rows_for_game(cands, o, gate, av, teams, g["eventId"], gid, now, getattr(eng, "novig_method", "no-vig"))
+        preds += PL.rows_for_game(cands, o, gate, av, teams, g["eventId"], gid, now,
+                                  getattr(eng, "novig_method", "no-vig"), versions, max_age)
     if not args.no_save:
         if not args.no_pull:                       # a re-render never duplicates picks already saved
             n = RD.save_picks(saved_l, saved_f, now)
             print(f"saved {n} pick(s) to {RD.PICKS_FILE}")
-        m = PL.append(preds)
-        q = sum(1 for r in preds if r["qualifies"] and r["version"] == "props-v1|w=0.5|raw")
-        print(f"logged {m} frozen-model prediction row(s) to {PL.PRED_FILE} ({q} qualify under {PL.QUAL_RULE}; "
-              "none is validated)")
+        written, skipped = PL.append(preds)
+        clean = sum(1 for r in preds if r["evidence"] == "clean")
+        q = sum(1 for r in preds if r["qualifies"] and r["evidence"] == "clean")
+        print(f"prediction log: {written} new row(s), {skipped} already logged (original decisions kept); "
+              f"{clean} clean evidence, {len(preds) - clean} not evidence (stale or pre-freeze odds); "
+              f"{q} clean row(s) qualify under {PL.QUAL_RULE}; none is validated")
 
 
 def cmd_grade_picks(args, cfg, store):
@@ -652,7 +660,13 @@ def cmd_evaluate(args, cfg, store):
     if not PL.PRED_FILE.exists():
         print("No prediction log yet: it fills when rundowns are run.")
         return
-    d = PL.prospective(pd.read_csv(PL.PRED_FILE))
+    raw = pd.read_csv(PL.PRED_FILE)
+    max_age = cfg["data"]["odds_max_age_minutes"]
+    specs = PL.load_versions()
+    why = [PL.evidence_class(r, specs[r["version"]], max_age) if r["version"] in specs else "excluded: unknown version"
+           for r in raw.to_dict("records")]
+    excluded = pd.Series([w for w in why if w != "clean"]).value_counts().to_dict()
+    d = PL.prospective(raw, max_age)
     data = _data(cfg, store, args.offline)
     snaps = None
     try:
@@ -663,7 +677,7 @@ def cmd_evaluate(args, cfg, store):
     except Exception as e:
         print(f"snap counts unavailable ({e}): players with no stat line count as void")
     g = PL.grade(d, data["games"], data.get("stats"), snaps)
-    print(PL.report(PL.evaluate(g), int((g["result"] == "pending").sum()), int((g["result"] == "void").sum())))
+    print(PL.report(PL.evaluate(g), int((g["result"] == "pending").sum()), int((g["result"] == "void").sum()), excluded))
 
 
 def cmd_report_paper(args, cfg, store):

@@ -1,0 +1,20 @@
+{
+  "champion:props-v1-raw": {
+    "role": "champion",
+    "temp_a": null,
+    "note": "unchanged prop model (50/50 blend inputs); the only version picks may use",
+    "freeze": "2026-11-19T19:37:00Z",
+    "fingerprint": "7ea53229e7a96a28"
+  },
+  "challenger:props-v1-temp-e005v1": {
+    "role": "challenger",
+    "temp_a": {
+      "player_receptions": 0.78,
+      "player_reception_yds": 0.54,
+      "player_rush_yds": 0.46
+    },
+    "note": "E-005 V1 temperature scale; failed its development test; tracked only, never used for picks",
+    "freeze": "2026-11-19T19:37:00Z",
+    "fingerprint": "50f66b55984b786e"
+  }
+}

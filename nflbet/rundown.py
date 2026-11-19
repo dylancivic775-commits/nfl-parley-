@@ -164,7 +164,11 @@ def analysts_matching(av: pd.DataFrame, market: str, player: str, side: str, poi
     if av is None or av.empty:
         return []
     x = av[(av["market"] == market) & (av["nm"] == norm_name(player or "")) & (av["side"] == side)]
-    x = x[x["point"].isna() | (x["point"].astype(float) - (float(point) if point is not None else -999)).abs().lt(1e-9)]
+    # same selection AND an explicit matching line: a pick with no line never counts as agreement with a line
+    if point is None or pd.isna(point):
+        x = x[x["point"].isna()]
+    else:
+        x = x[x["point"].notna() & (x["point"].astype(float) - float(point)).abs().lt(1e-9)]
     return sorted({s for lst in x["sources"] for s in lst})
 
 
