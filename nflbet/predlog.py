@@ -43,18 +43,22 @@ from .decision.engine import norm_name
 PKG = Path(__file__).resolve().parent
 PRED_FILE = Path("picks/predictions.csv")
 VERSIONS_FILE = PKG / "frozen_versions.json"
-QUAL_RULE = "qual-v2"   # model EV > 0, |model - market| <= 12 pts, no engine blocker, status ok, >= 1 same-line source
+QUAL_RULE = "qual-v3"   # qual-v2 + analysts must have been checked + injury report and QB lines <= max age
+# Lineup freshness for qualification: the team's injury report and the QB-confirming passing lines must be no older
+# than data.odds_max_age_minutes when the row is logged. The lineup gate's separate "no older than 90 min before
+# kickoff" rule applies to ALERTS only and is deliberately not applied here (rundowns run hours before kickoff).
 GAP_LIMIT = 0.12        # existing project gate: decision.max_model_market_gap (0.08) x 1.5 for props (engine.py)
 BLOCKER_PREFIXES = ("STALE", "DATA", "INJURY", "ROLE", "STARTED")   # the engine's hard data/role blockers
 FINGERPRINT_FILES = ["models/props.py", "decision/engine.py", "decision/lineup_gate.py", "decision/role_check.py",
                      "data/nflverse.py", "odds.py", "teams.py", "rundown.py", "predlog.py"]
 CONFIG_SECTIONS = ["decision", "props", "odds", "data", "model"]
 COLS = ["created_at", "version", "fingerprint", "rule", "evidence", "event_id", "game_id", "kickoff", "market",
-        "player", "side", "point", "best_book", "best_price", "fd_price", "odds_seen_at", "odds_age_min", "model_p",
+        "player", "side", "point", "best_book", "best_price", "fd_price", "odds_seen_at", "odds_age_min",
+        "lineup_seen_at", "lineup_age_min", "analysts_checked", "model_p",
         "market_p", "market_method", "market_books", "breakeven", "model_ev", "market_ev", "gate_ok", "blockers",
         "status_ok", "status_reason", "sources", "n_sources", "qualifies", "validated"]
 KEY = ["version", "fingerprint", "event_id", "market", "player", "side", "point", "best_book", "best_price",
-       "odds_seen_at"]
+       "odds_seen_at", "analysts_checked"]   # one unchecked and at most one analysts-checked row per odds snapshot
 
 
 def load_versions() -> Dict[str, dict]:
@@ -110,8 +114,18 @@ def _blockers(c) -> List[str]:
     return [r for r in c.reasons if r.startswith(BLOCKER_PREFIXES)]
 
 
+def lineup_seen(gate, player: str, event_id: str, game_id: str) -> Optional[pd.Timestamp]:
+    """Older of the player's team injury-report fetch and its QB passing-line capture (None if either is missing)."""
+    team = gate.player_team(player, event_id, game_id)
+    if team is None:
+        return None
+    _, rep_at = gate.injury_report(team)
+    _, qb_at = gate.starter(team, event_id)
+    return min(rep_at, qb_at) if rep_at is not None and qb_at is not None else None
+
+
 def rows_for_game(cands, offers, gate, av, teams, event_id, game_id, now: pd.Timestamp, novig_method: str,
-                  versions: Dict[str, str], max_age_min: float) -> List[dict]:
+                  versions: Dict[str, str], max_age_min: float, analysts_checked: bool = False) -> List[dict]:
     from . import rundown as RD
     specs = load_versions()
     out = []
@@ -133,6 +147,11 @@ def rows_for_game(cands, offers, gate, av, teams, event_id, game_id, now: pd.Tim
         age = (now - pd.Timestamp(seen)).total_seconds() / 60 if seen else None
         blockers = _blockers(c)
         why = RD.status_drop(gate, event_id, game_id, c.player, teams)
+        lseen = lineup_seen(gate, c.player, event_id, game_id)
+        lage = (now - lseen).total_seconds() / 60 if lseen is not None else None
+        if why is None and (lage is None or lage > max_age_min):
+            why = ("injury report / QB lines missing" if lage is None
+                   else f"injury report / QB lines {lage:.0f} min old (max {max_age_min:g})")
         sources = RD.analysts_matching(av, c.market, c.player, c.selection, c.point)
         dec = O.american_to_decimal(price)
         method = (f"median of {c.market_books} other books' {novig_method} no-vig" if c.market_books
@@ -143,12 +162,16 @@ def rows_for_game(cands, offers, gate, av, teams, event_id, game_id, now: pd.Tim
             gate_ok = abs(mp - c.market_prob) <= GAP_LIMIT
             model_ev = mp * dec - 1
             fresh = age is not None and age <= max_age_min
-            q = model_ev > 0 and gate_ok and not blockers and why is None and len(sources) >= 1 and fresh
+            q = (model_ev > 0 and gate_ok and not blockers and why is None and analysts_checked
+                 and len(sources) >= 1 and fresh)
             out.append({"created_at": created, "version": v, "fingerprint": fp, "rule": QUAL_RULE,
                         "evidence": "", "event_id": event_id, "game_id": game_id, "kickoff": c.commence_time,
                         "market": c.market, "player": c.player, "side": c.selection, "point": float(c.point),
                         "best_book": book, "best_price": float(price), "fd_price": c.price_american,
                         "odds_seen_at": seen, "odds_age_min": None if age is None else round(age, 1),
+                        "lineup_seen_at": None if lseen is None else lseen.strftime("%Y-%m-%dT%H:%M:%SZ"),
+                        "lineup_age_min": None if lage is None else round(lage, 1),
+                        "analysts_checked": bool(analysts_checked),
                         "model_p": round(mp, 6), "market_p": round(c.market_prob, 6), "market_method": method,
                         "market_books": c.market_books, "breakeven": round(1 / dec, 6),
                         "model_ev": round(model_ev, 6), "market_ev": round(c.market_prob * dec - 1, 6),
@@ -157,6 +180,18 @@ def rows_for_game(cands, offers, gate, av, teams, event_id, game_id, now: pd.Tim
                         "qualifies": q, "validated": False})
             out[-1]["evidence"] = evidence_class(out[-1], spec, max_age_min)
     return out
+
+
+def qualifying_lines(rows: List[dict]) -> List[str]:
+    """Card section: the CHAMPION's qualifying rows (the only version picks may use), or 'none'."""
+    champ = {v for v, s in load_versions().items() if s.get("role") == "champion"}
+    q = [r for r in rows if r["version"] in champ and r["qualifies"] and r["evidence"] == "clean"]
+    head = f"QUALIFYING ({QUAL_RULE}, champion only; opinion, no proven edge; not validated):"
+    if not q:
+        return [head, "  none"]
+    return [head] + [f"  {r['player']} {r['side']} {r['point']:g} {r['market'].replace('player_', '').replace('_', ' ')} | "
+                     f"{r['best_book']} {r['best_price']:+.0f} | model EV {r['model_ev']:+.1%}, market EV "
+                     f"{r['market_ev']:+.1%} | sources: {r['sources']}" for r in q]
 
 
 def evidence_class(r: dict, spec: dict, max_age_min: float) -> str:
@@ -212,8 +247,11 @@ def prospective(df: pd.DataFrame, max_age_min: float = 45) -> pd.DataFrame:
                          else "excluded: unknown version" for r in d.to_dict("records")]
     d = d[d["evidence_now"] == "clean"].copy()
     d["created"] = pd.to_datetime(d["created_at"], utc=True)
+    # Decision of record per line: the FIRST clean row made with the analysts checked, if any (a row made without
+    # them cannot qualify and is not a qualification decision); otherwise the first clean row (accuracy only).
+    d["checked"] = d["analysts_checked"].astype(str).str.lower().eq("true") if "analysts_checked" in d else False
     key = ["version", "event_id", "market", "player", "side", "point"]
-    return d.sort_values("created").groupby(key, dropna=False).head(1)
+    return d.sort_values(["checked", "created"], ascending=[False, True]).groupby(key, dropna=False).head(1)
 
 
 def grade(d: pd.DataFrame, games: pd.DataFrame, stats, snaps) -> pd.DataFrame:
@@ -269,15 +307,16 @@ def evaluate(graded: pd.DataFrame) -> Dict[str, list]:
                                     "players": z["player"].nunique(), "ll_model": float(a.mean()),
                                     "ll_market": float(b.mean()), "diff": ci["mean"], "lo": ci["lo"], "hi": ci["hi"],
                                     "enough": len(z) >= MIN_LINES and z["game_id"].nunique() >= MIN_GAMES})
-        for name, z in ((f"qualifying picks ({QUAL_RULE})", x[x["qualifies"].astype(str) == "True"]),
-                        ("all positive-model-EV lines (raw candidates)", x[x["model_ev"].astype(float) > 0])):
+        for name, zz in ((f"qualifying picks ({QUAL_RULE})", x[x["qualifies"].astype(str) == "True"]),
+                         ("all positive-model-EV lines (raw candidates)", x[x["model_ev"].astype(float) > 0])):
+          for mk, z in ([("all", zz)] if zz.empty else list(zz.groupby("market")) + [("all", zz)]):
             if z.empty:
-                out["returns"].append({"version": v, "set": name, "bets": 0, "games": 0})
+                out["returns"].append({"version": v, "set": name, "market": mk, "bets": 0, "games": 0})
                 continue
             dec = z["best_price"].astype(float).map(O.american_to_decimal)
             profit = np.where(z["result"] == O.WIN, dec - 1, -1.0)
             m, lo, hi = _cluster_mean_ci(profit, z["game_id"])
-            out["returns"].append({"version": v, "set": name, "bets": len(z), "games": z["game_id"].nunique(),
+            out["returns"].append({"version": v, "set": name, "market": mk, "bets": len(z), "games": z["game_id"].nunique(),
                                    "roi": m, "lo": lo, "hi": hi,
                                    "expected_roi_at_market": float(z["market_ev"].astype(float).mean()),
                                    "expected_roi_by_model": float(z["model_ev"].astype(float).mean()),
@@ -302,10 +341,10 @@ def report(ev: Dict[str, list], pending: int, voids: int, excluded: Dict[str, in
         L.append("  no graded bets yet")
     for r in ev["returns"]:
         if not r["bets"]:
-            L.append(f"  {r['version']} | {r['set']}: 0 bets")
+            L.append(f"  {r['version']} | {r['set']} | {r.get('market', 'all')}: 0 bets")
             continue
         flag = "" if r["enough"] else f"  [too little data: need {MIN_GAMES}+ games]"
-        L.append(f"  {r['version']} | {r['set']}: {r['bets']} bets, {r['games']} games | ROI {r['roi']:+.1%} "
+        L.append(f"  {r['version']} | {r['set']} | {r['market']}: {r['bets']} bets, {r['games']} games | ROI {r['roi']:+.1%} "
                  f"[{r['lo']:+.1%}, {r['hi']:+.1%}] | expected at market {r['expected_roi_at_market']:+.1%}, "
                  f"by model {r['expected_roi_by_model']:+.1%}{flag}")
     L += ["", "No version is validated: a verified edge needs prospective evidence judged by a person (see the log)."]

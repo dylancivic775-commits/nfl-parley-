@@ -199,7 +199,7 @@ def test_rundown_command_end_to_end(monkeypatch, tmp_path, capsys):
     assert "BEST 5 (ranked; weak ones are listed for completeness, not as value):\n  none:" in out
     assert "WHAT ANALYSTS ARE SAYING (this week only):\n  not checked" in out
     assert "Flat small stakes, singles only, no parlays." in out
-    assert "saved 0 pick(s)" in out
+    assert "saved 0 new pick(s)" in out
 
     # re-render with this week's analyst picks: no API call at all (0 credits)
     class NoAPI:

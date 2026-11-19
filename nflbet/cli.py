@@ -616,21 +616,24 @@ def _rundown_cards(args, cfg, rs, RD, now, pulled, games=None, hist=None, d=None
         flags, fpass = RD.gap_bets(o, cfg, now, gate, teams, g["eventId"], gid)
         av = RD.analysts_for_game(av_all, g) if av_all is not None else None
         leans, lpass = RD.build_leans(cands, o, gate, hist.get(g["eventId"]), teams, g["eventId"], gid, recent, av)
+        game_rows = PL.rows_for_game(cands, o, gate, av, teams, g["eventId"], gid, now,
+                                     getattr(eng, "novig_method", "no-vig"), versions, max_age,
+                                     analysts_checked=bool(args.analysts))
         print(RD.card(g, gate, o, flags, leans, fpass + lpass, hist.get(g["eventId"]), cfg, av, ignored,
-                      analysts_checked=bool(args.analysts)) + "\n")
+                      analysts_checked=bool(args.analysts)))
+        print("\n".join(PL.qualifying_lines(game_rows)) + "\n")
         saved_l.append((g, gid, leans)); saved_f.append((g, flags))
-        preds += PL.rows_for_game(cands, o, gate, av, teams, g["eventId"], gid, now,
-                                  getattr(eng, "novig_method", "no-vig"), versions, max_age)
+        preds += game_rows
     if not args.no_save:
-        if not args.no_pull:                       # a re-render never duplicates picks already saved
-            n = RD.save_picks(saved_l, saved_f, now)
-            print(f"saved {n} pick(s) to {RD.PICKS_FILE}")
+        n = RD.save_picks(saved_l, saved_f, now)       # de-duplicated: a re-render never saves a pick twice
+        print(f"saved {n} new pick(s) to {RD.PICKS_FILE}")
         written, skipped = PL.append(preds)
         clean = sum(1 for r in preds if r["evidence"] == "clean")
-        q = sum(1 for r in preds if r["qualifies"] and r["evidence"] == "clean")
+        champ = {v for v, s in PL.load_versions().items() if s.get("role") == "champion"}
+        q = sum(1 for r in preds if r["qualifies"] and r["evidence"] == "clean" and r["version"] in champ)
         print(f"prediction log: {written} new row(s), {skipped} already logged (original decisions kept); "
               f"{clean} clean evidence, {len(preds) - clean} not evidence (stale or pre-freeze odds); "
-              f"{q} clean row(s) qualify under {PL.QUAL_RULE}; none is validated")
+              f"{q} champion pick(s) qualify under {PL.QUAL_RULE}; none is validated")
 
 
 def cmd_grade_picks(args, cfg, store):

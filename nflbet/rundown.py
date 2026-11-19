@@ -415,29 +415,39 @@ def card(g: dict, gate, offers, flags, leans, passed, history, cfg, av: Optional
 
 def save_picks(leans_by_game: List[tuple], flags_by_game: List[tuple], now: pd.Timestamp,
                path: Optional[Path] = None) -> int:
+    """Append shown picks; a pick already saved (same date, event, line, side, book and price) is not saved again."""
     path = Path(path or PICKS_FILE)                  # resolved at call time
     path.parent.mkdir(parents=True, exist_ok=True)
-    new = not path.exists()
-    n = 0
+    date = now.tz_convert("America/New_York").strftime("%Y-%m-%d")
+    key = lambda r: (str(r["date"]), str(r["event_id"]), str(r["market"]), str(r["player"] or ""), str(r["side"]),
+                     "" if r["point"] in (None, "") or pd.isna(r["point"]) else f"{float(r['point']):g}",
+                     str(r["book"]), f"{float(r['price']):g}")
+    have = set()
+    if path.exists():
+        have = {key(r) for r in pd.read_csv(path, dtype=str).fillna("").to_dict("records")}
+    rows = []
+    for g, flags in flags_by_game:
+        for f in flags:
+            rows.append({"date": date, "game": g["label"], "kickoff": str(g["kickoff"]), "event_id": g["eventId"],
+                         "game_id": f.game_id, "label": f.label, "market": f.market, "player": f.player,
+                         "side": f.selection, "point": f.point, "book": f.app, "price": f.price_american,
+                         "take_at": MG.min_price(f.app, f.fair_prob, 0.02, {}), "tag": "price-gap",
+                         "support": "price-gap"})
+    for g, game_id, leans in leans_by_game:
+        for l in leans:
+            rows.append({"date": date, "game": g["label"], "kickoff": str(g["kickoff"]), "event_id": g["eventId"],
+                         "game_id": game_id, "label": l.label, "market": l.market, "player": l.player, "side": l.side,
+                         "point": l.point, "book": l.book, "price": l.price, "take_at": l.take_at, "tag": l.tag,
+                         "support": l.tier})
+    new = [r for r in rows if key(r) not in have]
+    first = not path.exists()
     with open(path, "a", newline="") as fh:
         w = csv.DictWriter(fh, fieldnames=PICK_COLS)
-        if new:
+        if first:
             w.writeheader()
-        date = now.tz_convert("America/New_York").strftime("%Y-%m-%d")
-        for g, flags in flags_by_game:
-            for f in flags:
-                w.writerow({"date": date, "game": g["label"], "kickoff": str(g["kickoff"]), "event_id": g["eventId"],
-                            "game_id": f.game_id, "label": f.label, "market": f.market, "player": f.player,
-                            "side": f.selection, "point": f.point, "book": f.app, "price": f.price_american,
-                            "take_at": MG.min_price(f.app, f.fair_prob, 0.02, {}), "tag": "price-gap",
-                            "support": "price-gap"}); n += 1
-        for g, game_id, leans in leans_by_game:
-            for l in leans:
-                w.writerow({"date": date, "game": g["label"], "kickoff": str(g["kickoff"]), "event_id": g["eventId"],
-                            "game_id": game_id, "label": l.label, "market": l.market, "player": l.player, "side": l.side,
-                            "point": l.point, "book": l.book, "price": l.price, "take_at": l.take_at, "tag": l.tag,
-                            "support": l.tier}); n += 1
-    return n
+        for r in new:
+            w.writerow(r)
+    return len(new)
 
 
 def grade_picks(picks: pd.DataFrame, games: pd.DataFrame, stats: Optional[pd.DataFrame],
