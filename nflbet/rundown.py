@@ -391,7 +391,8 @@ def card(g: dict, gate, offers, flags, leans, passed, history, cfg, av: Optional
     L.append("PRICE-GAP BETS:")
     fees, me = cfg["market_gap"].get("fees", {}), cfg["market_gap"]["min_edge_pp"]
     L += [f"  {MG.alert_line(f, me, fees)} | price-gap" for f in flags] or ["  none (no FanDuel/DraftKings price 2+ pts better than fair)"]
-    L.append(f"BEST {MAX_LEANS} (ranked; weak ones are listed for completeness, not as value):")
+    L.append(f"OPINION LIST - best {MAX_LEANS} ranked (NOT qualifying bets; see QUALIFYING below; weak ones are "
+             "not value):")
     if not leans:
         L.append("  none: no bet passed the injury and QB checks with a FanDuel/DraftKings price")
     elif len(leans) < MAX_LEANS:
@@ -452,21 +453,14 @@ def save_picks(leans_by_game: List[tuple], flags_by_game: List[tuple], now: pd.T
 
 def grade_picks(picks: pd.DataFrame, games: pd.DataFrame, stats: Optional[pd.DataFrame],
                 snaps: Optional[pd.DataFrame]) -> pd.DataFrame:
-    """win / loss / push / void (did not play) / pending, and profit at 1 unit per pick."""
-    from .paper import grade_leg
-    played = set()
-    if snaps is not None and len(snaps):
-        s = snaps[snaps["offense_snaps"].fillna(0) > 0]
-        played = set(zip(s["game_id"], s["player"].map(norm_name)))
+    """win / loss / push / void (non-participation confirmed) / pending / review, and profit at 1 unit per pick."""
+    from .grading import resolve
     res, prof = [], []
     for r in picks.itertuples():
         point = None if pd.isna(r.point) or r.point == "" else float(r.point)
         leg = {"game_id": r.game_id, "market": r.market, "selection": r.side, "point": point,
                "player": "" if pd.isna(r.player) else r.player}
-        g = grade_leg(leg, games, stats)
-        if g == "review":
-            g = O.grade_line(0.0, point, r.side) if (r.game_id, norm_name(leg["player"])) in played else "void"
-        g = g or "pending"
+        g = resolve(leg, games, stats, snaps)
         res.append(g)
         dec = O.american_to_decimal(float(r.price))
         prof.append(dec - 1 if g == O.WIN else -1.0 if g == O.LOSS else 0.0)
@@ -479,7 +473,8 @@ def record_text(graded: pd.DataFrame) -> str:
     done = graded[graded["result"].isin([O.WIN, O.LOSS, O.PUSH])]
     w, l, p = (done["result"] == O.WIN).sum(), (done["result"] == O.LOSS).sum(), (done["result"] == O.PUSH).sum()
     L = [f"Record {w}-{l}-{p}, {done['profit'].sum():+.2f} units at 1 unit each "
-         f"({(graded['result'] == 'pending').sum()} pending, {(graded['result'] == 'void').sum()} void)"]
+         f"({(graded['result'] == 'pending').sum()} pending, {(graded['result'] == 'review').sum()} need review, "
+         f"{(graded['result'] == 'void').sum()} void)"]
     for tag, x in done.groupby("tag"):
         L.append(f"  {tag}: {(x['result'] == O.WIN).sum()}-{(x['result'] == O.LOSS).sum()}, {x['profit'].sum():+.2f} u")
     for r in graded.itertuples():

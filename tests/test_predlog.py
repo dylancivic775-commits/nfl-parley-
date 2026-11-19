@@ -263,3 +263,19 @@ def test_append_never_mixes_schemas(frozen, tmp_path):
     assert list(d.columns) == PL.COLS and len(d) == 2                       # fresh file, current schema only
     moved = list(tmp_path.glob("pred_schema-old_*.csv"))
     assert len(moved) == 1 and len(pd.read_csv(moved[0]).columns) == len(PL.COLS) - 3
+
+
+@pytest.mark.parametrize("field,value", [("odds_seen_at", float("nan")), ("odds_seen_at", ""),
+                                         ("odds_age_min", float("nan")), ("kickoff", float("nan")),
+                                         ("created_at", None), ("fingerprint", float("nan"))])
+def test_missing_values_are_never_clean(frozen, field, value):
+    r = [x for x in rows(frozen) if x["version"] == "champ"][0]
+    assert r["evidence"] == "clean"
+    spec = PL.load_versions()["champ"]
+    assert PL.evidence_class({**r, field: value}, spec, 45).startswith("excluded")
+
+
+def test_missing_timestamp_rows_read_back_from_csv_are_excluded(frozen):
+    r = [{**x, "odds_seen_at": None, "odds_age_min": None} for x in rows(frozen)]
+    PL.append(r)
+    assert PL.prospective(pd.read_csv(PL.PRED_FILE)).empty

@@ -194,20 +194,32 @@ def qualifying_lines(rows: List[dict]) -> List[str]:
                      f"{r['market_ev']:+.1%} | sources: {r['sources']}" for r in q]
 
 
+def _missing(x) -> bool:
+    if x is None:
+        return True
+    if isinstance(x, str):
+        return x.strip() == "" or x.strip().lower() in ("nan", "nat", "none")
+    try:
+        return bool(pd.isna(x))
+    except (TypeError, ValueError):
+        return False
+
+
 def evidence_class(r: dict, spec: dict, max_age_min: float) -> str:
     """'clean' only if: fingerprint matches; odds polled at/after the freeze and before kickoff; odds no older than
     max_age_min when logged; logged before kickoff. Otherwise the reason it is not evidence."""
-    if r.get("fingerprint") != spec.get("fingerprint"):
+    if _missing(r.get("fingerprint")) or r.get("fingerprint") != spec.get("fingerprint"):
         return "excluded: fingerprint mismatch"
-    if not r.get("odds_seen_at"):
-        return "excluded: no odds timestamp"
+    for k in ("odds_seen_at", "kickoff", "created_at"):        # NaN/NaT/empty read back from CSV are missing
+        if _missing(r.get(k)) or pd.isna(pd.Timestamp(r[k])):
+            return f"excluded: no {k.replace('_', ' ')}"
     freeze, seen = pd.Timestamp(spec["freeze"]), pd.Timestamp(r["odds_seen_at"])
     ko, created = pd.Timestamp(r["kickoff"]), pd.Timestamp(r["created_at"])
     if seen < freeze:
         return "excluded: odds polled before the freeze"
     if seen >= ko or created >= ko:
         return "excluded: at or after kickoff"
-    if r.get("odds_age_min") is None or float(r["odds_age_min"]) > max_age_min:
+    if _missing(r.get("odds_age_min")) or float(r["odds_age_min"]) > max_age_min:
         return f"excluded: odds older than {max_age_min:g} min when logged"
     return "clean"
 
@@ -261,18 +273,9 @@ def prospective(df: pd.DataFrame, max_age_min: float = 45) -> pd.DataFrame:
 
 
 def grade(d: pd.DataFrame, games: pd.DataFrame, stats, snaps) -> pd.DataFrame:
-    from .paper import grade_leg
-    played = set()
-    if snaps is not None and len(snaps):
-        s = snaps[snaps["offense_snaps"].fillna(0) > 0]
-        played = set(zip(s["game_id"], s["player"].map(norm_name)))
-    res = []
-    for r in d.itertuples():
-        leg = {"game_id": r.game_id, "market": r.market, "selection": r.side, "point": float(r.point), "player": r.player}
-        g = grade_leg(leg, games, stats)
-        if g == "review":
-            g = O.grade_line(0.0, float(r.point), r.side) if (r.game_id, norm_name(r.player)) in played else O.VOID
-        res.append(g or "pending")
+    from .grading import resolve
+    res = [resolve({"game_id": r.game_id, "market": r.market, "selection": r.side, "point": float(r.point),
+                    "player": r.player}, games, stats, snaps) for r in d.itertuples()]
     return d.assign(result=res)
 
 

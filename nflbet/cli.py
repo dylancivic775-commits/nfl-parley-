@@ -652,7 +652,7 @@ def cmd_grade_picks(args, cfg, store):
                                   current_season(pd.Timestamp.now(tz="UTC")), dc["cache_max_age_hours"],
                                   offline=args.offline), low_memory=False)
     except Exception as e:
-        print(f"snap counts unavailable ({e}): players with no stat line stay void")
+        print(f"snap counts unavailable ({e}): players with no stat line stay in review")
     print(RD.record_text(RD.grade_picks(picks, d["games"], d.get("stats"), snaps)))
 
 
@@ -678,9 +678,10 @@ def cmd_evaluate(args, cfg, store):
                                   current_season(pd.Timestamp.now(tz="UTC")), dc["cache_max_age_hours"],
                                   offline=args.offline), low_memory=False)
     except Exception as e:
-        print(f"snap counts unavailable ({e}): players with no stat line count as void")
+        print(f"snap counts unavailable ({e}): players with no stat line stay in review")
     g = PL.grade(d, data["games"], data.get("stats"), snaps)
-    print(PL.report(PL.evaluate(g), int((g["result"] == "pending").sum()), int((g["result"] == "void").sum()), excluded))
+    print(PL.report(PL.evaluate(g), int(g["result"].isin(["pending", "review"]).sum()),
+                    int((g["result"] == "void").sum()), excluded))
 
 
 def cmd_report_paper(args, cfg, store):
