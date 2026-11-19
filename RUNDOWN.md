@@ -68,6 +68,36 @@ take-it-at price. `grade-picks` reads that file and shows the record at 1 unit p
 - **void** when the player did not play;
 - **pending** until the box score is out.
 
+## Prospective tracking (no background jobs, 0 extra credits)
+
+Every rundown also appends to `picks/predictions.csv`: one row per priced prop line and per **frozen** model
+version. Each row holds the odds with MoneyLine's poll time, the model probability, the market's no-vig probability
+(with its method and book count), break-even, model EV and market EV (kept separate), and each part of the
+qualification rule `qual-v1`:
+- model EV > 0 at the best FanDuel/DraftKings price;
+- inside the existing 12-pt model-market gate;
+- no Out/Doubtful/Questionable player or unconfirmed QB;
+- at least 1 dated source on the same selection and line.
+
+`validated` is always false.
+
+Frozen versions (`nflbet/predlog.py`, frozen 2026-11-19 19:30 UTC, before their first prediction):
+
+| Version | Role | What it is |
+|---|---|---|
+| `props-v1\|w=0.5\|raw` | champion | Unchanged model |
+| `props-v1\|temp-e005v1` | challenger | Rescaled by the E-005 temperature factors. It failed its development test, so it is tracked, never used for picks. |
+
+`python -m nflbet.cli evaluate` grades the log from nflverse for 0 credits. It scores **only** rows created after
+a version's freeze and before kickoff, and reports two things separately:
+- **probability accuracy:** log loss vs the market, per market;
+- **betting returns:** the qualifying picks, and all positive-model-EV lines.
+
+Both use 95% game-clustered intervals, because lines from one game are not independent, and flag samples under 300
+lines or 8 games. Any change to a model means a new version, frozen before it predicts, and it is judged only on
+data created after its own freeze. Same-game parlays stay disabled: there are no real combined quotes and no
+tested joint-probability method.
+
 ## What else is in the repo
 
 The research system (paper ledger, backtests, scorecard, market-gap alerts, role check and lineup gate) is still in

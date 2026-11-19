@@ -599,7 +599,8 @@ def _rundown_cards(args, cfg, rs, RD, now, pulled, games=None, hist=None, d=None
     print("Sources: MoneyLine prices (FanDuel/DraftKings + consensus), MoneyLine injury reports (UNOFFICIAL, not "
           "inactives), starting QBs from books' passing lines.\n")
     av_all, ignored = (RD.load_analysts(args.analysts, now) if args.analysts else (None, 0))
-    saved_l, saved_f = [], []
+    from . import predlog as PL
+    saved_l, saved_f, preds = [], [], []
     for g in games:
         o = offers[offers["event_id"] == g["eventId"]]
         gid = o["game_id"].dropna().iloc[0] if len(o) and o["game_id"].notna().any() else None
@@ -613,9 +614,15 @@ def _rundown_cards(args, cfg, rs, RD, now, pulled, games=None, hist=None, d=None
         print(RD.card(g, gate, o, flags, leans, fpass + lpass, hist.get(g["eventId"]), cfg, av, ignored,
                       analysts_checked=bool(args.analysts)) + "\n")
         saved_l.append((g, gid, leans)); saved_f.append((g, flags))
+        preds += PL.rows_for_game(cands, o, gate, av, teams, g["eventId"], gid, now, getattr(eng, "novig_method", "no-vig"))
     if not args.no_save:
-        n = RD.save_picks(saved_l, saved_f, now)
-        print(f"saved {n} pick(s) to {RD.PICKS_FILE}")
+        if not args.no_pull:                       # a re-render never duplicates picks already saved
+            n = RD.save_picks(saved_l, saved_f, now)
+            print(f"saved {n} pick(s) to {RD.PICKS_FILE}")
+        m = PL.append(preds)
+        q = sum(1 for r in preds if r["qualifies"] and r["version"] == "props-v1|w=0.5|raw")
+        print(f"logged {m} frozen-model prediction row(s) to {PL.PRED_FILE} ({q} qualify under {PL.QUAL_RULE}; "
+              "none is validated)")
 
 
 def cmd_grade_picks(args, cfg, store):
@@ -636,6 +643,27 @@ def cmd_grade_picks(args, cfg, store):
     except Exception as e:
         print(f"snap counts unavailable ({e}): players with no stat line stay void")
     print(RD.record_text(RD.grade_picks(picks, d["games"], d.get("stats"), snaps)))
+
+
+def cmd_evaluate(args, cfg, store):
+    """Grade the prospective prediction log from nflverse (0 credits) and report accuracy and returns separately."""
+    from . import predlog as PL
+    from .data.nflverse import fetch
+    if not PL.PRED_FILE.exists():
+        print("No prediction log yet: it fills when rundowns are run.")
+        return
+    d = PL.prospective(pd.read_csv(PL.PRED_FILE))
+    data = _data(cfg, store, args.offline)
+    snaps = None
+    try:
+        dc = cfg["data"]
+        snaps = pd.read_csv(fetch("snaps", cfg["general"]["raw_dir"], dc["nflverse_base"],
+                                  current_season(pd.Timestamp.now(tz="UTC")), dc["cache_max_age_hours"],
+                                  offline=args.offline), low_memory=False)
+    except Exception as e:
+        print(f"snap counts unavailable ({e}): players with no stat line count as void")
+    g = PL.grade(d, data["games"], data.get("stats"), snaps)
+    print(PL.report(PL.evaluate(g), int((g["result"] == "pending").sum()), int((g["result"] == "void").sum())))
 
 
 def cmd_report_paper(args, cfg, store):
@@ -705,6 +733,7 @@ def main(argv=None):
                    "game,market,player,side,point,source,date,url,recycled")
     p.add_argument("--no-pull", action="store_true", help="re-render from the last pull (0 credits)")
     sub.add_parser("grade-picks", help="grade saved rundown picks from nflverse (0 credits)")
+    sub.add_parser("evaluate", help="prospective evaluation of frozen model versions from the prediction log (0 credits)")
     args = ap.parse_args(argv)
     setup_logging(args.log)
     cfg = load_config(args.config)
@@ -713,7 +742,8 @@ def main(argv=None):
      "ingest-odds": cmd_ingest, "demo": cmd_demo, "slate": cmd_slate, "parlay": cmd_parlay,
      "settle": cmd_settle, "status": cmd_status, "autopilot": cmd_autopilot,
      "report-paper": cmd_report_paper, "pull-history": cmd_pull_history, "scorecard": cmd_scorecard, "price-prop": cmd_price_prop,
-     "rundown": cmd_rundown, "grade-picks": cmd_grade_picks}[args.cmd](args, cfg, store)
+     "rundown": cmd_rundown, "grade-picks": cmd_grade_picks,
+     "evaluate": cmd_evaluate}[args.cmd](args, cfg, store)
 
 
 if __name__ == "__main__":

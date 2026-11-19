@@ -188,6 +188,8 @@ def test_rundown_command_end_to_end(monkeypatch, tmp_path, capsys):
         def run(self, offers): return []
     monkeypatch.setattr(E, "Engine", FakeEngine)
     monkeypatch.setattr(RD, "PICKS_FILE", tmp_path / "picks.csv")
+    from nflbet import predlog as PL
+    monkeypatch.setattr(PL, "PRED_FILE", tmp_path / "pred.csv")
     cli.main(["rundown", "--db", str(tmp_path / "r.sqlite")])
     out = capsys.readouterr().out
     assert "PLAN: 1 game(s), about 11 credits" in out
