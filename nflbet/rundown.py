@@ -278,12 +278,19 @@ def move_toward(history: pd.DataFrame, market: str, player: str, side: str, poin
 def build_leans(cands, offers, gate, history, matchup_teams, event_id, game_id, recent: Dict[str, str],
                 av: Optional[pd.DataFrame] = None):
     """Best 5 for the game, ALWAYS ranked even when support is weak, each labelled strong / moderate / weak support.
-    Pool: model leans inside the 12-pt gate plus any bet 1+ analysts named. Injury and QB drops still apply.
+    Pool: model leans inside the 12-pt gate plus any bet 1+ analysts named. Engine data, injury and role
+    blocks are preserved, as are the rundown's injury and QB drops.
     Returns (best 5, pass list [(label, reason)])."""
     pool, passed = [], []
     risks_qb = qb_change(gate, event_id, matchup_teams)
     for c in cands:
         if c.event_id != event_id or c.model_prob is None or c.market_prob is None:
+            continue
+        hard_blocks = [r for r in c.reasons if r.startswith(("STALE", "DATA", "INJURY", "STARTED"))]
+        if c.role_status == "ROLE_BLOCKED":
+            hard_blocks += c.role_notes or ["ROLE_BLOCKED: player role or availability check failed"]
+        if hard_blocks:
+            passed.append((c.label, "; ".join(hard_blocks)))
             continue
         prop = c.market.startswith("player_")
         named = analysts_matching(av, c.market, c.player if prop else "", c.selection, c.point)
@@ -471,3 +478,4 @@ def record_text(graded: pd.DataFrame) -> str:
     for r in graded.itertuples():
         L.append(f"  {r.date} {r.label} ({r.game}) {BOOK_NAMES.get(r.book, r.book)} {float(r.price):+.0f}: {r.result}")
     return "\n".join(L)
+
