@@ -1,20 +1,20 @@
 {
-  "champion:props-v1-raw-r2": {
+  "champion:props-v1-raw-r3": {
     "role": "champion",
     "temp_a": null,
-    "note": "unchanged prop model (50/50 blend inputs); the only version picks may use; r2 = qual-v3 code after review round 1 (supersedes champion:props-v1-raw)",
-    "freeze": "2026-11-19T19:46:00Z",
-    "fingerprint": "702fe20699513e7d"
+    "note": "unchanged prop model (50/50 blend inputs); the only version picks may use; r3 = qual-v3 code after review recheck (supersedes -r2)",
+    "freeze": "2026-11-19T19:49:00Z",
+    "fingerprint": "c6c725b90e08a7ca"
   },
-  "challenger:props-v1-temp-e005v1-r2": {
+  "challenger:props-v1-temp-e005v1-r3": {
     "role": "challenger",
     "temp_a": {
       "player_receptions": 0.78,
       "player_reception_yds": 0.54,
       "player_rush_yds": 0.46
     },
-    "note": "E-005 V1 temperature scale; failed its development test; tracked only, never used for picks; r2 = qual-v3 code after review round 1 (supersedes challenger:props-v1-temp-e005v1)",
-    "freeze": "2026-11-19T19:46:00Z",
-    "fingerprint": "2be006f200edbc5e"
+    "note": "E-005 V1 temperature scale; failed its development test; tracked only, never used for picks; r3 = qual-v3 code after review recheck (supersedes -r2)",
+    "freeze": "2026-11-19T19:49:00Z",
+    "fingerprint": "4a8203d03698ee9f"
   }
 }

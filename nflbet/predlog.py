@@ -221,6 +221,12 @@ def append(rows: List[dict], path: Optional[Path] = None) -> tuple:
     """Append rows not already logged (same version, fingerprint, line and odds snapshot). Returns (written, skipped)."""
     path = Path(path or PRED_FILE)
     path.parent.mkdir(parents=True, exist_ok=True)
+    if path.exists():
+        with open(path, newline="") as fh:
+            header = next(csv.reader(fh), [])
+        if header != COLS:               # older schema: move it aside, never write mixed-width rows
+            stamp = pd.Timestamp.now(tz="UTC").strftime("%Y%m%dT%H%M%S")
+            path.rename(path.with_name(f"{path.stem}_schema-old_{stamp}{path.suffix}"))
     have = set()
     if path.exists():
         have = {_key(r) for r in pd.read_csv(path, dtype=str).to_dict("records")}

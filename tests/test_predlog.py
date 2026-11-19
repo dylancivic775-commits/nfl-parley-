@@ -253,3 +253,13 @@ def test_rerender_saves_new_picks_once(tmp_path):
     other = RD.Lean("Y over 2.5", "player_receptions", "Y", "over", 2.5, "fanduel", 110, -105, 0.5, 0.45, None)
     assert RD.save_picks([(g, GID, [lean, other])], [], NOW, path) == 1                          # new pick saved
     assert len(pd.read_csv(path)) == 2
+
+
+def test_append_never_mixes_schemas(frozen, tmp_path):
+    old = PL.PRED_FILE
+    old.write_text(",".join(PL.COLS[:-3]) + "\n" + ",".join(["x"] * (len(PL.COLS) - 3)) + "\n")   # old 32-col file
+    assert PL.append(rows(frozen)) == (2, 0)
+    d = pd.read_csv(old)
+    assert list(d.columns) == PL.COLS and len(d) == 2                       # fresh file, current schema only
+    moved = list(tmp_path.glob("pred_schema-old_*.csv"))
+    assert len(moved) == 1 and len(pd.read_csv(moved[0]).columns) == len(PL.COLS) - 3
