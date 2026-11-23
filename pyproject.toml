@@ -13,7 +13,7 @@ dev = ["pytest>=7.4"]
 nflbet = "nflbet.cli:main"
 
 [tool.setuptools]
-packages = ["nflbet", "nflbet.data", "nflbet.models", "nflbet.evaluation", "nflbet.decision"]
+packages = ["nflbet", "nflbet.data", "nflbet.models", "nflbet.evaluation", "nflbet.decision", "nflbet.research"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -68,6 +68,8 @@ def model_identity(cfg: dict, stats: Optional[pd.DataFrame]) -> dict:
 
 
 def _available(ds: EvalDataset, spec: dict) -> bool:
+    if spec["kind"] == "column":
+        return spec["column"] in ds.rows
     if spec["kind"] == "naive":
         return True
     return spec.get("w", 1.0) == 1.0 or ds.has_market
@@ -76,6 +78,7 @@ def _available(ds: EvalDataset, spec: dict) -> bool:
 def evaluate_dataset(ds: EvalDataset, specs: List[dict], prod_name: str, reps: int, min_ev: float) -> dict:
     use = [s for s in specs if _available(ds, s)]
     need = ["p_model", "p_naive"] + (["p_market"] if ds.has_market else [])
+    need += [s["column"] for s in use if s["kind"] == "column"]
     rows = ds.rows.dropna(subset=need).reset_index(drop=True)
     res = {"provenance": ds.provenance(), "compared_lines": int(len(rows)),
            "dropped_lines_missing_a_predictor": int(len(ds.rows) - len(rows)),
@@ -96,7 +99,7 @@ def evaluate_dataset(ds: EvalDataset, specs: List[dict], prod_name: str, reps: i
             r = {"role": s["role"], **RM.score(p, y)}
             if mk == "ALL" or len(x) >= 100:
                 r["reliability"] = RM.reliability(p, y)
-            for base in ("market", prod_name, "naive"):
+            for base in ("market", prod_name, "naive", "model"):
                 if base in P and base != s["name"]:
                     r[f"vs_{base}"] = RM.diff_ci(p, P[base], y, cl, reps)
             if has_prices:
@@ -108,12 +111,12 @@ def evaluate_dataset(ds: EvalDataset, specs: List[dict], prod_name: str, reps: i
 
 def run(datasets: List[EvalDataset], cfg: dict, out_dir, reps: int = 2000, prereg: Optional[dict] = None,
         registry_path=RG.REGISTRY, stats: Optional[pd.DataFrame] = None, verify_model: bool = True,
-        prereg_binding: Optional[dict] = None) -> dict:
+        prereg_binding: Optional[dict] = None, challengers=()) -> dict:
     if not datasets:
         raise ValueError("no datasets to evaluate")
     created = pd.Timestamp.now(tz="UTC")
     holdout = any(ds.role == "holdout" for ds in datasets)
-    implemented = [s["name"] for s in PR.specs(cfg)]
+    implemented = [s["name"] for s in [*PR.specs(cfg), *challengers]]
     for ds in datasets:                                   # holdout guard BEFORE anything is computed or written
         if ds.role == "holdout":
             why = PG.holdout_allowed(prereg, ds.rows["kickoff"].min() if len(ds.rows) else None, implemented,
@@ -125,10 +128,18 @@ def run(datasets: List[EvalDataset], cfg: dict, out_dir, reps: int = 2000, prere
         raise PermissionError("refusing holdout: the production champion's live fingerprint is not verified against "
                               "the frozen one (changed code/config, or verification skipped)")
     fp = ident.get("champion_live_fingerprint") if ident.get("champion_verified") else "unverified"
-    specs = PR.specs(cfg, fp)
+    specs = PR.specs(cfg, fp) + [{**s, "model_fingerprint": fp} for s in challengers]
     if holdout:          # reference predictors + exactly the registered variants; nothing else is scored
         named = {v["name"] for v in prereg["variants"]}
         specs = [s for s in specs if s["role"] in PG.REFERENCE_ROLES or s["name"] in named]
+        registered = {v["name"]: v.get("spec") for v in prereg["variants"]}
+        for spec in specs:
+            if spec["kind"] == "column":
+                declared = registered[spec["name"]]
+                if declared != spec["preregister"]:
+                    raise PermissionError("registered challenger specification does not match the implementation")
+                if any(spec["column"] not in ds.rows for ds in datasets):
+                    raise PermissionError("registered challenger probabilities are missing from a holdout dataset")
     prod = PR.production_name(cfg)
     run_id = created.strftime("%Y%m%dT%H%M%SZ") + "-" + RG.spec_id({"d": [d.provenance()["rows_sha256"] for d in datasets],
                                                                      "s": specs})[:6]
@@ -201,12 +212,12 @@ def report_md(manifest: dict, results: dict) -> str:
         for mk, x in r["by_market"].items():
             suff = "sufficient" if x["sufficient_sample"] else "**insufficient sample** (descriptive only)"
             L += [f"### {mk}: {x['lines']} lines, {x['games']} games, {suff}", "",
-                  "| predictor | role | log loss | Brier | ECE | MAE | calib. slope | Δ vs market | Δ vs production blend | Δ vs naive |",
-                  "|---|---|---|---|---|---|---|---|---|---|"]
+                  "| predictor | role | log loss | Brier | ECE | MAE | calib. slope | Δ vs market | Δ vs production blend | Δ vs naive | Δ vs raw model |",
+                  "|---|---|---|---|---|---|---|---|---|---|---|"]
             for pn, s in x["predictors"].items():
                 L.append(f"| {pn} | {s['role']} | {s['log_loss']:.4f} | {s['brier']:.4f} | {s['ece']:.3f} | {s['mae']:.3f} | "
                          f"{_f(s['slope'], '{:.2f}')} | {_ci(s.get('vs_market'))} | "
-                         f"{_ci(s.get('vs_' + manifest['champion_vs_challengers']['production']))} | {_ci(s.get('vs_naive'))} |")
+                         f"{_ci(s.get('vs_' + manifest['champion_vs_challengers']['production']))} | {_ci(s.get('vs_naive'))} | {_ci(s.get('vs_model'))} |")
             bet_rows = [(pn, s["bets"]) for pn, s in x["predictors"].items() if "bets" in s]
             if bet_rows:
                 L += ["", f"Bets where the predictor's EV ≥ {r['min_ev_for_bets']:.0%} at the available price "

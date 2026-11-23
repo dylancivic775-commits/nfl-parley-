@@ -369,6 +369,8 @@ def test_prospective_builder_flips_under_rows_and_matches_closes(tmp_path, monke
         {"version": "v", "event_id": "e1", "game_id": gid, "kickoff": str(ko), "market": "player_receptions",
          "player": "Wide Two", "side": "over", "point": 3.5, "model_p": 0.62, "market_p": 0.50, "best_price": -105.0,
          "result": O.LOSS}])
+    logged["created_at"] = str(ko - pd.Timedelta(minutes=30))
+    logged["odds_seen_at"] = str(ko - pd.Timedelta(minutes=40))
     monkeypatch.setattr(PL, "prospective", lambda raw, max_age: logged.drop(columns="result"))
     monkeypatch.setattr(PL, "grade", lambda d, g, s, sn: logged)
     pred = tmp_path / "p.csv"; logged.to_csv(pred, index=False)
@@ -396,7 +398,7 @@ def test_prospective_builder_flips_under_rows_and_matches_closes(tmp_path, monke
     early = DS.prospective_log(pred, ["v"], games, stats, None, rdb, 45)
     assert early.rows["close_over"].isna().all() and "observed for 0 of 1" in " ".join(early.notes)
     # a close snapshot earlier than the decision is not a close for that decision either
-    logged["odds_seen_at"] = str(ko - pd.Timedelta(minutes=5))
+    logged["created_at"] = str(ko - pd.Timedelta(minutes=5))
     c = sqlite3.connect(rdb)
     c.execute("UPDATE rundown_history SET payload = ?", (hist.to_json(date_format="iso"),))
     c.commit(); c.close()

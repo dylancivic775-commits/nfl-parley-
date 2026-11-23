@@ -35,6 +35,8 @@ def specs(cfg: dict, model_fingerprint: str = "unverified") -> List[dict]:
 
 
 def predict(spec: dict, rows: pd.DataFrame) -> np.ndarray:
+    if spec["kind"] == "column":
+        return rows[spec["column"]].to_numpy(float)
     if spec["kind"] == "naive":
         return rows["p_naive"].to_numpy(float)
     if spec["kind"] == "blend":

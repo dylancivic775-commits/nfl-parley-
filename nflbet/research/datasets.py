@@ -63,7 +63,7 @@ class EvalDataset:
                 "eval_end": str(r["kickoff"].max()) if len(r) else None,
                 "markets": sorted(r["market"].unique().tolist()) if len(r) else [],
                 "training_cutoff": self.training_cutoff, "leakage_notes": self.leakage_notes,
-                "sources": self.sources, "rows_sha256": frame_sha256(r[COLS]) if len(r) else frame_sha256(r),
+                "sources": self.sources, "rows_sha256": frame_sha256(r),
                 "notes": self.notes}
 
 
@@ -98,7 +98,8 @@ def _std(df: pd.DataFrame) -> pd.DataFrame:
     for c in COLS:
         if c not in df:
             df[c] = np.nan
-    out = df[COLS].copy()
+    extras = [c for c in ("decision_at",) if c in df]
+    out = df[COLS + extras].copy()
     out["kickoff"] = pd.to_datetime(out["kickoff"], utc=True)
     return out.sort_values(["kickoff", "game_id", "market", "player", "point"]).reset_index(drop=True)
 
@@ -121,8 +122,10 @@ def _naive_for(by_name, player: str, teams, market: str, point: float, as_of) ->
 
 # ------------------------------------------------------------------------------------------ pseudo-lines --
 
-def pseudo_lines(stats: pd.DataFrame, seasons: List[int], min_prior_games: int) -> EvalDataset:
+def pseudo_lines(stats: pd.DataFrame, seasons: List[int], min_prior_games: int, evaluation_before=None) -> EvalDataset:
     from ..evaluation import backtest_props as BP
+    if evaluation_before is not None:
+        stats = stats[stats["kickoff"] < evaluation_before]
     all_seasons = sorted(stats["season"].unique())
     frames = []
     for s in seasons:
@@ -149,9 +152,20 @@ def pseudo_lines(stats: pd.DataFrame, seasons: List[int], min_prior_games: int) 
 
 # -------------------------------------------------------------------------------------- real closing lines --
 
-def real_closing_lines(db_path, games: pd.DataFrame, stats: pd.DataFrame, snaps: Optional[pd.DataFrame]) -> EvalDataset:
-    from ..evaluation import scorecard as SC
+def real_closing_lines(db_path, games: pd.DataFrame, stats: pd.DataFrame, snaps: Optional[pd.DataFrame],
+                       start=None, end=None) -> EvalDataset:
     closes = read_sql(db_path, "SELECT * FROM closing_lines")
+    if start is not None or end is not None:
+        kickoff = pd.to_datetime(closes["kickoff"], utc=True)
+        if start is not None:
+            closes = closes[kickoff >= start]
+        if end is not None:
+            closes = closes[kickoff.loc[closes.index] < end]
+    return closing_dataset(closes, games, stats, snaps)
+
+
+def closing_dataset(closes, games, stats, snaps):
+    from ..evaluation import scorecard as SC
     lines = SC.build_lines(closes, games, stats, snaps)
     if len(lines):
         px = closes[closes["market"].isin(SC.PROP_MARKETS)][["game_id", "market", "alternate", "player", "point",
@@ -198,9 +212,14 @@ def _rundown_closes(rundown_db) -> pd.DataFrame:
 
 
 def prospective_log(pred_csv, versions: List[str], games: pd.DataFrame, stats: pd.DataFrame,
-                    snaps: Optional[pd.DataFrame], rundown_db, max_age_min: float) -> EvalDataset:
+                    snaps: Optional[pd.DataFrame], rundown_db, max_age_min: float, start=None, end=None) -> EvalDataset:
     from .. import predlog as PL
     raw = pd.read_csv(pred_csv)
+    kickoff = pd.to_datetime(raw["kickoff"], utc=True)
+    if start is not None:
+        raw = raw[kickoff >= start]
+    if end is not None:
+        raw = raw[kickoff.loc[raw.index] < end]
     d = PL.prospective(raw, max_age_min)                      # clean evidence, decision of record per line
     d = d[d["version"].isin(versions)].copy()
     g = PL.grade(d, games, stats, snaps) if len(d) else d.assign(result=[])
@@ -226,22 +245,22 @@ def prospective_log(pred_csv, versions: List[str], games: pd.DataFrame, stats: p
         y = float((not won) if flip else won)
         pm, pk = float(ref["model_p"]), float(ref["market_p"])
         close = np.nan
-        decided = pd.Timestamp(ref["odds_seen_at"]) if "odds_seen_at" in ref and pd.notna(ref["odds_seen_at"]) else None
+        decided = pd.Timestamp(ref["created_at"])
         if len(hist) and eid in observed:
             hc = H.closing_lines(hist[hist["event_id"] == eid], ko)
             if len(hc):
                 m = hc[(hc["market"] == mk) & (hc["alternate"] == 0) & (hc["outcome"] == "Over")
                        & (hc["player"].map(norm_name) == norm_name(pl))
                        & ((hc["point"].astype(float) - float(pt)).abs() < 1e-9)]
-                if len(m) and pd.notna(m.iloc[0]["fair_prob"]) and (decided is None or m.iloc[0]["snapshot_ts"] > decided):
+                if len(m) and pd.notna(m.iloc[0]["fair_prob"]) and (m.iloc[0]["snapshot_ts"] > decided):
                     close = float(m.iloc[0]["fair_prob"])
         teams = [gidx.loc[gid].home_team, gidx.loc[gid].away_team] if gid in gidx.index else []
         rows.append({"game_id": gid, "kickoff": ko, "market": mk, "player": pl, "point": float(pt), "alternate": 0,
                      "y": y, "p_model": 1 - pm if flip else pm, "p_market": 1 - pk if flip else pk,
                      "price_over": float(over.iloc[0]["best_price"]) if len(over) else np.nan,
                      "price_under": float(under.iloc[0]["best_price"]) if len(under) else np.nan,
-                     "close_over": close,
-                     "p_naive": _naive_for(by_name, pl, teams, mk, float(pt), ko - pd.Timedelta(minutes=1))})
+                     "close_over": close, "decision_at": decided,
+                     "p_naive": _naive_for(by_name, pl, teams, mk, float(pt), decided) if decided < ko else np.nan})
     df = pd.DataFrame(rows)
     n_ev = int(g["event_id"].nunique()) if len(g) else 0
     n_obs = len({e for e in g["event_id"].unique()} & observed) if len(g) else 0

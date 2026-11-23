@@ -61,3 +61,8 @@ still needs your explicit approval and a stated cost first (CLAUDE.md spending r
   weeks for the main prop markets.
 - **CLV.** With a per-bet SD of about 3–5 pts, a +1 pt mean needs roughly 60–100 bets spread over ≥ 50 games.
 - **ROI.** Detecting +3% needs roughly 4,300 bets: confirmation only, over seasons.
+
+## Phase 2.1 implementation
+
+The manual archive, exact-book replay, approval command and research inputs are documented in
+[Prospective market data and receiving-prop development](PROSPECTIVE_RESEARCH.md).
