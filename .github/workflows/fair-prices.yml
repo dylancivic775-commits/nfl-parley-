@@ -1,8 +1,8 @@
 # Research-only prop sheet: no odds feed, no Odds API credits.
 # LEGACY / UNVALIDATED. Schedule is OFF (manual "Run workflow" only). When run, it posts each player's chance at common
-# lines and the worst price worth taking to Discord. Pushes to the fair-prices
+# lines and the worst price worth taking to the run log (Discord posting disabled 2026-11-23). Pushes to the fair-prices
 # branch only print the sheet (no Discord) so changes can be tested.
-# Optional secrets: DISCORD_WEBHOOK (to post), SPORTRADAR_API_KEY (fresher injuries).
+# Optional secret: SPORTRADAR_API_KEY (fresher injuries).
 name: Fair-price sheet
 
 on:
@@ -31,10 +31,12 @@ jobs:
         run: python fair_prices.py --days 3 --top 20
         env:
           SPORTRADAR_API_KEY: ${{ secrets.SPORTRADAR_API_KEY }}
-      - name: Build the sheet and post to Discord
+      # DISCORD DISABLED (Phase 1 reliability, approved 2026-11-23): this legacy script is not validated by the
+      # nflbet engine, so its picks cannot be checked against the hard blockers (DATA, STALE, STARTED, INJURY,
+      # INJURY/ROLE). Fail closed: it prints to the run log only. No webhook secret is passed to it.
+      - name: Build the sheet (log only; Discord disabled)
         if: github.event_name != 'push'
-        run: python fair_prices.py --days "${DAYS:-2}" --top 20 --webhook "$DISCORD_WEBHOOK"
+        run: python fair_prices.py --days "${DAYS:-2}" --top 20
         env:
           DAYS: ${{ inputs.days }}
-          DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
           SPORTRADAR_API_KEY: ${{ secrets.SPORTRADAR_API_KEY }}

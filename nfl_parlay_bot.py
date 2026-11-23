@@ -378,19 +378,24 @@ def build_bets(legs: List[Leg], max_legs: int, min_leg_edge: float, max_leg_edge
     return bets
 
 
-def compatible(combo, same_game: bool) -> bool:
-    """Across games: one leg per game. Same game: no two legs on the same market
-    for the same player/team (no Over+Under, no both moneylines, no two lines)."""
-    if not same_game:
-        return len({l.event_id for l in combo}) == len(combo)
-    players = [l.player for l in combo if l.player]
-    if len(players) != len(set(players)):
-        return False  # one leg per player (no Over+Under, no main+alt)
-    lines = [l for l in combo if l.market in ("h2h", "spreads")]
-    if len(lines) > 1:
-        return False  # one side/spread per game
-    keys = {(l.event_id, l.market, l.player) for l in combo}
-    return len(keys) == len(combo)
+# Same-game parlays are DISABLED. Legs from one game are correlated (game script, shared targets), but this bot
+# prices a parlay by multiplying the legs' probabilities, which assumes independence. Until a validated
+# joint-probability model exists, any same-game price from here would be wrong, so the path fails closed.
+SAME_GAME_DISABLED = ("Same-game parlays are disabled: legs from one game are correlated and there is no "
+                      "validated joint-probability model (this bot multiplies leg probabilities).")
+
+
+# Workflow runs set NFLBET_NO_LEGACY_DISCORD: this bot's picks are not validated by the nflbet engine's hard
+# blockers, so they must not be posted. argparse resolves any abbreviation of --webhook first, so none gets through.
+LEGACY_DISCORD_DISABLED = ("Discord posting is disabled for this legacy bot: its picks are not validated by the "
+                           "nflbet engine's hard blockers (DATA, STALE, STARTED, INJURY, INJURY/ROLE).")
+
+
+def compatible(combo, same_game: bool = False) -> bool:
+    """One leg per game, always. Asking for same-game combinations raises (see SAME_GAME_DISABLED)."""
+    if same_game:
+        raise ValueError(SAME_GAME_DISABLED)
+    return len({l.event_id for l in combo}) == len(combo)
 
 
 def build_safe(legs: List[Leg], min_mult: float, max_legs: int, min_leg_value: float,
@@ -398,7 +403,10 @@ def build_safe(legs: List[Leg], min_mult: float, max_legs: int, min_leg_value: f
                boost: float = 0.0, rank: str = "safe", min_prob: float = 0.0,
                max_mult: Optional[float] = None) -> List[Bet]:
     """Parlays most likely to hit that still pay at least min_mult times the stake
-    (rank="safe"), or the best value with any boost applied (rank="value")."""
+    (rank="safe"), or the best value with any boost applied (rank="value"). Legs always come from
+    different games: ``same_game=True`` raises (see SAME_GAME_DISABLED)."""
+    if same_game:
+        raise ValueError(SAME_GAME_DISABLED)
     by_book: Dict[str, List[Leg]] = {}
     for l in legs:
         # skip legs the book prices badly; they lower your odds of profit for nothing
@@ -408,12 +416,12 @@ def build_safe(legs: List[Leg], min_mult: float, max_legs: int, min_leg_value: f
     for book_legs in by_book.values():
         book_legs.sort(key=lambda l: l.prob, reverse=True)
         pool2 = book_legs[:400]
-        pool3 = [l for l in pool2 if l.prob >= (0.50 if same_game else 0.60)][:80]
+        pool3 = [l for l in pool2 if l.prob >= 0.60][:80]
         for n, pool in ((1, pool2), (2, pool2), (3, pool3)):
             if n < min_legs or n > max_legs:
                 continue
             for combo in itertools.combinations(pool, n):
-                if not compatible(combo, same_game):
+                if not compatible(combo):
                     continue
                 b = Bet(combo, boost)
                 if b.decimal >= min_mult and b.prob >= min_prob and (
@@ -569,7 +577,7 @@ def main() -> None:
                     help="drop a game line if the team model is this far below its price (default 0.20)")
     ap.add_argument("--game", help="only these games, e.g. 'Bills' or 'Bills,Chiefs' (saves credits)")
     ap.add_argument("--same-game", action="store_true",
-                    help="allow legs from the same game (same-game parlays)")
+                    help="DISABLED: exits with an error (no validated joint-probability model)")
     ap.add_argument("--min-legs", type=int, default=2, help="fewest legs per parlay (default 2)")
     ap.add_argument("--boost", type=float, default=0.0, help="profit boost, e.g. 0.30 for 30%%")
     ap.add_argument("--rank", choices=["safe", "value"], default="safe",
@@ -599,6 +607,10 @@ def main() -> None:
     ap.add_argument("--from-file", help="read odds JSON from a file instead of the API")
     args = ap.parse_args()
 
+    if args.same_game:                      # before any API call, cache read or webhook
+        sys.exit(SAME_GAME_DISABLED)
+    if args.webhook and os.environ.get("NFLBET_NO_LEGACY_DISCORD"):   # set by the workflow; catches --w, --we, ...
+        sys.exit(LEGACY_DISCORD_DISABLED)
     if args.stake <= 0 or args.max_legs < 1:
         sys.exit("--stake must be positive and --max-legs at least 1.")
     now = datetime.now(timezone.utc)
@@ -668,7 +680,7 @@ def main() -> None:
             sys.exit("--min-payout must be more than --stake.")
         bets = build_safe(legs, args.min_payout / args.stake, args.max_legs,
                           args.min_leg_value, args.min_leg_prob, min_legs=args.min_legs,
-                          same_game=args.same_game, boost=args.boost, rank=args.rank,
+                          boost=args.boost, rank=args.rank,
                           min_prob=args.min_prob,
                           max_mult=(args.max_payout / args.stake) if args.max_payout else None)
     else:
@@ -685,9 +697,6 @@ def main() -> None:
     if args.mode == "safe" and args.rank == "value" and picks and len(head) > 1:
         head[1] = (f"Best value{' with the boost' if args.boost else ''}, each at least "
                    f"{args.min_prob:.0%} to hit. ${args.stake:g} each.")
-    if args.same_game and picks:
-        head.insert(2, "Same-game parlays: FanDuel prices these together, so its odds may "
-                       "differ a little from the legs multiplied. Check the slip.")
     report = "\n".join(head)
     print(report)
     os.makedirs(args.out_dir, exist_ok=True)

@@ -78,14 +78,19 @@ def bet_summary(bets: pd.DataFrame) -> Dict[str, float]:
 
 
 def cluster_bootstrap_roi(bets: pd.DataFrame, reps: int = 2000, seed: int = 0) -> Dict[str, float]:
-    """ROI confidence interval resampling whole clusters (season-week), since bets in the same week share
-    information and market conditions. Also returns P(ROI <= 0) under the bootstrap distribution."""
+    """ROI confidence interval resampling whole clusters (the caller's ``cluster`` column: season-week in the
+    historical backtests, the game in the forward paper ledger), so bets that share a cluster are kept together.
+    Also returns P(ROI <= 0) under the bootstrap distribution. With fewer than 2 clusters there is no resampling
+    variability at all (every resample equals the observed ROI), so the interval and P(ROI <= 0) are NaN, never a
+    falsely certain 0 or 1."""
     if bets.empty:
-        return {"roi_lo": float("nan"), "roi_hi": float("nan"), "p_roi_le_0": float("nan")}
+        return {"roi_lo": float("nan"), "roi_hi": float("nan"), "p_roi_le_0": float("nan"), "clusters": 0}
     rng = np.random.default_rng(seed)
     g = bets.groupby("cluster").agg(profit=("profit", "sum"), stake=("stake", "sum"))
     pr, st = g["profit"].to_numpy(), g["stake"].to_numpy()
     k = len(g)
+    if k < 2:
+        return {"roi_lo": float("nan"), "roi_hi": float("nan"), "p_roi_le_0": float("nan"), "clusters": int(k)}
     idx = rng.integers(0, k, size=(reps, k))
     roi = pr[idx].sum(1) / st[idx].sum(1)
     return {"roi_lo": float(np.percentile(roi, 2.5)), "roi_hi": float(np.percentile(roi, 97.5)),

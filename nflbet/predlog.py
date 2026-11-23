@@ -39,6 +39,7 @@ import pandas as pd
 
 from . import odds as O
 from .decision.engine import norm_name
+from .decision.blockers import HARD_BLOCKERS, engine_blockers
 
 PKG = Path(__file__).resolve().parent
 PRED_FILE = Path("picks/predictions.csv")
@@ -48,8 +49,9 @@ QUAL_RULE = "qual-v3"   # qual-v2 + analysts must have been checked + injury rep
 # than data.odds_max_age_minutes when the row is logged. The lineup gate's separate "no older than 90 min before
 # kickoff" rule applies to ALERTS only and is deliberately not applied here (rundowns run hours before kickoff).
 GAP_LIMIT = 0.12        # existing project gate: decision.max_model_market_gap (0.08) x 1.5 for props (engine.py)
-BLOCKER_PREFIXES = ("STALE", "DATA", "INJURY", "ROLE", "STARTED")   # the engine's hard data/role blockers
-FINGERPRINT_FILES = ["models/props.py", "decision/engine.py", "decision/lineup_gate.py", "decision/role_check.py",
+BLOCKER_PREFIXES = HARD_BLOCKERS   # the engine's hard blockers: ONE list (decision/blockers.py) for card, log, alerts
+FINGERPRINT_FILES = ["models/props.py", "decision/engine.py", "decision/blockers.py", "decision/lineup_gate.py",
+                     "decision/role_check.py",
                      "data/nflverse.py", "odds.py", "teams.py", "rundown.py", "predlog.py"]
 CONFIG_SECTIONS = ["decision", "props", "odds", "data", "model"]
 COLS = ["created_at", "version", "fingerprint", "rule", "evidence", "event_id", "game_id", "kickoff", "market",
@@ -84,15 +86,20 @@ def fingerprint(cfg: dict, artifacts: dict, prop_params, version_spec: dict) -> 
     h.update(json.dumps(_round(artifacts or {}), sort_keys=True, default=str).encode())
     pp = dataclasses.asdict(prop_params) if prop_params is not None else None
     h.update(json.dumps(_round(pp), sort_keys=True, default=str).encode())
-    h.update(json.dumps(_round({k: v for k, v in version_spec.items() if k not in ("fingerprint", "freeze", "note")}),
+    h.update(json.dumps(_round({k: v for k, v in version_spec.items()
+                                if k not in ("fingerprint", "freeze", "note", "retired")}),
                         sort_keys=True).encode())
     return h.hexdigest()[:16]
 
 
 def live_versions(cfg: dict, artifacts: dict, prop_params) -> tuple:
-    """({version: fingerprint} for versions whose frozen fingerprint matches now, [mismatch messages])."""
+    """({version: fingerprint} for versions whose frozen fingerprint matches now, [mismatch messages]).
+    A RETIRED version (``"retired"`` set in its spec) never logs again and is not reported as a mismatch. Its spec,
+    stored fingerprint and freeze time are kept so that its historical rows are still scored as evidence."""
     ok, bad = {}, []
     for v, spec in load_versions().items():
+        if spec.get("retired"):
+            continue
         fp = fingerprint(cfg, artifacts, prop_params, spec)
         if fp == spec.get("fingerprint"):
             ok[v] = fp
@@ -111,7 +118,7 @@ def apply_version(spec: dict, market: str, p: float) -> float:
 
 
 def _blockers(c) -> List[str]:
-    return [r for r in c.reasons if r.startswith(BLOCKER_PREFIXES)]
+    return engine_blockers(c)
 
 
 def lineup_seen(gate, player: str, event_id: str, game_id: str) -> Optional[pd.Timestamp]:
@@ -184,7 +191,7 @@ def rows_for_game(cands, offers, gate, av, teams, event_id, game_id, now: pd.Tim
 
 def qualifying_lines(rows: List[dict]) -> List[str]:
     """Card section: the CHAMPION's qualifying rows (the only version picks may use), or 'none'."""
-    champ = {v for v, s in load_versions().items() if s.get("role") == "champion"}
+    champ = {v for v, s in load_versions().items() if s.get("role") == "champion" and not s.get("retired")}
     q = [r for r in rows if r["version"] in champ and r["qualifies"] and r["evidence"] == "clean"]
     head = f"QUALIFYING ({QUAL_RULE}, champion only; opinion, no proven edge; not validated):"
     if not q:

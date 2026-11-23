@@ -162,6 +162,12 @@ def cmd_slate(args, cfg, store):
         from .decision import market_gap
         mg = cfg["market_gap"]
         flags = market_gap.find(offers, cfg, now)
+        # engine hard blockers first, fail-closed (no engine candidate = not validated); rejects stay in the run log
+        from .decision import blockers as BK
+        flags, rejected = BK.screen_flags(flags, cands)
+        if rejected:
+            print(f"\n--- ENGINE BLOCKERS: {len(rejected)} market-gap flag(s) rejected (not posted, not paper-tracked) ---")
+            print("\n".join(BK.diagnostic_lines(rejected)))
         blocked = []
         if gate:
             ok, blocked = LG.gate_flags(flags, gate)
@@ -202,7 +208,9 @@ def _pick_line(c, tag):
 def summary_lines(cands, counts, now=None):
     """Discord text: takeable picks first (best conservative EV first, games not started), then context."""
     now = now or pd.Timestamp.now(tz="UTC")
-    live = lambda c: pd.Timestamp(c.commence_time) > now and getattr(c, "role_status", "") != "ROLE_BLOCKED"
+    from .decision.blockers import engine_blockers
+    live = lambda c: (pd.Timestamp(c.commence_time) > now and getattr(c, "role_status", "") != "ROLE_BLOCKED"
+                      and not engine_blockers(c))           # a hard engine blocker is never posted as a pick
     elig = sorted([c for c in cands if c.status == "eligible" and live(c)], key=lambda c: -c.conservative_ev)
     watch = sorted([c for c in cands if c.status == "watchlist" and live(c)], key=lambda c: -c.conservative_ev)
     lines = [f"NFLBET SLATE - eligible {len(elig)}, leans {len(watch)}, pass {counts['pass']}"]
@@ -319,7 +327,7 @@ def cmd_parlay(args, cfg, store):
 def cmd_settle(args, cfg, store):
     from . import paper
     d = _data(cfg, store, args.offline)
-    print(paper.settle(store, d, pd.Timestamp.now(tz="UTC")))
+    print(paper.settle(store, d, pd.Timestamp.now(tz="UTC"), cfg["paper"]["close_window_minutes"]))
 
 
 def cmd_autopilot(args, cfg, store):
@@ -613,7 +621,7 @@ def _rundown_cards(args, cfg, rs, RD, now, pulled, games=None, hist=None, d=None
             print(f"=== {g['label']}: no prices returned ===\n")
             continue
         teams = [g["away"], g["home"]]
-        flags, fpass = RD.gap_bets(o, cfg, now, gate, teams, g["eventId"], gid)
+        flags, fpass = RD.gap_bets(o, cfg, now, gate, teams, g["eventId"], gid, cands)
         av = RD.analysts_for_game(av_all, g) if av_all is not None else None
         leans, lpass = RD.build_leans(cands, o, gate, hist.get(g["eventId"]), teams, g["eventId"], gid, recent, av)
         game_rows = PL.rows_for_game(cands, o, gate, av, teams, g["eventId"], gid, now,
@@ -629,7 +637,7 @@ def _rundown_cards(args, cfg, rs, RD, now, pulled, games=None, hist=None, d=None
         print(f"saved {n} new pick(s) to {RD.PICKS_FILE}")
         written, skipped = PL.append(preds)
         clean = sum(1 for r in preds if r["evidence"] == "clean")
-        champ = {v for v, s in PL.load_versions().items() if s.get("role") == "champion"}
+        champ = {v for v, s in PL.load_versions().items() if s.get("role") == "champion" and not s.get("retired")}
         q = sum(1 for r in preds if r["qualifies"] and r["evidence"] == "clean" and r["version"] in champ)
         print(f"prediction log: {written} new row(s), {skipped} already logged (original decisions kept); "
               f"{clean} clean evidence, {len(preds) - clean} not evidence (stale or pre-freeze odds); "

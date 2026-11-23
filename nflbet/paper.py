@@ -146,7 +146,9 @@ def grade_leg(leg: dict, games: pd.DataFrame, stats: pd.DataFrame | None) -> str
     return None
 
 
-def settle(store: Store, data: dict, now: pd.Timestamp) -> dict:
+def settle(store: Store, data: dict, now: pd.Timestamp, close_window_min: int) -> dict:
+    """Settle open paper bets. ``close_window_min`` is ``paper.close_window_minutes`` from the config; it is required
+    so the closing-price window can never silently fall back to a hard-coded value."""
     bets = store.df("SELECT * FROM paper_bets WHERE status = 'open'")
     out = {"settled": 0, "review": 0, "pending": 0}
     snaps = store.df("SELECT * FROM odds_snapshots")
@@ -170,14 +172,17 @@ def settle(store: Store, data: dict, now: pd.Timestamp) -> dict:
         else:
             res = results[0]
         profit = O.settle(res, b.stake, dec)
-        close = closing_price(snaps, legs[0], b.book, data["games"]) if b.kind == "single" else None
+        close = closing_price(snaps, legs[0], b.book, data["games"], close_window_min) if b.kind == "single" else None
         store.update("paper_bets", b.id, status="settled", result=res, profit=profit, settled_at=iso(now),
                      closing_price_american=close)
         out["settled"] += 1
     return out
 
 
-def closing_price(snaps: pd.DataFrame, leg: dict, book: str, games: pd.DataFrame, window_min: int = 30):
+def closing_price(snaps: pd.DataFrame, leg: dict, book: str, games: pd.DataFrame, window_min: int):
+    """Last snapshot of this book's line within ``window_min`` minutes before kickoff (None if there is none)."""
+    if window_min is None or float(window_min) <= 0:
+        raise ValueError(f"closing-price window must be a positive number of minutes, got {window_min!r}")
     g = games[games["game_id"] == leg["game_id"]]
     if g.empty or snaps.empty:
         return None
@@ -195,6 +200,43 @@ def closing_price(snaps: pd.DataFrame, leg: dict, book: str, games: pd.DataFrame
     return float(s.sort_values("t").iloc[-1]["price_american"])
 
 
+def game_cluster(bets: pd.DataFrame) -> pd.Series:
+    """Bootstrap cluster = the GAME of each bet.
+
+    Bets on the same game are strongly dependent: the same game script, often the same player on two lines, or
+    teammates sharing targets. Bets on different games are close to independent given the model, so the game is
+    the unit to resample. The old key, the kickoff's UTC calendar date, also kept a game's bets together (each game
+    lies in one date), but it pooled a whole Sunday slate into ONE cluster. A forward ledger then has only a
+    handful of clusters, and a bootstrap over so few clusters badly understates uncertainty: with one cluster,
+    every resample equals the observed ROI, so P(ROI <= 0) is 0 for any winning sample. A model bias shared
+    across games, such as an over-bias, shifts the mean in every cluster alike; no resampling scheme can measure
+    it, so a coarser clustering would not capture it either.
+    Key: ``game_id``; else the legs' game ids; else the event id; else the kickoff date (old rows, coarser, safe)."""
+    def one(r) -> str:
+        gid = r.get("game_id")
+        if isinstance(gid, str) and gid.strip():
+            return "g:" + gid.strip()
+        try:
+            legs = json.loads(r.get("legs") or "[]")
+        except (TypeError, ValueError):
+            legs = []
+        ids = sorted({str(l.get("game_id")) for l in legs if l.get("game_id")})
+        if ids:
+            return "g:" + ",".join(ids)
+        eids = sorted({str(l.get("event_id")) for l in legs if l.get("event_id")})
+        if eids:
+            return "e:" + ",".join(eids)
+        return "d:" + str(r.get("commence_time") or "")[:10]
+    return pd.Series([one(r) for r in bets.to_dict("records")], index=bets.index, dtype=object)
+
+
+def distinct_games(clusters: pd.Series) -> int:
+    """Distinct NFL games behind these bets, by stable GAME id only. A bet known only by its event id or its
+    kickoff date is not counted, so the same game can never be counted twice under two ids (fail-closed: the gate
+    can only get harder to pass)."""
+    return int(clusters[clusters.astype(str).str.startswith("g:")].nunique())
+
+
 def forward_evidence(store: Store, bootstrap_reps: int = 1000) -> dict:
     """Per-market evidence from settled forward paper bets (incl. shadow bets), real data only."""
     from .evaluation.metrics import cluster_bootstrap_roi
@@ -204,11 +246,12 @@ def forward_evidence(store: Store, bootstrap_reps: int = 1000) -> dict:
     if b.empty:
         return out
     b["market"] = b["legs"].map(lambda x: json.loads(x)[0]["market"])
-    b["cluster"] = b["commence_time"].str[:10]
+    b["cluster"] = game_cluster(b)
     for mk, g in b.groupby("market"):
         g = g[g["result"].isin(["win", "loss", "push"])]
         ci = cluster_bootstrap_roi(g, bootstrap_reps)
-        out[mk] = {"bets": int(len(g)), "roi": float(g["profit"].sum() / g["stake"].sum()) if len(g) else 0.0, **ci}
+        out[mk] = {"bets": int(len(g)), "games": distinct_games(g["cluster"]),
+                   "roi": float(g["profit"].sum() / g["stake"].sum()) if len(g) else 0.0, **ci}
     return out
 
 
@@ -251,7 +294,7 @@ def paper_breakdown(store: Store, bootstrap_reps: int = 1000, min_bets: int = 20
     b["market"] = strat + legs.map(lambda l: l["market"])
     b["side"] = legs.map(lambda l: l["selection"])
     b["line"] = legs.map(lambda l: line_bucket(l["market"], l.get("point")))
-    b["cluster"] = b["commence_time"].str[:10]
+    b["cluster"] = game_cluster(b)
     rows = []
     b["_strategy"] = strat
     tops = [(("ALL", "", ""), b)]
@@ -267,6 +310,8 @@ def paper_breakdown(store: Store, bootstrap_reps: int = 1000, min_bets: int = 20
             flag = "WARNING: probably no edge"
         elif n < min_bets:
             flag = f"too few (<{min_bets})"
+        elif ci.get("clusters", 0) < 2:
+            flag = "too few games to assess (1 game: no resampling possible)"
         rows.append({"market": keys[0], "side": keys[1], "line": keys[2], "bets": n,
                      "W-L-P": f"{(g['result'] == 'win').sum()}-{(g['result'] == 'loss').sum()}-{(g['result'] == 'push').sum()}",
                      "units": round(float(g["profit"].sum()), 2),
@@ -283,5 +328,5 @@ def breakdown_text(df: pd.DataFrame) -> str:
     for r in df.itertuples():
         name = r.market if r.market.startswith("ALL") else f"{r.market.replace('player_', '')} {r.side} {r.line}"
         lines.append(f"{name:<38} {r.bets:>4} bets  {r._5:<9} {r.units:+7.2f}u  ROI {r.roi:+.1%}"
-                     f"  P(losing) {r.p_losing:.0%}  {r.flag}")
+                     f"  P(losing) {'n/a' if pd.isna(r.p_losing) else format(r.p_losing, '.0%')}  {r.flag}")
     return "\n".join(lines)

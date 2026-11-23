@@ -27,6 +27,8 @@ import pandas as pd
 from . import odds as O
 from .decision import lineup_gate as LG
 from .decision import market_gap as MG
+from .decision.blockers import (HARD_BLOCKERS, PLAYER_LEVEL, blocked_lines, blocked_players,  # noqa: F401
+                               engine_blockers, line_key as _line_key, screen_flags)
 from .decision.engine import norm_name
 from .teams import ABBR_TO_FULL, to_abbr
 
@@ -40,6 +42,8 @@ MAX_LEANS = 5
 PICKS_FILE = Path("picks/rundown_picks.csv")
 PICK_COLS = ["date", "game", "kickoff", "event_id", "game_id", "label", "market", "player", "side", "point",
              "book", "price", "take_at", "tag", "support"]
+# Engine hard blockers (HARD_BLOCKERS etc.) live in decision/blockers.py: one rule for the card, the
+# prediction log and the workflow's Discord alerts.
 
 
 def _et(ts) -> str:
@@ -282,9 +286,11 @@ def move_toward(history: pd.DataFrame, market: str, player: str, side: str, poin
 def build_leans(cands, offers, gate, history, matchup_teams, event_id, game_id, recent: Dict[str, str],
                 av: Optional[pd.DataFrame] = None):
     """Best 5 for the game, ALWAYS ranked even when support is weak, each labelled strong / moderate / weak support.
-    Pool: model leans inside the 12-pt gate plus any bet 1+ analysts named. Injury and QB drops still apply.
+    Pool: model leans inside the 12-pt gate plus any bet 1+ analysts named. Injury and QB drops still apply, and
+    so do the engine's hard blockers (STALE, STARTED, DATA, INJURY, INJURY/ROLE): analyst support never overrides them.
     Returns (best 5, pass list [(label, reason)])."""
     pool, passed = [], []
+    blocked = blocked_lines(cands, event_id)
     risks_qb = qb_change(gate, event_id, matchup_teams)
     for c in cands:
         if c.event_id != event_id or c.model_prob is None or c.market_prob is None:
@@ -294,6 +300,9 @@ def build_leans(cands, offers, gate, history, matchup_teams, event_id, game_id, 
         gap = c.model_prob - c.market_prob
         if not named and (gap <= 0 or gap > 0.12):
             continue
+        blk = blocked.get(_line_key(c.event_id, c.market, c.player if prop else "", c.selection, c.point))
+        if blk:
+            passed.append((c.label, f"engine blocker: {blk[0]}")); continue
         why = status_drop(gate, event_id, game_id, c.player if prop else "", matchup_teams)
         if why:
             passed.append((c.label, why)); continue
@@ -328,11 +337,15 @@ def build_leans(cands, offers, gate, history, matchup_teams, event_id, game_id, 
     return pool[:MAX_LEANS], passed + [(l.label, f"outside the best 5 ({l.tier})") for l in pool[MAX_LEANS:]]
 
 
-def gap_bets(offers, cfg, now, gate, matchup_teams, event_id, game_id):
+def gap_bets(offers, cfg, now, gate, matchup_teams, event_id, game_id, cands):
+    """Price-gap bets for the card. ``cands`` (the engine's candidates) is required: flags are screened fail-closed
+    by ``decision.blockers.screen_flags`` (exact-line, player-level and game-level engine blockers; no engine
+    candidate = not validated), then by the injury/QB drop. Rejections go to the pass list with their reason."""
     out, passed = [], []
-    for f in MG.find(offers, cfg, now):
-        if f.app not in BOOKS:
-            continue
+    flags = [f for f in MG.find(offers, cfg, now) if f.app in BOOKS]
+    ok, rejected = screen_flags(flags, cands)
+    passed += [(f.label, why) for f, why in rejected]
+    for f in ok:
         prop = f.market.startswith("player_")
         why = status_drop(gate, event_id, game_id, f.player if prop else "", matchup_teams)
         if why:

@@ -4,7 +4,8 @@
     "temp_a": null,
     "note": "unchanged prop model (50/50 blend inputs); the only version picks may use; r5 = bad-timestamp exclusion after review (supersedes -r4)",
     "freeze": "2026-11-19T19:55:00Z",
-    "fingerprint": "dd7ec8b88d3eb41d"
+    "fingerprint": "dd7ec8b88d3eb41d",
+    "retired": "2026-11-23T21:07:00Z: superseded by -r6 (Phase 1 reliability patch changed fingerprinted rundown/predlog code)"
   },
   "challenger:props-v1-temp-e005v1-r5": {
     "role": "challenger",
@@ -15,6 +16,25 @@
     },
     "note": "E-005 V1 temperature scale; failed its development test; tracked only, never used for picks; r5 = bad-timestamp exclusion after review (supersedes -r4)",
     "freeze": "2026-11-19T19:55:00Z",
-    "fingerprint": "9a08b618d3b66424"
+    "fingerprint": "9a08b618d3b66424",
+    "retired": "2026-11-23T21:07:00Z: superseded by -r6 (Phase 1 reliability patch changed fingerprinted rundown/predlog code)"
+  },
+  "champion:props-v1-raw-r6": {
+    "role": "champion",
+    "temp_a": null,
+    "note": "unchanged prop model and thresholds; r6 = Phase 1 reliability patch (engine hard blockers enforced on the rundown card and alerts, retired-version support, forward gate needs 50+ games); the only version picks may use; supersedes -r5",
+    "freeze": "2026-11-23T21:07:00Z",
+    "fingerprint": "c09953e4ac79a887"
+  },
+  "challenger:props-v1-temp-e005v1-r6": {
+    "role": "challenger",
+    "temp_a": {
+      "player_receptions": 0.78,
+      "player_reception_yds": 0.54,
+      "player_rush_yds": 0.46
+    },
+    "note": "E-005 V1 temperature scale, unchanged; failed its development test; tracked only, never used for picks; r6 = Phase 1 reliability patch; supersedes -r5",
+    "freeze": "2026-11-23T21:07:00Z",
+    "fingerprint": "a5f2a2306eabbfb6"
   }
 }

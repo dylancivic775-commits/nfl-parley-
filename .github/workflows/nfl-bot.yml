@@ -1,5 +1,5 @@
-# Runs nfl_parlay_bot.py every Sunday morning and posts 5 parlays to Discord.
-# Needs repo secrets ODDS_API_KEY and DISCORD_WEBHOOK.
+# Legacy parlay bot, manual only. Prints parlays to the run log and the report artifact; Discord posting is
+# DISABLED (not validated by the nflbet engine). Needs repo secret ODDS_API_KEY.
 #
 # Times are UTC: 15:37 UTC is 10:37 AM Eastern in winter (11:37 AM in Sept/Oct),
 # before the 1 PM games. Fresh odds for a full Sunday slate cost about 55-60
@@ -23,19 +23,37 @@ on:
         type: string
         default: ""
       extra:
-        description: "Extra options, e.g. --game Bills --same-game (override the defaults)"
+        description: "Extra options, e.g. --game Bills (override the defaults). Same-game parlays and Discord posting are disabled."
         type: string
         default: ""
 
 jobs:
   run:
     runs-on: ubuntu-latest
+    env:
+      NFLBET_NO_LEGACY_DISCORD: "1"   # the script exits if any webhook option reaches it
     steps:
       - uses: actions/checkout@v4
 
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+
+      # Same-game parlays are disabled: correlated legs, and no validated joint-probability model exists.
+      # The script also refuses --same-game; this step fails first, before any odds are fetched or posted.
+      # Discord posting is disabled too, so extra options may not add a webhook (--webhook or an abbreviation).
+      - name: Refuse same-game parlays and Discord posting
+        env:
+          EXTRA: ${{ inputs.extra }}
+        run: |
+          if printf '%s' "$EXTRA" | grep -qiE 'same|sgp'; then
+            echo "::error::Same-game parlays are disabled (no validated joint-probability model)."
+            exit 1
+          fi
+          if printf '%s' "$EXTRA" | grep -qiE '(^|[[:space:]])--?w|web|hook|discord'; then
+            echo "::error::Discord posting is disabled for this legacy bot (not validated by the nflbet engine)."
+            exit 1
+          fi
 
       - name: Restore today's saved odds
         uses: actions/cache/restore@v4
@@ -46,7 +64,10 @@ jobs:
 
       # --mode safe   = parlays most likely to hit that pay --min-payout or more
       # --mode value  = bets where the book pays more than fair price (edge)
-      - name: Find parlays and send to Discord
+      # DISCORD DISABLED (Phase 1 reliability, approved 2026-11-23): this legacy script is not validated by the
+      # nflbet engine, so its picks cannot be checked against the hard blockers (DATA, STALE, STARTED, INJURY,
+      # INJURY/ROLE). Fail closed: it prints to the run log only. No webhook secret is passed to it.
+      - name: Find parlays (log only; Discord disabled)
         run: >
           python nfl_parlay_bot.py
           --books fanduel
@@ -58,12 +79,10 @@ jobs:
           --cache odds_cache.json
           ${{ inputs.fresh_odds && ' ' || '--reuse-cache' }}
           --exclude "$EXCLUDE"
-          --webhook "$DISCORD_WEBHOOK"
           ${{ inputs.extra }}
         env:
           ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
           SPORTRADAR_API_KEY: ${{ secrets.SPORTRADAR_API_KEY }}
-          DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
           EXCLUDE: ${{ inputs.exclude }}
 
       - name: Save odds for free re-runs today

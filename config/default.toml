@@ -96,7 +96,8 @@ watchlist_ev = 0.0            # point-estimate EV above this but conservative EV
 blend_with_market = true      # use the backtest-fitted stack of market and model; never the raw model alone
 prop_model_weight = 0.5       # props: final = (1-w)*market consensus + w*model. NOT validated (no prop odds history)
 prop_forward_min_bets = 200   # props need this many settled forward paper bets in a market before "eligible"
-prop_forward_max_p_loss = 0.10  # ...and week-clustered bootstrap P(ROI <= 0) below this
+prop_forward_min_games = 50   # ...spread over at least this many distinct NFL games (stable game ids, not dates)
+prop_forward_max_p_loss = 0.10  # ...and GAME-clustered bootstrap P(ROI <= 0) below this (all three are required)
 max_plausible_ev = 0.12       # bigger EV is treated as a data error (stale/mismatched line), never an opportunity
 allow_unvalidated = false     # true lets markets that failed validation reach "eligible" (not recommended)
 
