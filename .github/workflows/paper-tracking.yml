@@ -1,165 +1,76 @@
-# Forward paper tracking with MoneyLine odds. Places NO bets. MANUAL ONLY (no schedule).
-#
-# GitHub's scheduler can start runs hours late or skip them, so this wakes every 15 minutes during NFL
-# game windows (off-peak minutes) and `nflbet autopilot` decides from real kickoff times whether to spend
-# credits: a pull 5-80 min before each kickoff window (full for 2+ games, lines-only for single prime-time
-# games), one Sunday-morning pull, otherwise nothing. Runs that skip cost no credits. About 80-90 credits
-# per NFL week. Kickoff times are real, so daylight-saving changes need no edits.
-#
-# Each pulling run: restore ledger (branch paper-ledger) -> pull odds -> paper slate -> settle -> pull consensus
-# history (closing lines + CLV) for games that finished 3-60 h ago -> save. A check-in with nothing else to do
-# still runs in "history" mode when finished games need their history (the provider deletes it after 48-72 h).
-# Needs repo secret MONEYLINE_API_KEY; DISCORD_WEBHOOK (optional) gets the picks from every pull (lines-only pulls post only when there are picks).
-name: Paper tracking
+name: MoneyLine collector smoke test
 
 on:
-  # MANUAL ONLY (2026-11-17): the project is now an on-demand rundown. No schedule: nothing runs, posts to
-  # Discord or spends credits unless started from the Run workflow button.
   workflow_dispatch:
     inputs:
       mode:
-        description: "auto = decide from kickoff times; single = per-game lines+props for games in the next 100 min; full = bulk lines+props; lines; settle = no odds pull"
+        description: Capture stage
+        required: true
         type: choice
-        options: [auto, single, lines, full, settle]
-        default: auto
-
-concurrency:
-  group: paper-tracking
-  cancel-in-progress: false
+        options: [decision, close, history]
+      balance:
+        description: Verified credits remaining
+        required: true
+        type: number
 
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: moneyline-smoke-20261123
+  cancel-in-progress: false
 
 jobs:
-  track:
+  capture:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
-
-      - run: pip install numpy pandas scipy
-
-      - name: Restore nflverse cache
-        uses: actions/cache/restore@v4
-        with:
-          path: data/raw
-          key: nflverse-${{ github.run_id }}
-          restore-keys: nflverse-
-
-      - name: Restore ledger
-        run: |
-          mkdir -p data
-          if git fetch --depth 1 origin paper-ledger 2>/dev/null; then
-            git show origin/paper-ledger:nflbet.sqlite.gz | gunzip > data/nflbet.sqlite
-            echo "ledger restored ($(du -h data/nflbet.sqlite | cut -f1))"
-          else
-            echo "no paper-ledger branch yet: starting a new ledger"
-          fi
-
-      - name: Choose mode
-        id: mode
-        run: |
-          if [ "${{ github.event.schedule }}" = "17 12 * * 2" ]; then
-            m=settle
-          elif [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.mode }}" != "auto" ]; then
-            m="${{ inputs.mode }}"
-          else
-            python -m nflbet.cli --log WARNING autopilot
-            m=$(grep '^mode=' "$GITHUB_OUTPUT" | tail -1 | cut -d= -f2)
-          fi
-          echo "mode=$m" >> "$GITHUB_OUTPUT"
-          echo "mode: $m"
-
-      - name: Refresh nflverse data
-        if: steps.mode.outputs.mode != 'skip'
-        run: python -m nflbet.cli --log WARNING fetch-data
-
-      - name: Save nflverse cache
-        if: always() && steps.mode.outputs.mode != 'skip'
-        uses: actions/cache/save@v4
-        with:
-          path: data/raw
-          key: nflverse-${{ github.run_id }}
-
-      - name: Pull odds
-        if: steps.mode.outputs.mode == 'full' || steps.mode.outputs.mode == 'lines' || steps.mode.outputs.mode == 'single'
+          python-version: '3.12'
+      - run: python -m pip install numpy pandas scipy
+      - name: Collect one approved snapshot
         env:
           MONEYLINE_API_KEY: ${{ secrets.MONEYLINE_API_KEY }}
-          DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
+          CAPTURE_STAGE: ${{ inputs.mode }}
+          CREDIT_BALANCE: ${{ inputs.balance }}
         run: |
-          python -m nflbet.cli --offline --log WARNING ingest-odds --moneyline \
-            ${{ steps.mode.outputs.mode == 'lines' && '--no-props' || '' }} ${{ steps.mode.outputs.mode == 'single' && '--single' || '' }}
-
-      - name: Evaluate slate (paper)
-        if: steps.mode.outputs.mode == 'full' || steps.mode.outputs.mode == 'lines' || steps.mode.outputs.mode == 'single'
-        env:
-          DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
+          case "$CAPTURE_STAGE" in
+            decision|close) budget=4 ;;
+            history) budget=1 ;;
+            *) exit 1 ;;
+          esac
+          args=(--capture "2026-11-23-cin-was-$CAPTURE_STAGE" --stage "$CAPTURE_STAGE"
+                --events fixtures/moneyline-smoke-events.json --balance "$CREDIT_BALANCE" --budget "$budget")
+          plan=$(python -m nflbet.research.collection plan "${args[@]}")
+          jq '{stage,estimated_credits,reserve}' <<<"$plan"
+          python -m nflbet.research.collection collect "${args[@]}" \
+            --approve "$(jq -er .approval_sha256 <<<"$plan")" --archive "$RUNNER_TEMP/market.sqlite"
+      - name: Encrypt archive and report credit accounting
+        if: always()
         run: |
-          hook=""
-          if [ -n "$DISCORD_WEBHOOK" ]; then
-            hook="--webhook $DISCORD_WEBHOOK"
-            # lines-only pulls post only when they have something to take
-            if [ "${{ steps.mode.outputs.mode }}" = "lines" ]; then hook="$hook --only-if-picks"; fi
-          fi
-          python -m nflbet.cli --offline --log WARNING slate --hours 30 $hook
-
-      - name: Settle finished games
-        if: steps.mode.outputs.mode != 'skip'
-        run: python -m nflbet.cli --offline --log WARNING settle
-
-      - name: Pull consensus history for finished windows (1 credit per game; deleted by the provider after 48-72 h)
-        if: steps.mode.outputs.mode != 'skip'
-        env:
-          MONEYLINE_API_KEY: ${{ secrets.MONEYLINE_API_KEY }}
-          DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
-        run: python -m nflbet.cli --offline --log WARNING pull-history
-
-      - name: Paper results by market / side / line
-        if: steps.mode.outputs.mode != 'skip'
-        env:
-          DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
-        run: |
-          hook=""
-          if [ "${{ steps.mode.outputs.mode }}" = "settle" ] && [ -n "$DISCORD_WEBHOOK" ]; then hook="--webhook $DISCORD_WEBHOOK"; fi
-          python -m nflbet.cli --offline --log WARNING report-paper $hook
-
-      - name: Ledger status
-        if: steps.mode.outputs.mode != 'skip'
-        run: python -m nflbet.cli --offline --log WARNING status
-
-      - name: Save raw history files to odds-history branch (append-only)
-        if: always() && steps.mode.outputs.mode != 'skip' && hashFiles('data/history/raw/*.json.gz') != ''
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          url="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
-          tmp=$(mktemp -d)
-          if git clone -q --depth 1 --branch odds-history "$url" "$tmp/h" 2>/dev/null; then cd "$tmp/h"
-          else mkdir "$tmp/h" && cd "$tmp/h" && git init -q -b odds-history && git remote add origin "$url"; fi
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          cp -n "$GITHUB_WORKSPACE"/data/history/raw/*.json.gz . 2>/dev/null || true
-          git add -A
-          if git diff --cached --quiet; then echo "no new history files"; else
-            git commit -qm "odds history $(date -u +%FT%TZ)" && git push -q origin odds-history && echo "history files saved"; fi
-
-      - name: Save ledger to paper-ledger branch
-        if: always() && steps.mode.outputs.mode != 'skip' && hashFiles('data/nflbet.sqlite') != ''
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          tmp=$(mktemp -d)
-          gzip -c data/nflbet.sqlite > "$tmp/nflbet.sqlite.gz"
-          printf '# Paper ledger\n\nSQLite database written by the Paper tracking workflow (gzip). Force-pushed each run; do not edit.\nOpen locally: `git show origin/paper-ledger:nflbet.sqlite.gz | gunzip > data/nflbet.sqlite`\n' > "$tmp/README.md"
-          cd "$tmp"
-          git init -q -b paper-ledger
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A
-          git commit -qm "ledger $(date -u +%FT%TZ)"
-          git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" paper-ledger
-          echo "ledger saved ($(du -h nflbet.sqlite.gz | cut -f1) compressed)"
+          if [[ ! -f "$RUNNER_TEMP/market.sqlite" ]]; then exit 0; fi
+          python - "$RUNNER_TEMP/market.sqlite" <<'PY'
+          import sqlite3, sys
+          with sqlite3.connect(sys.argv[1]) as db:
+              for status, cost, balance in db.execute('SELECT code, spent, remaining FROM attempts'):
+                  print(f'HTTP {status}, credits used {cost}, credits remaining {balance}')
+          PY
+          umask 077
+          mkdir -p "$RUNNER_TEMP/encrypted"
+          openssl rand -hex 32 > "$RUNNER_TEMP/archive-pass"
+          openssl pkeyutl -encrypt -pubin -inkey fixtures/moneyline-smoke-public.pem \
+            -pkeyopt rsa_padding_mode:oaep -pkeyopt rsa_oaep_md:sha256 \
+            -in "$RUNNER_TEMP/archive-pass" -out "$RUNNER_TEMP/encrypted/archive-pass.rsa"
+          openssl enc -aes-256-cbc -pbkdf2 -salt -in "$RUNNER_TEMP/market.sqlite" \
+            -out "$RUNNER_TEMP/encrypted/market.sqlite.enc" -pass "file:$RUNNER_TEMP/archive-pass"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: encrypted-market-snapshot
+          path: ${{ runner.temp }}/encrypted
+          if-no-files-found: ignore
+          retention-days: 1
