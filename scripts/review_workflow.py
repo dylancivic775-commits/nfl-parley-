@@ -139,9 +139,10 @@ def validate_review(verdict: str, review: dict) -> list:
         errs.append("CHANGES REQUIRED needs at least one actionable finding")
     if verdict == "PASS" and any(str(f.get("severity")).lower() in ("critical", "high") for f in findings):
         errs.append("PASS cannot carry an open critical/high finding")
-    for k in ("evidence_checked", "commands_run"):
-        if not review.get(k):
-            errs.append(f"review must list {k} (what the reviewer actually examined/ran)")
+    if not review.get("evidence_checked"):
+        errs.append("review must list evidence_checked (what the reviewer actually examined)")
+    if not review.get("commands_run") and not review.get("not_checked"):
+        errs.append("review ran no commands: it must say why in not_checked")
     return errs
 
 

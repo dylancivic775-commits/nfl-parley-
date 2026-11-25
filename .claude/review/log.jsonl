@@ -1,0 +1,5 @@
+{"at": "2026-11-25T05:12:00Z", "event": "start", "task": "DEMO-1", "title": "Demo: break-even and EV helpers"}
+{"at": "2026-11-25T05:12:01Z", "cycle": 0, "event": "handoff", "head": "6596027f9bda0da7ebdba8afcd82e0b7fd8801d4", "task": "DEMO-1"}
+{"at": "2026-11-25T05:12:53Z", "cycle": 1, "event": "review", "open_findings": ["F1", "F2", "F3"], "state": "changes_required", "task": "DEMO-1", "verdict": "CHANGES REQUIRED"}
+{"at": "2026-11-25T05:13:37Z", "cycle": 1, "event": "handoff", "head": "c1ca52983d7bad5baa64c19a94daee188d2f6be9", "task": "DEMO-1"}
+{"at": "2026-11-25T05:14:31Z", "cycle": 1, "event": "review", "open_findings": [], "state": "passed", "task": "DEMO-1", "verdict": "PASS"}
