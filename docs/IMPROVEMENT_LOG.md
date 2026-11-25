@@ -8,6 +8,25 @@
 
 Every improvement cycle starts by reading this file, not from memory. Experiments cost 0 MoneyLine credits.
 
+## Evaluation rules added 2026-11-19 (after review)
+- **Holdout discipline.** A model or calibration may only be judged on data created after it was frozen and
+  versioned. If anything is changed after looking at those results, the changed version needs new, untouched data.
+- **"3 weekends" is not automatically enough.** Lines from the same game or player are dependent, so evidence is
+  judged on game-clustered intervals and the number of games, not the number of lines.
+- **Accuracy and profit are separate claims.** Better log loss than the market does not prove profitable bets;
+  returns of the actual selection rule at the posted prices need their own prospective evidence.
+- **Taylor O51.5 (2026-11-19):** raw model EV +3.48% at −113; after the experimental E-005 rescale, −1.49%. The
+  rescale is unvalidated, so the conclusion is **no verified edge**, not a proven negative EV.
+- Prospective tracking now runs through `picks/predictions.csv` and `nflbet evaluate` (see `RUNDOWN.md`). After a
+  second review (PR #19):
+  - versions are fingerprint-bound to the model and decision code, config, artifacts and fitted parameters
+    (`nflbet/frozen_versions.json`, frozen 2026-11-19 19:37 UTC);
+  - re-renders are idempotent, and the first clean decision is kept;
+  - only odds polled after the freeze and no more than 45 minutes old count as evidence;
+  - the engine's stale/data/injury/role blockers block qualification;
+  - analyst agreement needs the same numerical line.
+  The earlier seed rows are kept separately and are not evidence.
+
 ## Rules
 - **Metric:** log loss against the market's no-vig consensus price, with a 95% game-clustered bootstrap CI.
   The minimum sample is 300 lines and 8 games per held-out set.

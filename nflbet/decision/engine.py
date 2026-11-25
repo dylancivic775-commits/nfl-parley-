@@ -41,6 +41,19 @@ def norm_name(name: str) -> str:
     return " ".join(t for t in toks if t not in SUFFIXES)
 
 
+def forward_ok(fe: dict, dc: dict) -> bool:
+    """Forward paper evidence for a prop market. ALL are required:
+    * at least ``prop_forward_min_bets`` settled bets (default 200);
+    * at least ``prop_forward_min_games`` distinct games, counted by stable game id (default 50);
+    * game-clustered bootstrap P(ROI <= 0) below ``prop_forward_max_p_loss`` (default 0.10).
+    The sample-size minimums alone never qualify a market; missing or NaN evidence fails."""
+    bets, games, p_loss = fe.get("bets", 0), fe.get("games", 0), fe.get("p_roi_le_0")
+    if p_loss is None or not np.isfinite(p_loss):
+        return False
+    return (bets >= dc.get("prop_forward_min_bets", 200) and games >= dc.get("prop_forward_min_games", 50)
+            and p_loss < dc.get("prop_forward_max_p_loss", 0.10))
+
+
 @dataclass
 class Candidate:
     game_id: str
@@ -142,7 +155,7 @@ class Engine:
     def __init__(self, cfg: dict, data: dict, artifacts: dict, now: pd.Timestamp,
                  forward: Optional[Dict[str, dict]] = None):
         self.cfg, self.data, self.art, self.now = cfg, data, artifacts, now
-        # forward paper evidence per prop market: {"player_reception_yds": {"bets": n, "p_roi_le_0": p}, ...}
+        # forward paper evidence per prop market: {"player_reception_yds": {"bets": n, "games": g, "p_roi_le_0": p}}
         self.forward = forward or {}
         self.games = data["games"]
         self.dc = cfg["decision"]
@@ -391,12 +404,14 @@ class Engine:
             c.risks.append("prop blend weight is not validated (no historical prop odds)")
             fe = self.forward.get(row.market, {})
             need = self.dc.get("prop_forward_min_bets", 200)
-            fwd_ok = fe.get("bets", 0) >= need and fe.get("p_roi_le_0", 1.0) < self.dc.get("prop_forward_max_p_loss", 0.10)
+            need_g = self.dc.get("prop_forward_min_games", 50)
+            fwd_ok = forward_ok(fe, self.dc)
             if market not in self.supported_props:
                 note = f"UNVALIDATED: {market} not in supported prop markets from the predictive evaluation"
             elif not fwd_ok:
                 note = (f"PAPER-ONLY: {market} distribution beats a naive baseline, but there is no evidence yet of an "
-                        f"edge vs sportsbook prices ({fe.get('bets', 0)}/{need} settled forward paper bets)")
+                        f"edge vs sportsbook prices ({fe.get('bets', 0)}/{need} settled forward paper bets, "
+                        f"{fe.get('games', 0)}/{need_g} games)")
             else:
                 note = ""
             res.append(self._finish(c, market in self.supported_props and fwd_ok, note))

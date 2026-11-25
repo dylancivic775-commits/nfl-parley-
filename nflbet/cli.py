@@ -162,6 +162,12 @@ def cmd_slate(args, cfg, store):
         from .decision import market_gap
         mg = cfg["market_gap"]
         flags = market_gap.find(offers, cfg, now)
+        # engine hard blockers first, fail-closed (no engine candidate = not validated); rejects stay in the run log
+        from .decision import blockers as BK
+        flags, rejected = BK.screen_flags(flags, cands)
+        if rejected:
+            print(f"\n--- ENGINE BLOCKERS: {len(rejected)} market-gap flag(s) rejected (not posted, not paper-tracked) ---")
+            print("\n".join(BK.diagnostic_lines(rejected)))
         blocked = []
         if gate:
             ok, blocked = LG.gate_flags(flags, gate)
@@ -202,7 +208,9 @@ def _pick_line(c, tag):
 def summary_lines(cands, counts, now=None):
     """Discord text: takeable picks first (best conservative EV first, games not started), then context."""
     now = now or pd.Timestamp.now(tz="UTC")
-    live = lambda c: pd.Timestamp(c.commence_time) > now and getattr(c, "role_status", "") != "ROLE_BLOCKED"
+    from .decision.blockers import engine_blockers
+    live = lambda c: (pd.Timestamp(c.commence_time) > now and getattr(c, "role_status", "") != "ROLE_BLOCKED"
+                      and not engine_blockers(c))           # a hard engine blocker is never posted as a pick
     elig = sorted([c for c in cands if c.status == "eligible" and live(c)], key=lambda c: -c.conservative_ev)
     watch = sorted([c for c in cands if c.status == "watchlist" and live(c)], key=lambda c: -c.conservative_ev)
     lines = [f"NFLBET SLATE - eligible {len(elig)}, leans {len(watch)}, pass {counts['pass']}"]
@@ -319,7 +327,7 @@ def cmd_parlay(args, cfg, store):
 def cmd_settle(args, cfg, store):
     from . import paper
     d = _data(cfg, store, args.offline)
-    print(paper.settle(store, d, pd.Timestamp.now(tz="UTC")))
+    print(paper.settle(store, d, pd.Timestamp.now(tz="UTC"), cfg["paper"]["close_window_minutes"]))
 
 
 def cmd_autopilot(args, cfg, store):
@@ -591,7 +599,8 @@ def _rundown_cards(args, cfg, rs, RD, now, pulled, games=None, hist=None, d=None
     offers = latest_offers(snaps, now)
     reports = rs.role_reports(as_of=asof)
     gate = LG.LineupGate(cfg, reports, d.get("stats"), d["games"], now)
-    eng = Engine(cfg, d, load_artifacts(cfg["general"]["reports_dir"]), now)
+    arts = load_artifacts(cfg["general"]["reports_dir"])
+    eng = Engine(cfg, d, arts, now)
     cands = eng.run(offers) if len(offers) else []
     recent = recent_usage(d.get("stats"), now)
     if pulled:
@@ -599,7 +608,12 @@ def _rundown_cards(args, cfg, rs, RD, now, pulled, games=None, hist=None, d=None
     print("Sources: MoneyLine prices (FanDuel/DraftKings + consensus), MoneyLine injury reports (UNOFFICIAL, not "
           "inactives), starting QBs from books' passing lines.\n")
     av_all, ignored = (RD.load_analysts(args.analysts, now) if args.analysts else (None, 0))
-    saved_l, saved_f = [], []
+    from . import predlog as PL
+    versions, mismatched = PL.live_versions(cfg, arts, getattr(eng, "prop_params", None))
+    for m in mismatched:
+        print(f"PREDICTION LOG: {m}")
+    max_age = cfg["data"]["odds_max_age_minutes"]
+    saved_l, saved_f, preds = [], [], []
     for g in games:
         o = offers[offers["event_id"] == g["eventId"]]
         gid = o["game_id"].dropna().iloc[0] if len(o) and o["game_id"].notna().any() else None
@@ -607,15 +621,27 @@ def _rundown_cards(args, cfg, rs, RD, now, pulled, games=None, hist=None, d=None
             print(f"=== {g['label']}: no prices returned ===\n")
             continue
         teams = [g["away"], g["home"]]
-        flags, fpass = RD.gap_bets(o, cfg, now, gate, teams, g["eventId"], gid)
+        flags, fpass = RD.gap_bets(o, cfg, now, gate, teams, g["eventId"], gid, cands)
         av = RD.analysts_for_game(av_all, g) if av_all is not None else None
         leans, lpass = RD.build_leans(cands, o, gate, hist.get(g["eventId"]), teams, g["eventId"], gid, recent, av)
+        game_rows = PL.rows_for_game(cands, o, gate, av, teams, g["eventId"], gid, now,
+                                     getattr(eng, "novig_method", "no-vig"), versions, max_age,
+                                     analysts_checked=bool(args.analysts))
         print(RD.card(g, gate, o, flags, leans, fpass + lpass, hist.get(g["eventId"]), cfg, av, ignored,
-                      analysts_checked=bool(args.analysts)) + "\n")
+                      analysts_checked=bool(args.analysts)))
+        print("\n".join(PL.qualifying_lines(game_rows)) + "\n")
         saved_l.append((g, gid, leans)); saved_f.append((g, flags))
+        preds += game_rows
     if not args.no_save:
-        n = RD.save_picks(saved_l, saved_f, now)
-        print(f"saved {n} pick(s) to {RD.PICKS_FILE}")
+        n = RD.save_picks(saved_l, saved_f, now)       # de-duplicated: a re-render never saves a pick twice
+        print(f"saved {n} new pick(s) to {RD.PICKS_FILE}")
+        written, skipped = PL.append(preds)
+        clean = sum(1 for r in preds if r["evidence"] == "clean")
+        champ = {v for v, s in PL.load_versions().items() if s.get("role") == "champion" and not s.get("retired")}
+        q = sum(1 for r in preds if r["qualifies"] and r["evidence"] == "clean" and r["version"] in champ)
+        print(f"prediction log: {written} new row(s), {skipped} already logged (original decisions kept); "
+              f"{clean} clean evidence, {len(preds) - clean} not evidence (stale or pre-freeze odds); "
+              f"{q} champion pick(s) qualify under {PL.QUAL_RULE}; none is validated")
 
 
 def cmd_grade_picks(args, cfg, store):
@@ -634,8 +660,36 @@ def cmd_grade_picks(args, cfg, store):
                                   current_season(pd.Timestamp.now(tz="UTC")), dc["cache_max_age_hours"],
                                   offline=args.offline), low_memory=False)
     except Exception as e:
-        print(f"snap counts unavailable ({e}): players with no stat line stay void")
+        print(f"snap counts unavailable ({e}): players with no stat line stay in review")
     print(RD.record_text(RD.grade_picks(picks, d["games"], d.get("stats"), snaps)))
+
+
+def cmd_evaluate(args, cfg, store):
+    """Grade the prospective prediction log from nflverse (0 credits) and report accuracy and returns separately."""
+    from . import predlog as PL
+    from .data.nflverse import fetch
+    if not PL.PRED_FILE.exists():
+        print("No prediction log yet: it fills when rundowns are run.")
+        return
+    raw = pd.read_csv(PL.PRED_FILE)
+    max_age = cfg["data"]["odds_max_age_minutes"]
+    specs = PL.load_versions()
+    why = [PL.evidence_class(r, specs[r["version"]], max_age) if r["version"] in specs else "excluded: unknown version"
+           for r in raw.to_dict("records")]
+    excluded = pd.Series([w for w in why if w != "clean"]).value_counts().to_dict()
+    d = PL.prospective(raw, max_age)
+    data = _data(cfg, store, args.offline)
+    snaps = None
+    try:
+        dc = cfg["data"]
+        snaps = pd.read_csv(fetch("snaps", cfg["general"]["raw_dir"], dc["nflverse_base"],
+                                  current_season(pd.Timestamp.now(tz="UTC")), dc["cache_max_age_hours"],
+                                  offline=args.offline), low_memory=False)
+    except Exception as e:
+        print(f"snap counts unavailable ({e}): players with no stat line stay in review")
+    g = PL.grade(d, data["games"], data.get("stats"), snaps)
+    print(PL.report(PL.evaluate(g), int(g["result"].isin(["pending", "review"]).sum()),
+                    int((g["result"] == "void").sum()), excluded))
 
 
 def cmd_report_paper(args, cfg, store):
@@ -705,6 +759,7 @@ def main(argv=None):
                    "game,market,player,side,point,source,date,url,recycled")
     p.add_argument("--no-pull", action="store_true", help="re-render from the last pull (0 credits)")
     sub.add_parser("grade-picks", help="grade saved rundown picks from nflverse (0 credits)")
+    sub.add_parser("evaluate", help="prospective evaluation of frozen model versions from the prediction log (0 credits)")
     args = ap.parse_args(argv)
     setup_logging(args.log)
     cfg = load_config(args.config)
@@ -713,7 +768,8 @@ def main(argv=None):
      "ingest-odds": cmd_ingest, "demo": cmd_demo, "slate": cmd_slate, "parlay": cmd_parlay,
      "settle": cmd_settle, "status": cmd_status, "autopilot": cmd_autopilot,
      "report-paper": cmd_report_paper, "pull-history": cmd_pull_history, "scorecard": cmd_scorecard, "price-prop": cmd_price_prop,
-     "rundown": cmd_rundown, "grade-picks": cmd_grade_picks}[args.cmd](args, cfg, store)
+     "rundown": cmd_rundown, "grade-picks": cmd_grade_picks,
+     "evaluate": cmd_evaluate}[args.cmd](args, cfg, store)
 
 
 if __name__ == "__main__":

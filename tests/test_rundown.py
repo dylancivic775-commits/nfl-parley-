@@ -132,10 +132,11 @@ def test_save_and_grade_picks(tmp_path):
                           {"game_id": GID, "player_display_name": "Zay Flowers", "receptions": 6}])
     snaps = pd.DataFrame([{"game_id": GID, "player": "Omarion Hampton", "offense_snaps": 20}])
     out = RD.grade_picks(picks, games_, stats, snaps)
-    assert list(out["result"]) == ["win", "loss", "void", "win", "win"]   # McConkey no snaps -> void; Hampton 0 -> under wins
+    # McConkey: no stat row and a name never seen in snap counts -> review (missing data is not a void)
+    assert list(out["result"]) == ["win", "loss", "review", "win", "win"]
     assert abs(out["profit"].sum() - (1.01 - 1 + 1 / 1.1 + 100 / 115)) < 1e-9
     txt = RD.record_text(out)
-    assert txt.startswith("Record 3-1-0") and "1 void" in txt
+    assert txt.startswith("Record 3-1-0") and "1 need review" in txt and "0 void" in txt
 
 
 def test_ungraded_game_stays_pending(tmp_path):
@@ -188,16 +189,18 @@ def test_rundown_command_end_to_end(monkeypatch, tmp_path, capsys):
         def run(self, offers): return []
     monkeypatch.setattr(E, "Engine", FakeEngine)
     monkeypatch.setattr(RD, "PICKS_FILE", tmp_path / "picks.csv")
+    from nflbet import predlog as PL
+    monkeypatch.setattr(PL, "PRED_FILE", tmp_path / "pred.csv")
     cli.main(["rundown", "--db", str(tmp_path / "r.sqlite")])
     out = capsys.readouterr().out
     assert "PLAN: 1 game(s), about 11 credits" in out
     assert "=== LAC @ BAL" in out and "MoneyLine injury report, unofficial" in out
     assert "BAL QB Jacoby Brissett confirmed by books' passing lines" in out and "(CHANGE)" in out
     assert "PRICE-GAP BETS:\n  none" in out
-    assert "BEST 5 (ranked; weak ones are listed for completeness, not as value):\n  none:" in out
+    assert "OPINION LIST - best 5 ranked (NOT qualifying bets; see QUALIFYING below; weak ones are not value):\n  none:" in out
     assert "WHAT ANALYSTS ARE SAYING (this week only):\n  not checked" in out
     assert "Flat small stakes, singles only, no parlays." in out
-    assert "saved 0 pick(s)" in out
+    assert "saved 0 new pick(s)" in out
 
     # re-render with this week's analyst picks: no API call at all (0 credits)
     class NoAPI:

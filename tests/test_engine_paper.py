@@ -114,7 +114,7 @@ def test_paper_record_and_settle(cfg, games):
     g2 = games.copy()
     i = g2.index[g2["game_id"] == g.game_id][0]
     g2.loc[i, ["home_score", "away_score", "margin", "total_pts", "played"]] = [24, 21, 3, 45, True]
-    out = paper.settle(store, {"games": g2}, now + pd.Timedelta(days=1))
+    out = paper.settle(store, {"games": g2}, now + pd.Timedelta(days=1), cfg["paper"]["close_window_minutes"])
     assert out["settled"] == 1
     b = store.df("SELECT * FROM paper_bets").iloc[0]
     assert b["result"] == "win" and b["profit"] == pytest.approx(b["stake"] * 1.15)

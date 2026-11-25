@@ -29,16 +29,17 @@ jobs:
           path: first_td_cache.json
           key: first-td-${{ github.run_id }}
           restore-keys: first-td-
-      - name: Find first TD bets and send to Discord
+      # DISCORD DISABLED (Phase 1 reliability, approved 2026-11-23): this legacy script is not validated by the
+      # nflbet engine, so its picks cannot be checked against the hard blockers (DATA, STALE, STARTED, INJURY,
+      # INJURY/ROLE). Fail closed: it prints to the run log only. No webhook secret is passed to it.
+      - name: Find first TD bets (log only; Discord disabled)
         run: >
           python first_td.py
           --boost "$BOOST"
           --stake "$STAKE"
           --cache first_td_cache.json
-          --webhook "$DISCORD_WEBHOOK"
         env:
           ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
-          DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
           BOOST: ${{ inputs.boost }}
           STAKE: ${{ inputs.stake }}
       - name: Save first-TD odds for free re-runs today

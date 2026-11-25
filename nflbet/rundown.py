@@ -27,6 +27,8 @@ import pandas as pd
 from . import odds as O
 from .decision import lineup_gate as LG
 from .decision import market_gap as MG
+from .decision.blockers import (HARD_BLOCKERS, PLAYER_LEVEL, blocked_lines, blocked_players,  # noqa: F401
+                               engine_blockers, line_key as _line_key, screen_flags)
 from .decision.engine import norm_name
 from .teams import ABBR_TO_FULL, to_abbr
 
@@ -40,6 +42,8 @@ MAX_LEANS = 5
 PICKS_FILE = Path("picks/rundown_picks.csv")
 PICK_COLS = ["date", "game", "kickoff", "event_id", "game_id", "label", "market", "player", "side", "point",
              "book", "price", "take_at", "tag", "support"]
+# Engine hard blockers (HARD_BLOCKERS etc.) live in decision/blockers.py: one rule for the card, the
+# prediction log and the workflow's Discord alerts.
 
 
 def _et(ts) -> str:
@@ -164,7 +168,11 @@ def analysts_matching(av: pd.DataFrame, market: str, player: str, side: str, poi
     if av is None or av.empty:
         return []
     x = av[(av["market"] == market) & (av["nm"] == norm_name(player or "")) & (av["side"] == side)]
-    x = x[x["point"].isna() | (x["point"].astype(float) - (float(point) if point is not None else -999)).abs().lt(1e-9)]
+    # same selection AND an explicit matching line: a pick with no line never counts as agreement with a line
+    if point is None or pd.isna(point):
+        x = x[x["point"].isna()]
+    else:
+        x = x[x["point"].notna() & (x["point"].astype(float) - float(point)).abs().lt(1e-9)]
     return sorted({s for lst in x["sources"] for s in lst})
 
 
@@ -278,9 +286,11 @@ def move_toward(history: pd.DataFrame, market: str, player: str, side: str, poin
 def build_leans(cands, offers, gate, history, matchup_teams, event_id, game_id, recent: Dict[str, str],
                 av: Optional[pd.DataFrame] = None):
     """Best 5 for the game, ALWAYS ranked even when support is weak, each labelled strong / moderate / weak support.
-    Pool: model leans inside the 12-pt gate plus any bet 1+ analysts named. Injury and QB drops still apply.
+    Pool: model leans inside the 12-pt gate plus any bet 1+ analysts named. Injury and QB drops still apply, and
+    so do the engine's hard blockers (STALE, STARTED, DATA, INJURY, INJURY/ROLE): analyst support never overrides them.
     Returns (best 5, pass list [(label, reason)])."""
     pool, passed = [], []
+    blocked = blocked_lines(cands, event_id)
     risks_qb = qb_change(gate, event_id, matchup_teams)
     for c in cands:
         if c.event_id != event_id or c.model_prob is None or c.market_prob is None:
@@ -290,6 +300,9 @@ def build_leans(cands, offers, gate, history, matchup_teams, event_id, game_id, 
         gap = c.model_prob - c.market_prob
         if not named and (gap <= 0 or gap > 0.12):
             continue
+        blk = blocked.get(_line_key(c.event_id, c.market, c.player if prop else "", c.selection, c.point))
+        if blk:
+            passed.append((c.label, f"engine blocker: {blk[0]}")); continue
         why = status_drop(gate, event_id, game_id, c.player if prop else "", matchup_teams)
         if why:
             passed.append((c.label, why)); continue
@@ -324,11 +337,15 @@ def build_leans(cands, offers, gate, history, matchup_teams, event_id, game_id, 
     return pool[:MAX_LEANS], passed + [(l.label, f"outside the best 5 ({l.tier})") for l in pool[MAX_LEANS:]]
 
 
-def gap_bets(offers, cfg, now, gate, matchup_teams, event_id, game_id):
+def gap_bets(offers, cfg, now, gate, matchup_teams, event_id, game_id, cands):
+    """Price-gap bets for the card. ``cands`` (the engine's candidates) is required: flags are screened fail-closed
+    by ``decision.blockers.screen_flags`` (exact-line, player-level and game-level engine blockers; no engine
+    candidate = not validated), then by the injury/QB drop. Rejections go to the pass list with their reason."""
     out, passed = [], []
-    for f in MG.find(offers, cfg, now):
-        if f.app not in BOOKS:
-            continue
+    flags = [f for f in MG.find(offers, cfg, now) if f.app in BOOKS]
+    ok, rejected = screen_flags(flags, cands)
+    passed += [(f.label, why) for f, why in rejected]
+    for f in ok:
         prop = f.market.startswith("player_")
         why = status_drop(gate, event_id, game_id, f.player if prop else "", matchup_teams)
         if why:
@@ -387,7 +404,8 @@ def card(g: dict, gate, offers, flags, leans, passed, history, cfg, av: Optional
     L.append("PRICE-GAP BETS:")
     fees, me = cfg["market_gap"].get("fees", {}), cfg["market_gap"]["min_edge_pp"]
     L += [f"  {MG.alert_line(f, me, fees)} | price-gap" for f in flags] or ["  none (no FanDuel/DraftKings price 2+ pts better than fair)"]
-    L.append(f"BEST {MAX_LEANS} (ranked; weak ones are listed for completeness, not as value):")
+    L.append(f"OPINION LIST - best {MAX_LEANS} ranked (NOT qualifying bets; see QUALIFYING below; weak ones are "
+             "not value):")
     if not leans:
         L.append("  none: no bet passed the injury and QB checks with a FanDuel/DraftKings price")
     elif len(leans) < MAX_LEANS:
@@ -411,48 +429,51 @@ def card(g: dict, gate, offers, flags, leans, passed, history, cfg, av: Optional
 
 def save_picks(leans_by_game: List[tuple], flags_by_game: List[tuple], now: pd.Timestamp,
                path: Optional[Path] = None) -> int:
+    """Append shown picks; a pick already saved (same date, event, line, side, book and price) is not saved again."""
     path = Path(path or PICKS_FILE)                  # resolved at call time
     path.parent.mkdir(parents=True, exist_ok=True)
-    new = not path.exists()
-    n = 0
+    date = now.tz_convert("America/New_York").strftime("%Y-%m-%d")
+    key = lambda r: (str(r["date"]), str(r["event_id"]), str(r["market"]), str(r["player"] or ""), str(r["side"]),
+                     "" if r["point"] in (None, "") or pd.isna(r["point"]) else f"{float(r['point']):g}",
+                     str(r["book"]), f"{float(r['price']):g}")
+    have = set()
+    if path.exists():
+        have = {key(r) for r in pd.read_csv(path, dtype=str).fillna("").to_dict("records")}
+    rows = []
+    for g, flags in flags_by_game:
+        for f in flags:
+            rows.append({"date": date, "game": g["label"], "kickoff": str(g["kickoff"]), "event_id": g["eventId"],
+                         "game_id": f.game_id, "label": f.label, "market": f.market, "player": f.player,
+                         "side": f.selection, "point": f.point, "book": f.app, "price": f.price_american,
+                         "take_at": MG.min_price(f.app, f.fair_prob, 0.02, {}), "tag": "price-gap",
+                         "support": "price-gap"})
+    for g, game_id, leans in leans_by_game:
+        for l in leans:
+            rows.append({"date": date, "game": g["label"], "kickoff": str(g["kickoff"]), "event_id": g["eventId"],
+                         "game_id": game_id, "label": l.label, "market": l.market, "player": l.player, "side": l.side,
+                         "point": l.point, "book": l.book, "price": l.price, "take_at": l.take_at, "tag": l.tag,
+                         "support": l.tier})
+    new = [r for r in rows if key(r) not in have]
+    first = not path.exists()
     with open(path, "a", newline="") as fh:
         w = csv.DictWriter(fh, fieldnames=PICK_COLS)
-        if new:
+        if first:
             w.writeheader()
-        date = now.tz_convert("America/New_York").strftime("%Y-%m-%d")
-        for g, flags in flags_by_game:
-            for f in flags:
-                w.writerow({"date": date, "game": g["label"], "kickoff": str(g["kickoff"]), "event_id": g["eventId"],
-                            "game_id": f.game_id, "label": f.label, "market": f.market, "player": f.player,
-                            "side": f.selection, "point": f.point, "book": f.app, "price": f.price_american,
-                            "take_at": MG.min_price(f.app, f.fair_prob, 0.02, {}), "tag": "price-gap",
-                            "support": "price-gap"}); n += 1
-        for g, game_id, leans in leans_by_game:
-            for l in leans:
-                w.writerow({"date": date, "game": g["label"], "kickoff": str(g["kickoff"]), "event_id": g["eventId"],
-                            "game_id": game_id, "label": l.label, "market": l.market, "player": l.player, "side": l.side,
-                            "point": l.point, "book": l.book, "price": l.price, "take_at": l.take_at, "tag": l.tag,
-                            "support": l.tier}); n += 1
-    return n
+        for r in new:
+            w.writerow(r)
+    return len(new)
 
 
 def grade_picks(picks: pd.DataFrame, games: pd.DataFrame, stats: Optional[pd.DataFrame],
                 snaps: Optional[pd.DataFrame]) -> pd.DataFrame:
-    """win / loss / push / void (did not play) / pending, and profit at 1 unit per pick."""
-    from .paper import grade_leg
-    played = set()
-    if snaps is not None and len(snaps):
-        s = snaps[snaps["offense_snaps"].fillna(0) > 0]
-        played = set(zip(s["game_id"], s["player"].map(norm_name)))
+    """win / loss / push / void (non-participation confirmed) / pending / review, and profit at 1 unit per pick."""
+    from .grading import resolve
     res, prof = [], []
     for r in picks.itertuples():
         point = None if pd.isna(r.point) or r.point == "" else float(r.point)
         leg = {"game_id": r.game_id, "market": r.market, "selection": r.side, "point": point,
                "player": "" if pd.isna(r.player) else r.player}
-        g = grade_leg(leg, games, stats)
-        if g == "review":
-            g = O.grade_line(0.0, point, r.side) if (r.game_id, norm_name(leg["player"])) in played else "void"
-        g = g or "pending"
+        g = resolve(leg, games, stats, snaps)
         res.append(g)
         dec = O.american_to_decimal(float(r.price))
         prof.append(dec - 1 if g == O.WIN else -1.0 if g == O.LOSS else 0.0)
@@ -465,7 +486,8 @@ def record_text(graded: pd.DataFrame) -> str:
     done = graded[graded["result"].isin([O.WIN, O.LOSS, O.PUSH])]
     w, l, p = (done["result"] == O.WIN).sum(), (done["result"] == O.LOSS).sum(), (done["result"] == O.PUSH).sum()
     L = [f"Record {w}-{l}-{p}, {done['profit'].sum():+.2f} units at 1 unit each "
-         f"({(graded['result'] == 'pending').sum()} pending, {(graded['result'] == 'void').sum()} void)"]
+         f"({(graded['result'] == 'pending').sum()} pending, {(graded['result'] == 'review').sum()} need review, "
+         f"{(graded['result'] == 'void').sum()} void)"]
     for tag, x in done.groupby("tag"):
         L.append(f"  {tag}: {(x['result'] == O.WIN).sum()}-{(x['result'] == O.LOSS).sum()}, {x['profit'].sum():+.2f} u")
     for r in graded.itertuples():
