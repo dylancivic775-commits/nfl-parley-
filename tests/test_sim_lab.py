@@ -24,11 +24,59 @@ def test_fictional_names_never_collide_with_real_teams():
     assert not any(n.lower() in real or n.split()[-1].lower() in {"chiefs", "bills", "eagles"} for n in L.FICTIONAL_TEAMS)
 
 
+def _imports_sim(path: Path) -> bool:
+    import ast
+    tree = ast.parse(path.read_text())
+    for n in ast.walk(tree):
+        if isinstance(n, ast.Import) and any(a.name.startswith("nflbet.sim") for a in n.names):
+            return True
+        if isinstance(n, ast.ImportFrom):
+            mod = n.module or ""
+            if mod.startswith("nflbet.sim") or (n.level and mod.split(".")[0] == "sim"):
+                return True
+            if (mod == "nflbet" or (n.level and not mod)) and any(a.name == "sim" for a in n.names):
+                return True
+    return False
+
+
 def test_live_modules_never_import_the_simulator():
     for f in (ROOT / "nflbet").rglob("*.py"):
-        if "sim" in f.relative_to(ROOT / "nflbet").parts[:1]:
+        if f.relative_to(ROOT / "nflbet").parts[0] == "sim":
             continue
-        assert "nflbet.sim" not in f.read_text() and "from .sim" not in f.read_text(), f
+        assert not _imports_sim(f), f
+
+
+@pytest.mark.parametrize("src", ["from . import sim", "from ..sim import lab", "from nflbet import sim",
+                                 "import nflbet.sim.lab", "from .sim.lab import run"])
+def test_import_detector_catches_every_form(tmp_path, src):
+    f = tmp_path / "m.py"; f.write_text(src + "\n")
+    assert _imports_sim(f)
+
+
+def test_run_refuses_live_folder():
+    with pytest.raises(ValueError, match="live folder"):
+        L.run(ROOT / "data" / "sim_should_not_exist", seed=1, n_seasons=2)
+    assert not (ROOT / "data" / "sim_should_not_exist").exists()
+
+
+def test_run_leaves_repository_untouched(tmp_path):
+    import subprocess
+    before = subprocess.run(["git", "status", "--porcelain", "--ignored"], cwd=ROOT, capture_output=True,
+                            text=True).stdout
+    L.run(tmp_path / "iso", seed=2, n_seasons=2)
+    after = subprocess.run(["git", "status", "--porcelain", "--ignored"], cwd=ROOT, capture_output=True,
+                           text=True).stdout
+    assert before == after
+
+
+def test_outputs_contain_no_real_team_codes(run):
+    import re
+    from nflbet.models.team_strength import TEAMS
+    out, _ = run
+    pat = re.compile(r"(?<![A-Za-z])(" + "|".join(TEAMS) + r")(?![A-Za-z])")
+    for name in ("predictions.csv", "settled_tickets.csv", "tickets.jsonl", "evaluation.json"):
+        hits = pat.findall((out / name).read_text())
+        assert not hits, (name, hits[:5])
 
 
 @pytest.mark.parametrize("bad", ["data/sim", "reports", "config/x"])

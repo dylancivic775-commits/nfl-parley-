@@ -144,7 +144,7 @@ def simulate(seed: int = 7, n_seasons: int = 4):
                     line = float(np.floor(np.median(sims) + r.normal(0, 9)) + 0.5)
                     att = int(r.negative_binomial(40, 40 / (40 + w.qb_att[t])))
                     yds = int(round(att * w.qb_ypa[t] + r.normal(0, 1) * np.sqrt(max(att, 1)) * 6.5))
-                    qb[side] = dict(player_id=f"QB_{SLOT[FICTIONAL_TEAMS[t]]}", line=line, att=att, yds=yds)
+                    qb[side] = dict(player_id="QB_" + FICTIONAL_TEAMS[t].replace(" ", "_"), line=line, att=att, yds=yds)
                     market.append(dict(game_id=gid, market="passing_yards", player_id=qb[side]["player_id"],
                                        team=FICTIONAL_TEAMS[t], line=line, over=-110, under=-110))
                 games.append(dict(game_id=gid, season=s, week=wk, kickoff=kick,
@@ -315,6 +315,8 @@ def evaluate(st: pd.DataFrame, pr: pd.DataFrame, holdout: int, seed: int) -> dic
             d["tickets"] = dict(n=int(len(t)), wins=int((t.result == "win").sum()),
                                 roi=float(pnl.mean()), roi_ci95=[float(np.percentile(boot, 2.5)),
                                                                  float(np.percentile(boot, 97.5))])
+            d["tickets"]["by_market"] = {mk: dict(n=int(len(g)), roi=float(g.pnl.mean()))
+                                         for mk, g in t.groupby("market")}
         else:
             d["tickets"] = dict(n=0)
         out[split] = d
