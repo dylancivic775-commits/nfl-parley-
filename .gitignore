@@ -14,3 +14,4 @@ first_td_cache.json
 tracker_state.json
 .pytest_cache/
 .venv/
+/sim_lab_runs/
