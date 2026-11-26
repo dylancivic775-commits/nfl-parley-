@@ -30,13 +30,14 @@ import argparse
 import copy
 import hashlib
 import json
+import os
 import subprocess
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-STATE = ROOT / ".claude" / "review"
+STATE = Path(os.environ.get("REVIEW_WORKFLOW_STATE") or ROOT / ".claude" / "review")   # override for tests
 MAX_CYCLES = 3
 WF = "sh scripts/run_py.sh scripts/review_workflow.py"   # works on Windows Git Bash, Linux and macOS
 VERDICTS = {"PASS", "CHANGES REQUIRED", "BLOCKED", "NO DEMONSTRATED MODEL IMPROVEMENT"}

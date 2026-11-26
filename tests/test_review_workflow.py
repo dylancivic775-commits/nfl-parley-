@@ -349,7 +349,7 @@ def test_hook_commands_from_settings_actually_run(tmp_path):
     import subprocess
     root = Path(__file__).resolve().parents[1]
     hooks = json.loads((root / ".claude/settings.json").read_text())["hooks"]
-    env = dict(os.environ, CLAUDE_PROJECT_DIR=str(root))
+    env = dict(os.environ, CLAUDE_PROJECT_DIR=str(root), REVIEW_WORKFLOW_STATE=str(tmp_path / "state"))
     stop = hooks["Stop"][0]["hooks"][0]["command"]
     r = subprocess.run(["sh", "-c", stop], input='{"session_id": "settings-test"}', text=True, env=env,
                        capture_output=True, cwd=tmp_path)
