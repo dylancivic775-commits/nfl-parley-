@@ -181,3 +181,9 @@ def test_agent_step_passes_the_allow_list_explicitly():
     for rule in ('"Bash(sh scripts/run_py.sh:*)"', '"Bash(git add:*)"', '"Bash(git commit:*)"'):
         assert rule in w
     assert "Bash(git push" not in w and "Bash(gh" not in w and "Bash(curl" not in w
+
+
+def test_agent_prompt_requires_foreground_subagents():
+    """Background subagents let the session try to stop mid-review; the Stop hook then escalates a healthy task as
+    stalled (found in the local attempt-2 run). The prompt must require foreground subagents."""
+    assert "run_in_background false" in (ROOT / ".github/workflows/agent-task.yml").read_text()
