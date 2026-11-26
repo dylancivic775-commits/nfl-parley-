@@ -348,10 +348,12 @@ def test_repository_versions_retire_r5_and_freeze_r6():
     assert (r5c["fingerprint"], r5x["fingerprint"]) == ("dd7ec8b88d3eb41d", "9a08b618d3b66424")   # history unchanged
     assert r5c["freeze"] == r5x["freeze"] == "2026-11-19T19:55:00Z" and r5c["retired"] and r5x["retired"]
     r6c, r6x = v["champion:props-v1-raw-r6"], v["challenger:props-v1-temp-e005v1-r6"]
-    assert r6c["role"] == "champion" and r6x["role"] == "challenger" and not r6c.get("retired")
+    assert r6c["role"] == "champion" and r6x["role"] == "challenger"
+    assert r6c["retired"] and r6x["retired"] and r6c["fingerprint"] == "c09953e4ac79a887"   # R7 retired r6, history kept
     assert r6c["temp_a"] is None and r6x["temp_a"] == r5x["temp_a"]                           # same model inputs
     assert pd.Timestamp(r6c["freeze"]) > pd.Timestamp(r5c["freeze"])
     assert sum(s["role"] == "champion" and not s.get("retired") for s in v.values()) == 1
+    assert not v["champion:props-v1-raw-r7"].get("retired")                                  # the single active champion
 
 
 def test_retired_version_does_not_log_but_its_history_still_counts(tmp_path, monkeypatch):

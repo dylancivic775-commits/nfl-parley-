@@ -177,7 +177,14 @@ class Engine:
         self.stats_by_name = {}
         if "stats" in data:
             seasons = sorted(data["stats"]["season"].unique())
-            self.prop_params = P.fit_params(data["stats"], seasons[:-1] if len(seasons) > 1 else seasons)
+            pin = cfg.get("props", {}).get("pinned_params")
+            if pin:     # frozen parameters: the data download no longer moves the model (or its fingerprint)
+                pin_path = Path(pin)
+                if not pin_path.is_absolute():
+                    pin_path = Path(__file__).resolve().parents[2] / pin_path
+                self.prop_params = P.load_params(pin_path)
+            else:
+                self.prop_params = P.fit_params(data["stats"], seasons[:-1] if len(seasons) > 1 else seasons)
             for pid, g in data["stats"].groupby("player_id"):
                 last = g.iloc[-1]
                 self.stats_by_name.setdefault((norm_name(last["player_display_name"]), last["team"]), []).append(g)

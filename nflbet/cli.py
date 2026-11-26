@@ -627,6 +627,7 @@ def _rundown_cards(args, cfg, rs, RD, now, pulled, games=None, hist=None, d=None
         game_rows = PL.rows_for_game(cands, o, gate, av, teams, g["eventId"], gid, now,
                                      getattr(eng, "novig_method", "no-vig"), versions, max_age,
                                      analysts_checked=bool(args.analysts))
+        RD.attach_qualification(leans, game_rows, max_age)
         print(RD.card(g, gate, o, flags, leans, fpass + lpass, hist.get(g["eventId"]), cfg, av, ignored,
                       analysts_checked=bool(args.analysts)))
         print("\n".join(PL.qualifying_lines(game_rows)) + "\n")

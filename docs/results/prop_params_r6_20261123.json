@@ -1,0 +1,154 @@
+{
+ "meta": {
+  "frozen_fingerprint_reproduced": "c09953e4ac79a887 (props-v1-raw-r6)",
+  "note": "tuple keys stored as [position, column] lists",
+  "source": "P.fit_params on the nflverse download of 2026-11-23 20:15 UTC (data/raw), train seasons 2018-2025"
+ },
+ "params": {
+  "game_var": {
+   "passing_yards": 0.0,
+   "receiving_yards": 0.5270763120712328,
+   "rushing_yards": 0.10908365143617872
+  },
+  "nb_k": {
+   "attempts": 11.928622473341628,
+   "carries": 7.691659728058261,
+   "targets": 11.31591564133332
+  },
+  "pos_eff": [
+   [
+    [
+     "QB",
+     "passing_tds"
+    ],
+    0.04478924555562536
+   ],
+   [
+    [
+     "QB",
+     "passing_yards"
+    ],
+    7.134311898430248
+   ],
+   [
+    [
+     "QB",
+     "rushing_yards"
+    ],
+    4.355756181034992
+   ],
+   [
+    [
+     "RB",
+     "receiving_yards"
+    ],
+    5.836151383920166
+   ],
+   [
+    [
+     "RB",
+     "receptions"
+    ],
+    0.7723969120692902
+   ],
+   [
+    [
+     "RB",
+     "rushing_yards"
+    ],
+    4.311022685495556
+   ],
+   [
+    [
+     "TE",
+     "receiving_yards"
+    ],
+    7.35086892092146
+   ],
+   [
+    [
+     "TE",
+     "receptions"
+    ],
+    0.6967870133369257
+   ],
+   [
+    [
+     "WR",
+     "receiving_yards"
+    ],
+    8.002635999166289
+   ],
+   [
+    [
+     "WR",
+     "receptions"
+    ],
+    0.6317202653163813
+   ],
+   [
+    [
+     "WR",
+     "rushing_yards"
+    ],
+    5.894152923538231
+   ]
+  ],
+  "pos_opp": [
+   [
+    [
+     "QB",
+     "attempts"
+    ],
+    32.912062073830235
+   ],
+   [
+    [
+     "QB",
+     "carries"
+    ],
+    7.391437308868501
+   ],
+   [
+    [
+     "RB",
+     "carries"
+    ],
+    12.40991057029761
+   ],
+   [
+    [
+     "RB",
+     "targets"
+    ],
+    3.8752849234776945
+   ],
+   [
+    [
+     "TE",
+     "targets"
+    ],
+    4.5177387267904505
+   ],
+   [
+    [
+     "WR",
+     "carries"
+    ],
+    6.482758620689655
+   ],
+   [
+    [
+     "WR",
+     "targets"
+    ],
+    5.733687736673463
+   ]
+  ],
+  "unit_var": {
+   "passing_yards": 87.88077905756113,
+   "receiving_yards": 89.34754052718293,
+   "rushing_yards": 38.147585184243376
+  }
+ }
+}
