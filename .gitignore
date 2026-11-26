@@ -14,4 +14,5 @@ first_td_cache.json
 tracker_state.json
 .pytest_cache/
 .venv/
+.claude/review/unregistered.json
 /sim_lab_runs/

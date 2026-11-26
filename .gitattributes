@@ -1,0 +1,2 @@
+# Shell launcher used by the agent hooks must stay LF (Git Bash on Windows).
+*.sh text eol=lf
