@@ -25,6 +25,9 @@ RULES = [
     (r"\bgit\s+push\b[^|;&]*(--force\b|\s-f\b)", "force-push is not allowed"),
     (r"\bgh\s+pr\s+merge\b", "merging PRs requires the user's approval"),
     (r"\b(cat|less|more|head|tail|type)\b[^|;&]*(\.env\b|secrets?\.toml)", "would print a secrets file"),
+    (r"(^|[;&|]\s*)(printenv|env|set|export\s+-p|declare\s+-x)\s*($|[;&|>])", "would dump environment variables (secrets)"),
+    (r"\$\{?(ANTHROPIC_API_KEY|CLAUDE_CODE_OAUTH_TOKEN|GH_TOKEN|GITHUB_TOKEN|ODDS_API_KEY|THE_ODDS_API_KEY|MONEYLINE_API_KEY|SPORTRADAR_API_KEY|DISCORD_WEBHOOK)", "would expose a credential variable"),
+    (r"/proc/[^ ]*/environ", "would read process environment (secrets)"),
 ]
 
 

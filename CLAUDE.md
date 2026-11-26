@@ -8,7 +8,8 @@ On-demand NFL betting research for fun, paper analysis only. See `RUNDOWN.md` an
 - **Merging:** no merging to `main` without the user's explicit approval.
 - **Spending:** no MoneyLine credits beyond what the user asked for. State the cost first: 1 + 10 per game, cap
   60, 150-credit reserve. No purchases, and no paid data or API calls.
-- **Scheduling:** no scheduled jobs. GitHub workflows are manual-only.
+- **Scheduling:** no scheduled jobs. GitHub workflows are manual-only, except `agent-task.yml`, which runs only when
+  the repository owner labels their own issue `agent-task` (see `docs/AGENT_CLOUD.md`).
 - **Secrets:** never commit keys, `.env` files, credentials or large datasets.
 - **Unchanged without approval:**
   - the 12-pt gate;
