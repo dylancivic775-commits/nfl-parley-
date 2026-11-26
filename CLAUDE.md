@@ -19,26 +19,43 @@ On-demand NFL betting research for fun, paper analysis only. See `RUNDOWN.md` an
 - **Versions:** prediction-log versions are fingerprint-frozen (`nflbet/frozen_versions.json`). Any model,
   decision, config or parameter change needs a new frozen version.
 
-## Implementer / independent reviewer workflow (every substantive change: code, config, workflows, math, gates, grading, data)
+## Implementer / independent reviewer workflow (every substantive change)
 Coordinator = the main session. Roles: `.claude/agents/implementer.md` and `.claude/agents/independent-reviewer.md`.
-State and history: `.claude/review/` (see `.claude/review/README.md`). Driver: `scripts/review_workflow.py`.
+State: `.claude/review/` (see its README). Driver: `scripts/review_workflow.py`.
 
-1. **Register the task.** Write the user's requirements verbatim to a file, then run
-   `python scripts/review_workflow.py start <id> --title ... --requirements <file>`.
-2. **Implement.** The implementer subagent builds the change on a non-main branch, runs the checks, and records a
-   handoff (`... handoff <id> --file <handoff.md>`). The task becomes `awaiting_review`.
-3. **Review.** Run the `independent-reviewer` subagent on the task id and base commit, never with the chat history.
-   It reads the requirements, the diff and the results itself, and runs verification. Record its JSON verbatim:
-   `... review <id> --verdict "<VERDICT>" --file <review.json>`.
-4. **Route findings back.** On CHANGES REQUIRED, send the open findings to the implementer subagent. It corrects
-   them and hands off again, answering every finding id. Repeat from step 3.
-5. **Stop.**
-   - At most **3** correction-and-review cycles; the script escalates the task automatically.
-   - A task the Stop hook prompts twice without progress is escalated as stalled.
-   - Escalated, BLOCKED and NO DEMONSTRATED MODEL IMPROVEMENT tasks are reported to the user, not looped.
-6. **Automatic enforcement.** The `Stop` hook (`.claude/settings.json`) will not let the session end while a task
-   is `awaiting_review` or `changes_required`; it tells the session what to run next. The `PreToolUse` guard blocks
-   paid odds pulls, pushes or merges to main, and secret printing, for every agent.
-7. **Never** weaken acceptance criteria, edit expected results to match behaviour, tune on held-out data, merge
-   into main or spend credits without the user's approval.
-8. Report the verdicts, findings, resolutions and anything unresolved from the task record, not from memory.
+1. **Register (enforced).** The Stop hook compares the branch with `main`, covering both committed and uncommitted files except
+   `.claude/review/`. If any substantive file changed since the last reviewed commit, the session cannot end until
+   the work is registered, handed off and reviewed. To register, write the user's requirements verbatim to `review_requests/<ID>.md`, then run
+   `sh scripts/run_py.sh scripts/review_workflow.py start <id> --title ... --requirements <file>`.
+2. **Implement.** The `implementer` subagent works on a non-main branch, commits, runs
+   `sh scripts/run_py.sh -m pytest -q -p no:cacheprovider`, then runs `... handoff <id> --file <handoff.md>`.
+3. **Review.** The `independent-reviewer` subagent gets the task id and base commit only, never the chat
+   history. Record its JSON with `... review <id> --verdict "<VERDICT>" --file <review.json>`.
+4. **Route.** On CHANGES REQUIRED, send the open findings to the `implementer`, which must answer every finding id.
+   Then review again.
+5. **Limits and cost controls:**
+   - at most 3 correction cycles (at most 4 reviewer runs and 3 implementer runs per task), then automatic escalation;
+   - a task stalled for 2 Stop-hook prompts is escalated;
+   - subagents run on `sonnet` with `maxTurns` 40 (implementer) and 30 (reviewer);
+   - a headless run must pass `--max-budget-usd` and `--max-turns`.
+6. **Enforcement.** The `Stop` hook will not let a session end while a task is `awaiting_review` or
+   `changes_required`, or while substantive changes have no reviewed task. A PASS is rejected while any earlier
+   critical or high finding is still open, unless the reviewer explicitly resolves it. Severity is case-normalised,
+   and re-raising a finding never lowers it. An escalated, BLOCKED or NO DEMONSTRATED task still covers its
+   commit, because those are reported to the user rather than looped. If no `main` ref exists, the hook reports
+   that it cannot check. The `PreToolUse` guard blocks odds fetches, Discord posts, pushes or merges to main, and
+   printing secrets.
+7. **Report** verdicts, findings and unresolved items from the task record. Escalated, BLOCKED and NO
+   DEMONSTRATED MODEL IMPROVEMENT tasks go to the user.
+
+## Agent permissions (`.claude/settings.json`)
+- **Allowed without a prompt:**
+  - the workflow script and pytest, through `sh scripts/run_py.sh`;
+  - `git status/diff/log/show/rev-parse/add/commit`;
+  - `mkdir -p review_requests`;
+  - file edits inside the project (`acceptEdits`).
+- **Denied:** reading `.env*` and `config/local.toml`, and `gh pr merge`.
+- **Asks you first:** everything else, including `git push`, network tools and any new command. The guard
+  (`scripts/guard_commands.py`) still blocks MoneyLine and Odds API pulls (`rundown` without `--no-pull`/`--dry-run`, `ingest-odds`,
+  `pull-history`, `autopilot`), pushes or merges to `main`,
+  force-pushes and printing secrets, even when you approve them.

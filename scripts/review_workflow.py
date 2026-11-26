@@ -27,6 +27,7 @@ Limits (enforced here, not just written down)
 from __future__ import annotations
 
 import argparse
+import copy
 import hashlib
 import json
 import subprocess
@@ -37,6 +38,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 STATE = ROOT / ".claude" / "review"
 MAX_CYCLES = 3
+WF = "sh scripts/run_py.sh scripts/review_workflow.py"   # works on Windows Git Bash, Linux and macOS
 VERDICTS = {"PASS", "CHANGES REQUIRED", "BLOCKED", "NO DEMONSTRATED MODEL IMPROVEMENT"}
 SEVERITIES = {"critical", "high", "medium", "low"}
 FINDING_FIELDS = ("id", "severity", "location", "explanation", "correction", "verification")
@@ -124,6 +126,14 @@ def cmd_handoff(a, root=None):
     print(f"task {a.id}: handoff recorded -> awaiting_review (cycle {t['cycle']})")
 
 
+BLOCKING = ("critical", "high")
+RANK = {"low": 0, "medium": 1, "high": 2, "critical": 3}
+
+
+def sev(f: dict) -> str:
+    return str(f.get("severity", "")).strip().lower()
+
+
 def validate_review(verdict: str, review: dict) -> list:
     errs = []
     if verdict not in VERDICTS:
@@ -133,11 +143,11 @@ def validate_review(verdict: str, review: dict) -> list:
         miss = [k for k in FINDING_FIELDS if not str(f.get(k, "")).strip()]
         if miss:
             errs.append(f"finding {i}: missing {miss}")
-        if str(f.get("severity", "")).lower() not in SEVERITIES:
+        if sev(f) not in SEVERITIES:
             errs.append(f"finding {i}: severity must be one of {sorted(SEVERITIES)}")
     if verdict == "CHANGES REQUIRED" and not findings:
         errs.append("CHANGES REQUIRED needs at least one actionable finding")
-    if verdict == "PASS" and any(str(f.get("severity")).lower() in ("critical", "high") for f in findings):
+    if verdict == "PASS" and any(sev(f) in BLOCKING for f in findings):
         errs.append("PASS cannot carry an open critical/high finding")
     if not review.get("evidence_checked"):
         errs.append("review must list evidence_checked (what the reviewer actually examined)")
@@ -155,17 +165,34 @@ def cmd_review(a, root=None):
     if errs:
         raise SystemExit("invalid review: " + "; ".join(errs))
     resolved = review.get("resolved", [])
+    open_ids = {f["id"] for f in open_findings(t)}
+    unknown = [r for r in resolved if r not in open_ids]
+    if unknown:
+        raise SystemExit(f"invalid review: resolved ids {unknown} are not open findings of task {a.id}")
+    t = copy.deepcopy(t)                                     # nothing is saved unless the whole review is valid
     for f in t["findings"]:
         if f["status"] == "open" and f["id"] in resolved:
             f.update(status="resolved", resolved_cycle=t["cycle"], resolved_at=now())
+    both = sorted(set(resolved) & {f["id"] for f in review.get("findings", [])})
+    if both:
+        raise SystemExit(f"invalid review: {both} are both resolved and re-raised")
     known = {f["id"] for f in t["findings"]}
     for f in review.get("findings", []):
+        stored = {**{k: f[k] for k in FINDING_FIELDS}, "severity": sev(f)}
         if f["id"] in known:
             for g in t["findings"]:
                 if g["id"] == f["id"]:
-                    g.update(status="open", **{k: f[k] for k in FINDING_FIELDS})
+                    old_sev = sev(g)
+                    g.update(status="open", **stored)
+                    if RANK.get(old_sev, 0) > RANK[stored["severity"]]:
+                        g["severity"] = old_sev        # a re-raise never silently downgrades; resolve it instead
         else:
-            t["findings"].append({**{k: f[k] for k in FINDING_FIELDS}, "status": "open", "raised_cycle": t["cycle"]})
+            t["findings"].append({**stored, "status": "open", "raised_cycle": t["cycle"]})
+    if a.verdict == "PASS":
+        blocking = [f["id"] for f in open_findings(t) if sev(f) in BLOCKING]
+        if blocking:
+            raise SystemExit(f"invalid review: PASS while critical/high findings {blocking} remain open; the "
+                             f"reviewer must verify and list them in 'resolved', or return CHANGES REQUIRED")
     t["reviews"].append({"at": now(), "cycle": t["cycle"], "verdict": a.verdict, **review})
     if a.verdict == "CHANGES REQUIRED":
         t["cycle"] += 1
@@ -187,13 +214,11 @@ def next_action(t: dict) -> str:
     if s == "awaiting_review":
         return (f"Run the independent-reviewer subagent on task {t['id']} (cycle {t['cycle'] + 1}/{MAX_CYCLES}). Give it "
                 f".claude/review/tasks/{t['id']}.json (requirements + latest handoff) and the actual diff against "
-                f"{t['base'][:10]}; it must inspect code/results itself. Record its result with: python "
-                f"scripts/review_workflow.py review {t['id']} --verdict ... --file <review.json>")
+                f"{t['base'][:10]}; it must inspect code/results itself. Record its result with: {WF} review {t['id']} --verdict ... --file <review.json>")
     if s == "changes_required":
         ids = ", ".join(f["id"] for f in open_findings(t))
         return (f"Route the reviewer's findings ({ids}) for task {t['id']} to the implementer subagent. It must fix "
-                f"them (or dispute with evidence), re-run checks, and hand off again with: python "
-                f"scripts/review_workflow.py handoff {t['id']} --file <handoff.md> (answer every finding id).")
+                f"them (or dispute with evidence), re-run checks, and hand off again with: {WF} handoff {t['id']} --file <handoff.md> (answer every finding id).")
     if s == "implementing":
         return f"Task {t['id']} is being implemented; hand off when the implementation task is complete."
     return f"Task {t['id']} is {s}; report it to the user (no further automatic action)."
@@ -202,24 +227,94 @@ def next_action(t: dict) -> str:
 def cmd_status(a, root=None):
     ts = [load(a.id, root)] if a.id else [json.loads(p.read_text()) for p in sorted(tasks_dir(root).glob("*.json"))]
     for t in ts:
-        print(f"{t['id']}: {t['state']} cycle {t['cycle']}/{MAX_CYCLES} open findings "
+        label = "APPROVED" if t["state"] == "passed" else ("NOT APPROVED - needs your decision"
+                                                            if t["state"] in TERMINAL else "in progress")
+        print(f"{t['id']}: {t['state']} [{label}] cycle {t['cycle']}/{MAX_CYCLES} open findings "
               f"{[f['id'] for f in open_findings(t)]}\n  next: {next_action(t)}")
+    if not a.id:
+        msg = unregistered_work(ts)
+        if msg:
+            print("UNREGISTERED WORK [NOT APPROVED]: " + msg)
     if not ts:
         print("no tasks")
 
 
-def stop_check(stdin_text: str, root=None) -> tuple:
+EXEMPT = (".claude/review/", "review_requests/")  # workflow state and verbatim user requests
+
+
+def _git_in(repo, *a, strip=True) -> str:
+    try:
+        out = subprocess.run(["git", *a], cwd=repo, capture_output=True, text=True, timeout=30).stdout
+        return out.strip() if strip else out
+    except Exception:
+        return ""
+
+
+def changed_files(repo=None) -> tuple:
+    """(head, committed-or-uncommitted substantive files on this branch vs main, uncommitted files)."""
+    repo = repo or ROOT
+    head = _git_in(repo, "rev-parse", "HEAD")
+    base = ""
+    for ref in ("origin/main", "main", "origin/master", "master"):
+        base = _git_in(repo, "merge-base", "HEAD", ref)
+        if base:
+            break
+    if base:
+        committed = _git_in(repo, "-c", "core.quotepath=off", "diff", "--name-only", base, "HEAD").splitlines()
+    else:                                                    # cannot compare with main: never silently pass
+        committed = ["(no main/master ref found: branch changes cannot be checked; fetch main or register the work)"]
+    dirty, parts = [], _git_in(repo, "status", "--porcelain", "-z", "--untracked-files=all", strip=False).split("\0")
+    i = 0
+    while i < len(parts):
+        entry = parts[i]
+        if len(entry) > 3:
+            dirty.append(entry[3:])
+            if entry[0] in "RC" and i + 1 < len(parts):    # rename/copy: next field is the original path
+                i += 1
+                dirty.append(parts[i])
+        i += 1
+    keep = lambda fs: sorted({f for f in fs if f and not f.startswith(EXEMPT)})
+    return head, keep(committed + dirty), keep(dirty)
+
+
+def unregistered_work(tasks: list, repo=None) -> str:
+    """Instruction for substantive changes that no reviewed task covers, or "" when none."""
+    head, changed, dirty = changed_files(repo)
+    if not changed:
+        return ""
+    for t in tasks:
+        if t["state"] in TERMINAL and t["handoffs"] and not dirty:
+            reviewed = t["handoffs"][-1]["head"]
+            if not reviewed or (reviewed != head and subprocess.run(
+                    ["git", "merge-base", "--is-ancestor", reviewed, "HEAD"], cwd=repo or ROOT,
+                    capture_output=True).returncode != 0):
+                continue                                     # reviewed commit is not in this history: no cover
+            since = _git_in(repo, "diff", "--name-only", reviewed, "HEAD").splitlines() if reviewed != head else []
+            if not [f for f in since if f and not f.startswith(EXEMPT)]:
+                return ""                                    # nothing substantive changed since the reviewed commit
+    active = [t for t in tasks if t["state"] == "implementing"]
+    files = ", ".join(changed[:8]) + (" ..." if len(changed) > 8 else "")
+    if active:
+        return (f"Task {active[0]['id']} has unreviewed changes ({files}). Commit them and hand off with: {WF} handoff {active[0]['id']} --file <handoff.md>")
+    return ("Unregistered substantive changes on this branch with no reviewed task at HEAD "
+            f"{head[:10]}: {files}. Register them: write the user's request verbatim to review_requests/<ID>.md, "
+            f"run {WF} start <ID> --title <title> --requirements review_requests/<ID>.md, then use the "
+            "implementer to commit and hand off.")
+
+
+def stop_check(stdin_text: str, root=None, repo=None) -> tuple:
     """(exit_code, message). 2 = block ending the session and tell Claude what to do; 0 = allow."""
     try:
         data = json.loads(stdin_text or "{}")
     except ValueError:
         data = {}
-    due = []
+    due, tasks = [], []
     for p in sorted(tasks_dir(root).glob("*.json")):
         t = json.loads(p.read_text(encoding="utf-8"))
+        tasks.append(t)
         if t["state"] not in ("awaiting_review", "changes_required"):
             continue
-        key = f"{t['state']}:{t['cycle']}:{len(t['handoffs'])}:{len(t['reviews'])}"
+        key = f"{data.get('session_id', '')}:{t['state']}:{t['cycle']}:{len(t['handoffs'])}:{len(t['reviews'])}"
         n = t.setdefault("hook_blocks", {}).get(key, 0)
         if n >= 2:                                         # asked twice, nothing moved: stalled -> escalate
             t["state"] = "escalated"
@@ -230,6 +325,22 @@ def stop_check(stdin_text: str, root=None) -> tuple:
         t["hook_blocks"][key] = n + 1
         save(t, root)
         due.append(next_action(t))
+    if not due:
+        msg = unregistered_work(tasks, repo)
+        if msg:
+            sp = Path(root or STATE) / "unregistered.json"
+            st = json.loads(sp.read_text(encoding="utf-8")) if sp.exists() else {}
+            key = hashlib.sha256((str(data.get("session_id", "")) + msg).encode()).hexdigest()[:16]
+            if st.get(key, 0) >= 2:                        # same unregistered work, asked twice: report, stop
+                if st.get(key) == 2:
+                    log({"event": "unregistered_escalated", "detail": msg[:300]}, root)
+                    st[key] = 3
+                    sp.write_text(json.dumps(st), encoding="utf-8")
+                return 0, ""
+            st[key] = st.get(key, 0) + 1
+            sp.parent.mkdir(parents=True, exist_ok=True)
+            sp.write_text(json.dumps(st), encoding="utf-8")
+            due.append(msg)
     if not due:
         return 0, ""
     return 2, "Review workflow: work is due before stopping.\n- " + "\n- ".join(due)
