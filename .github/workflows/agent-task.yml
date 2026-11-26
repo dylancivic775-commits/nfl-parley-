@@ -1,0 +1,122 @@
+name: Agent task (issue queue)
+# Runs the implementer / independent-reviewer agent for ONE issue at a time when the repository owner labels an
+# issue `agent-task` (e.g. from the GitHub mobile app). The Claude step has no GitHub credentials: it can only edit
+# and commit locally. scripts/agent_ci.py pushes ONLY agent/issue-N, opens a PR and comments; nothing merges.
+on:
+  issues:
+    types: [labeled]
+  workflow_dispatch:
+    inputs:
+      issue:
+        description: Issue number to run or resume
+        required: true
+
+permissions:
+  contents: write        # push agent/issue-N only (done by agent_ci.py, never by Claude)
+  issues: write          # labels and comments
+  pull-requests: write   # open (never merge) the result PR
+  actions: write         # dispatch the next queued issue / a resume
+
+concurrency:
+  group: agent-${{ github.repository }}   # one agent run per repository; later tasks wait in the label queue
+  cancel-in-progress: false
+
+jobs:
+  run:
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.actor == github.repository_owner) ||
+      (github.event_name == 'issues' && github.event.label.name == 'agent-task' &&
+       github.actor == github.repository_owner && github.event.issue.user.login == github.repository_owner)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      ISSUE: ${{ github.event.issue.number || inputs.issue }}
+      OWNER: ${{ github.repository_owner }}
+      GH_TOKEN: ${{ github.token }}
+      AGENT_MAX_ATTEMPTS: ${{ vars.AGENT_MAX_ATTEMPTS || '2' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false      # Claude must not find a usable GitHub token in .git/config
+
+      - name: Check the agent is configured
+        id: cfg
+        env:
+          HAS_KEY: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN != '' || secrets.ANTHROPIC_API_KEY != '' }}
+        run: |
+          if [ "$HAS_KEY" != "true" ]; then
+            gh issue comment "$ISSUE" --body "@$OWNER The agent is not configured yet: add the CLAUDE_CODE_OAUTH_TOKEN (or ANTHROPIC_API_KEY) repository secret. Nothing was run." || true
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Set up Python and the project venv
+        if: steps.cfg.outputs.ok == 'true'
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install project dependencies
+        if: steps.cfg.outputs.ok == 'true'
+        run: |
+          python -m venv .venv
+          .venv/bin/python -m pip install -q -r requirements.txt pytest
+
+      - name: Prepare task (authorise, branch, register)
+        id: prep
+        if: steps.cfg.outputs.ok == 'true'
+        run: |
+          git config user.name "nfl-agent[bot]"
+          git config user.email "nfl-agent@users.noreply.github.com"
+          python scripts/agent_ci.py prepare --issue "$ISSUE"
+
+      - name: Install Claude Code
+        if: steps.prep.outputs.proceed == 'true'
+        run: npm install -g @anthropic-ai/claude-code@2.1.332
+
+      - name: Run the agent (no GitHub credentials)
+        id: agent
+        if: steps.prep.outputs.proceed == 'true'
+        timeout-minutes: 45
+        env:
+          GH_TOKEN: ""
+          GITHUB_TOKEN: ""
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          MAX_USD: ${{ vars.AGENT_MAX_USD || '5' }}
+          MAX_TURNS: ${{ vars.AGENT_MAX_TURNS || '120' }}
+        run: |
+          set +e
+          claude -p "You are running unattended in GitHub Actions for GitHub issue #$ISSUE. The repository owner's request is in review_requests/ISSUE-$ISSUE.md (verbatim) and is registered as task ISSUE-$ISSUE. If the task already has handoffs or reviews, continue it from its current state. Follow CLAUDE.md exactly: use the implementer subagent to implement on the current branch and commit, record the handoff, run the independent-reviewer subagent, record its verdict, route findings back, and repeat until the task is passed, escalated, blocked or no_model_improvement. Never push, merge, spend API credits or post to Discord. If the request is unsafe, outside this repository's purpose or against CLAUDE.md, do not implement it: write the reason to review_requests/ISSUE-$ISSUE.refusal.md and stop." \
+            --model sonnet --permission-mode acceptEdits \
+            --allowedTools Read Grep Glob Edit Write Agent "Bash(ls:*)" "Bash(cat:*)" \
+            --max-turns "$MAX_TURNS" --max-budget-usd "$MAX_USD" \
+            --output-format stream-json --verbose > "$RUNNER_TEMP/agent.jsonl" 2> "$RUNNER_TEMP/agent.err"
+          code=$?
+          echo "exit=$code" >> "$GITHUB_OUTPUT"
+          python - "$RUNNER_TEMP/agent.jsonl" <<'PY'
+          import json, sys
+          for line in open(sys.argv[1]):
+              try:
+                  e = json.loads(line)
+              except ValueError:
+                  continue
+              if e.get("type") == "result":
+                  print(f"agent result: {e.get('subtype')} turns={e.get('num_turns')} cost_usd={e.get('total_cost_usd')}")
+          PY
+          exit 0
+
+      - name: Finalize (push agent branch, PR, notify, next task)
+        if: always() && steps.prep.outputs.proceed == 'true'
+        env:
+          SECRET_VALUES: |
+            ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+            ${{ secrets.ANTHROPIC_API_KEY }}
+            ${{ github.token }}
+        run: python scripts/agent_ci.py finalize --issue "$ISSUE" --claude-exit "${{ steps.agent.outputs.exit || 1 }}"
+
+      - name: Dispatch the next queued task
+        if: always() && steps.prep.outputs.proceed != 'true' && steps.cfg.outputs.ok == 'true'
+        run: python scripts/agent_ci.py next
