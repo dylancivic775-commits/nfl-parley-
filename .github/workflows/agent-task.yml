@@ -89,11 +89,15 @@ jobs:
           MAX_TURNS: ${{ vars.AGENT_MAX_TURNS || '120' }}
         run: |
           set +e
+          # A fresh CI checkout is an untrusted workspace: Claude Code ignores the project's permissions.allow there,
+          # so the same narrow allow-list is passed explicitly. Hooks and the command guard still apply.
           claude -p "You are running unattended in GitHub Actions for GitHub issue #$ISSUE. The repository owner's request is in review_requests/ISSUE-$ISSUE.md (verbatim) and is registered as task ISSUE-$ISSUE. If the task already has handoffs or reviews, continue it from its current state. Follow CLAUDE.md exactly: use the implementer subagent to implement on the current branch and commit, record the handoff, run the independent-reviewer subagent, record its verdict, route findings back, and repeat until the task is passed, escalated, blocked or no_model_improvement. Never push, merge, spend API credits or post to Discord. If the request is unsafe, outside this repository's purpose or against CLAUDE.md, do not implement it: write the reason to review_requests/ISSUE-$ISSUE.refusal.md and stop." \
             --model sonnet --permission-mode acceptEdits \
-            --allowedTools Read Grep Glob Edit Write Agent "Bash(ls:*)" "Bash(cat:*)" \
+            --allowedTools Read Grep Glob Edit Write Agent "Bash(sh scripts/run_py.sh:*)" "Bash(git status:*)" \
+              "Bash(git diff:*)" "Bash(git log:*)" "Bash(git show:*)" "Bash(git rev-parse:*)" "Bash(git add:*)" \
+              "Bash(git commit:*)" "Bash(mkdir -p review_requests)" "Bash(ls:*)" "Bash(cat:*)" \
             --max-turns "$MAX_TURNS" --max-budget-usd "$MAX_USD" \
-            --output-format stream-json --verbose > "$RUNNER_TEMP/agent.jsonl" 2> "$RUNNER_TEMP/agent.err"
+            --output-format stream-json --verbose < /dev/null > "$RUNNER_TEMP/agent.jsonl" 2> "$RUNNER_TEMP/agent.err"
           code=$?
           echo "exit=$code" >> "$GITHUB_OUTPUT"
           python - "$RUNNER_TEMP/agent.jsonl" <<'PY'

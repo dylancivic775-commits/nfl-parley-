@@ -161,15 +161,23 @@ def test_refusal_is_reported(env):
 
 
 def test_workflow_file_limits_and_isolation():
-    import yaml
-    w = yaml.safe_load((ROOT / ".github/workflows/agent-task.yml").read_text())
-    job = w["jobs"]["run"]
-    assert w["concurrency"]["cancel-in-progress"] is False and job["timeout-minutes"] <= 60
-    assert "github.repository_owner" in job["if"]
-    steps = {s.get("name", ""): s for s in job["steps"]}
-    agent = steps["Run the agent (no GitHub credentials)"]
-    assert agent["env"]["GH_TOKEN"] == "" and agent["env"]["GITHUB_TOKEN"] == ""
-    assert "--max-budget-usd" in agent["run"] and "--max-turns" in agent["run"] and agent["timeout-minutes"] <= 45
-    assert job["steps"][0]["with"]["persist-credentials"] is False
-    assert "dangerously" not in agent["run"] and "bypassPermissions" not in agent["run"]
-    assert set(w["permissions"]) == {"contents", "issues", "pull-requests", "actions"}
+    import re
+    w = (ROOT / ".github/workflows/agent-task.yml").read_text()
+    agent = w[w.index("- name: Run the agent (no GitHub credentials)"):w.index("- name: Finalize")]
+    assert "cancel-in-progress: false" in w and int(re.search(r"^    timeout-minutes: (\d+)", w, re.M).group(1)) <= 60
+    assert "github.actor == github.repository_owner" in w and "github.event.issue.user.login == github.repository_owner" in w
+    assert 'GH_TOKEN: ""' in agent and 'GITHUB_TOKEN: ""' in agent and "timeout-minutes: 45" in agent
+    assert "--max-budget-usd" in agent and "--max-turns" in agent
+    assert "persist-credentials: false" in w
+    assert "dangerously" not in w and "bypassPermissions" not in w and "pr merge" not in w
+    perms = w[w.index("permissions:"):w.index("concurrency:")]
+    assert re.findall(r"^  ([a-z-]+):", perms, re.M) == ["contents", "issues", "pull-requests", "actions"]
+
+
+def test_agent_step_passes_the_allow_list_explicitly():
+    """Fresh CI checkouts are untrusted workspaces, where project permissions.allow is ignored (found in the
+    local end-to-end run): the workflow must pass the narrow list itself, or the implementer cannot commit or test."""
+    w = (ROOT / ".github/workflows/agent-task.yml").read_text()
+    for rule in ('"Bash(sh scripts/run_py.sh:*)"', '"Bash(git add:*)"', '"Bash(git commit:*)"'):
+        assert rule in w
+    assert "Bash(git push" not in w and "Bash(gh" not in w and "Bash(curl" not in w
