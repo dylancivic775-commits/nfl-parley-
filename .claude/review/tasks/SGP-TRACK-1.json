@@ -10,8 +10,10 @@
       "id": "F1",
       "location": "nflbet/sgp_track/analysis.py:_alt_rows; docs/research/sgp_track_results.md section (a)",
       "raised_cycle": 0,
+      "resolved_at": "2026-11-26T21:32:23Z",
+      "resolved_cycle": 1,
       "severity": "medium",
-      "status": "open",
+      "status": "resolved",
       "verification": "sh scripts/run_py.sh -m nflbet.sgp_track analyze; pytest"
     }
   ],
@@ -71,8 +73,30 @@
       "resolved": [],
       "summary": "Isolated and tested (396 pass; analyze output reproduces doc). Alt-line evaluation filters rows on same-game volume, a post-game selection that biases calibration; doc overstates calibration.",
       "verdict": "CHANGES REQUIRED"
+    },
+    {
+      "at": "2026-11-26T21:32:23Z",
+      "commands_run": [
+        "pytest: 397 passed",
+        "python -m nflbet.sgp_track analyze"
+      ],
+      "cycle": 1,
+      "evidence_checked": [
+        "git diff d18b48a HEAD (nflbet, docs, tests)",
+        "analyze output vs doc section (a)"
+      ],
+      "findings": [],
+      "not_checked": [
+        "(b)/(c) not re-run this cycle (unchanged since cycle 0)",
+        "row dependence in CIs not quantified (disclosed)"
+      ],
+      "resolved": [
+        "F1"
+      ],
+      "summary": "F1 fixed: _alt_rows selects on trailing-6 volume (shifted), no same-game volume; new test covers both directions; section (a) matches re-run; 397 passed.",
+      "verdict": "PASS"
     }
   ],
-  "state": "awaiting_review",
+  "state": "passed",
   "title": "Separate research track for game-script alt-line parlays"
 }
