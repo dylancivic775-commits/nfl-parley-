@@ -1,0 +1,59 @@
+{
+  "base": "3bcb24674a6c6d9a5ffa5d5963e4cc26990cf9ee",
+  "branch": "claude/pin-params-r7",
+  "created": "2026-11-26T18:10:57Z",
+  "cycle": 0,
+  "findings": [],
+  "handoffs": [
+    {
+      "at": "2026-11-26T18:15:05Z",
+      "cycle": 0,
+      "diffstat": ".claude/review/log.jsonl                  |   1 +\n config/default.toml                       |   3 +\n docs/results/prop_params_r6_20261123.json | 154 ++++++++++++++++++++++++++++++\n nflbet/cli.py                             |   1 +\n nflbet/decision/engine.py                 |   9 +-\n nflbet/frozen_versions.json               |  24 ++++-\n nflbet/models/props.py                    |  28 ++++++\n nflbet/rundown.py                         |  54 ++++++++++-\n tests/test_phase1_reliability.py          |   4 +-\n tests/test_pinned_params_ev.py            | 151 +++++++++++++++++++++++++++++\n 10 files changed, 424 insertions(+), 5 deletions(-)",
+      "head": "316b7e03f1b7b0b691f370cab20dc0146738b017",
+      "text": "## Requirements addressed\n1. Pin params: `P.fit_params` output from the cached Nov-23 data (`data/raw`) is stored in `docs/results/prop_params_r6_20261123.json` (tuple keys as [position, column] lists, floats exact). New `props.pinned_params` config (default points at that file); `Engine.__init__` loads it instead of refitting when set (refits if the option is removed). Weights, thresholds, calibration, safeguards, parlay rules untouched.\n2. Report: each opinion lean prints separate lines for raw-model EV, blended EV (0.5/0.5, same as take_at), market EV (no-vig consensus), and the qual-v3 verdict with reasons (via `RD.attach_qualification`, from the champion's prediction-log rows; game-market or unmatched lines say \"not evaluated\"). The blanket \"small negative bet\" risk is removed. Lean selection, tiers and thresholds unchanged. Price-gap bets NOT given the breakdown (optional, skipped).\n3. Freeze: added `champion:props-v1-raw-r7` (bdd63277da74b033) and `challenger:props-v1-temp-e005v1-r7` (c76085ee4ff540a2), freeze 2026-11-26T18:13:22Z, same specs; r6 entries kept and marked retired.\n4. Tests added in `tests/test_pinned_params_ev.py`.\n\n## Changed files\nconfig/default.toml, docs/results/prop_params_r6_20261123.json (new), nflbet/models/props.py (save/load params), nflbet/decision/engine.py (pin), nflbet/rundown.py (EV breakdown, qualification), nflbet/cli.py (calls attach_qualification before card), nflbet/frozen_versions.json, tests/test_pinned_params_ev.py (new), tests/test_phase1_reliability.py (see below).\n\n## Commands actually run\n- `PYTHONPATH=. python /tmp/claude-0/fp.py` before changes: live r6 fingerprints equal frozen (c09953e4ac79a887, a5f2a2306eabbfb6) on cached data.\n- Export script (scratchpad) wrote the pin JSON.\n- `NFLBET_CONFIG=<tmp toml with raw_dir/db_path in scratchpad> python -m nflbet.cli --log WARNING fetch-data`: free nflverse fresh download into an empty temp dir (50305 stats rows vs 50237 cached). No MoneyLine / odds call anywhere.\n- Verification script (scratchpad verify.py) comparing cached vs fresh data.\n- `sh scripts/run_py.sh -m pytest -q -p no:cacheprovider`.\n\n## Test and experiment results\nReproducibility (real outputs):\n- pinned params == cached-data fit: True at 8 dp and True exactly (dataclasses.asdict equality).\n- Fresh-download refit differs (receiving_yards unit_var 89.34229 vs pinned 89.34754), i.e. the drift is real.\n- Fingerprint with pin, cached-data Engine vs fresh-download Engine: identical (champion bdd63277da74b033, challenger c76085ee4ff540a2). Engine params from both equal the pin exactly.\n- P.build sample: 2912 P(over) comparisons (150 players, all 5 markets, several lines), pinned vs cached fit: 0 differences. Under the fresh refit, 116 of the sampled receiving_yards P(over 49.5) values would differ, which the pin avoids.\n- Note the r7 fingerprint legitimately differs from r6 c09953e4ac79a887 because rundown.py/props.py/engine.py/config props changed; model numbers are identical.\n- `PL.live_versions` with the pin: both r7 versions live, no mismatches.\n- Full suite: 380 passed.\n\n## Known failures, limitations and unverified claims\n- I edited one existing test, `test_repository_versions_retire_r5_and_freeze_r6`: it asserted r6 is not retired and now asserts r6 is retired (history/fingerprint kept) and r7 is the single active champion. This follows directly from the required r6 retirement; no threshold or gate changed. Reviewer should look at this.\n- The rundown card was not run end to end (no pull allowed); card output is tested via fixtures and `attach_qualification` with constructed rows.\n- Qualification reasons are derived from the log row fields; the verdict itself is the row's `qualifies and evidence == clean`, same as qualifying_lines.\n- No model improvement is claimed (not demonstrated; model unchanged).\n- Untracked files not committed: .claude/review state, review_requests/, BETTING_MODEL_HANDOFF/, PHASE2_RESEARCH/ (pre-existing).\n",
+      "worktree_diff_sha": "1815bae5c934c024"
+    }
+  ],
+  "hook_blocks": {},
+  "id": "R7-PIN-EV",
+  "requirements": "User request (verbatim):\n\"Make only these two targeted corrections:\n1. Pin the original frozen training data or fitted parameters so the existing champion model retains its validated fingerprint and resumes forward prediction logging. Verify reproducibility before proceeding.\n2. Improve the rundown report to explicitly display raw-model EV, blended EV, market EV, and the production qualification verdict separately. Remove misleading blanket EV warnings.\nDo not change model weights, qualification thresholds, calibration, betting safeguards, or parlay restrictions.\nUse the existing implementation and independent review agent. Run the relevant tests.\nDo not consume additional MoneyLine credits during development or testing.\nOnce complete, stop development and resume normal production analysis. Do not place wagers.\"\n\nUser decision on the versioning conflict (rundown.py is fingerprinted, so #2 cannot keep c09953e4ac79a887):\n\"Pin + new frozen r7: Pin the Nov-23 fitted prop parameters (byte-identical model numbers, verified against c09953e), apply the report change, and freeze a new version props-v1-raw-r7 / temp-r7. Same model, same thresholds; logging resumes under r7, and r6 is retired with a note. Forward evidence restarts at r7's freeze time.\"\n",
+  "reviews": [
+    {
+      "at": "2026-11-26T18:16:41Z",
+      "commands_run": [
+        "pin equality and fingerprint script on cached data -> equal, bdd63277da74b033/c76085ee4ff540a2",
+        "pytest -q -p no:cacheprovider -> 380 passed"
+      ],
+      "cycle": 0,
+      "evidence_checked": [
+        "git diff 3bcb246 316b7e0",
+        "docs/results/prop_params_r6_20261123.json",
+        "nflbet/frozen_versions.json",
+        "nflbet/rundown.py",
+        "nflbet/decision/engine.py"
+      ],
+      "findings": [],
+      "not_checked": [
+        "fresh nflverse download (handoff evidence only)",
+        "live rundown card (needs a paid pull)"
+      ],
+      "requirements": [
+        {
+          "evidence": "docs/results/prop_params_r6_20261123.json equality with the cached-data refit; r7 fingerprints match",
+          "requirement": "Pin params so the champion logs again; verify reproducibility",
+          "status": "met"
+        },
+        {
+          "evidence": "nflbet/rundown.py ev_breakdown; tests/test_pinned_params_ev.py",
+          "requirement": "Raw, blended and market EV plus the qualification verdict shown separately; blanket warning removed",
+          "status": "met"
+        }
+      ],
+      "resolved": [],
+      "summary": "Pinned Nov-23 params reproduce the fit exactly (lossless round trip); r7 fingerprints bdd63277da74b033 / c76085ee4ff540a2 equal live_versions with the pin; EV breakdown math matches take_at blend and qual-v3 path; blanket warning removed; no weights, thresholds, calibration, gates or parlay rules changed; r6 retired not deleted; edited test is a consequence of the required retirement and not weakened.",
+      "verdict": "PASS"
+    }
+  ],
+  "state": "passed",
+  "title": "Pin Nov-23 prop params, EV breakdown in rundown, freeze r7"
+}
