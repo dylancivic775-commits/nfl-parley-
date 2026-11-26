@@ -14,3 +14,4 @@
 {"at": "2026-11-26T21:19:51Z", "event": "start", "task": "MANUAL-SGP-1126", "title": "Record user-built CHI@DET SGP as research case study"}
 {"at": "2026-11-26T21:20:57Z", "cycle": 0, "event": "handoff", "head": "7fa85a05b6cdfc07fbd765d534bf1f8f113e3ab1", "task": "MANUAL-SGP-1126"}
 {"at": "2026-11-26T21:21:44Z", "cycle": 0, "event": "review", "open_findings": [], "state": "passed", "task": "MANUAL-SGP-1126", "verdict": "PASS"}
+{"at": "2026-11-26T21:22:51Z", "event": "start", "task": "SGP-TRACK-1", "title": "Separate research track for game-script alt-line parlays"}

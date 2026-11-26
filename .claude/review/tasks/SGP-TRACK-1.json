@@ -1,0 +1,14 @@
+{
+  "base": "8c77d11f9845ce1ee7f7f350467cce6c63df961c",
+  "branch": "research/sgp-track",
+  "created": "2026-11-26T21:22:51Z",
+  "cycle": 0,
+  "findings": [],
+  "handoffs": [],
+  "hook_blocks": {},
+  "id": "SGP-TRACK-1",
+  "requirements": "Preserve this case study and its independent review evidence.\n\nI want to establish a separate research track for game-script-based alternate-line parlays.\n\nFor future manually constructed parlays, record the selections, available pregame information, quoted combined odds, my reasoning, and final results, including losses.\n\nInvestigate alternate-line probability estimation, injury-related workload redistribution, and correlations between player performances using existing free historical data.\n\nKeep this research separate from production. Do not enable same-game parlays, change production thresholds, retrain the champion, or consume additional API credits without authorization.\n\nDo not assume my winning parlay establishes a profitable strategy. Treat it as the first observation in a prospective research dataset.\n",
+  "reviews": [],
+  "state": "implementing",
+  "title": "Separate research track for game-script alt-line parlays"
+}
