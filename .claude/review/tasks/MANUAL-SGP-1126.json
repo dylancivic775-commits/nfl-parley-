@@ -1,0 +1,14 @@
+{
+  "base": "547c4904f00cfd4078c231a860dbef1da465542e",
+  "branch": "research/manual-parlay-2026-11-26",
+  "created": "2026-11-26T21:19:51Z",
+  "cycle": 0,
+  "findings": [],
+  "handoffs": [],
+  "hook_blocks": {},
+  "id": "MANUAL-SGP-1126",
+  "requirements": "I independently constructed this seven-leg same-game parlay for Bears vs. Lions on November 26, 2026. Wager: $5. Total payout: $35.61. Net profit: $30.61. Selections and results: Jahmyr Gibbs anytime touchdown \u2014 3 touchdowns. Caleb Williams 250+ passing yards \u2014 310 yards. Jared Goff 250+ passing yards \u2014 287 yards. Luther Burden III 40+ receiving yards \u2014 44 yards. Sam LaPorta 20+ receiving yards \u2014 44 yards. Jahmyr Gibbs 90+ rushing yards \u2014 205 yards. D'Andre Swift 40+ rushing yards \u2014 57 yards. All seven legs reached their targets.\n\nI want you to:\n1. Record this as a manually constructed parlay in the existing research framework, separately from model-generated predictions.\n2. Reconstruct the pregame information available when these selections were made.\n3. Analyze the shared game script, alternate-line selection, player usage, matchup advantages, and correlations between legs.\n4. Compare my selections against the production model's pregame analysis.\n5. Determine whether the model overlooked potentially useful information or simply lacked the ability to evaluate alternate lines and correlated parlays.\n6. Evaluate whether this selection approach is worth testing across historical games, including losing scenarios.\n7. Identify what additional data would be needed to calculate a reliable joint probability and expected value.\n\nDo not assume this strategy is profitable based on one winning result. Avoid hindsight bias and overfitting.\nDo not modify production model weights, enable same-game parlays, consume paid API credits, or weaken existing safeguards.\nFor now, record and analyze this as a research case study.\n",
+  "reviews": [],
+  "state": "implementing",
+  "title": "Record user-built CHI@DET SGP as research case study"
+}
