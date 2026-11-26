@@ -15,3 +15,6 @@
 {"at": "2026-11-26T21:20:57Z", "cycle": 0, "event": "handoff", "head": "7fa85a05b6cdfc07fbd765d534bf1f8f113e3ab1", "task": "MANUAL-SGP-1126"}
 {"at": "2026-11-26T21:21:44Z", "cycle": 0, "event": "review", "open_findings": [], "state": "passed", "task": "MANUAL-SGP-1126", "verdict": "PASS"}
 {"at": "2026-11-26T21:22:51Z", "event": "start", "task": "SGP-TRACK-1", "title": "Separate research track for game-script alt-line parlays"}
+{"at": "2026-11-26T21:26:48Z", "cycle": 0, "event": "handoff", "head": "d18b48a59337101d27aafea6ab36139a8a8ec662", "task": "SGP-TRACK-1"}
+{"at": "2026-11-26T21:28:54Z", "cycle": 1, "event": "review", "open_findings": ["F1"], "state": "changes_required", "task": "SGP-TRACK-1", "verdict": "CHANGES REQUIRED"}
+{"at": "2026-11-26T21:30:36Z", "cycle": 1, "event": "handoff", "head": "21b68a1e9489eeae7cb21cf5cc2d640817a66c5a", "task": "SGP-TRACK-1"}
