@@ -11,15 +11,19 @@ from the preserved `research/manual_parlays/manual_parlays.csv` (unchanged); its
 it carries `built_time_unknown` and cannot be confirmed as prospective.
 
 ## (a) Alt-line probability P(stat >= X)
-Method: mu = mean of the player's previous up to 6 games (current game excluded). Probability = share of
-historical ratios y/mu at or above X/mu, where the ratio pool comes only from **earlier seasons** (walk-forward by
-season, test seasons 2022-2026). Lines X = floor(k*mu)+0.5 for k in 0.7, 1.0, 1.3, 1.6 (fixed in advance, not
-tuned). Baseline: the raw pool of y values for that position, ignoring the player.
+Method: mu = mean of the player's previous up to 6 games (current game excluded). Rows are kept only if the
+player's trailing-6 mean volume (attempts >= 15, targets >= 3, carries >= 6) and mu clear fixed floors, so
+selection uses pregame information only (same-game volume is never used). Probability = share of historical
+ratios y/mu at or above X/mu, where the ratio pool comes only from **earlier seasons** (walk-forward by season,
+test seasons 2022-2026). Lines X = floor(k*mu)+0.5 for k in 0.7, 1.0, 1.3, 1.6 (fixed in advance, not tuned).
+Baseline: the raw pool of y values for that position, ignoring the player.
 
-Result: calibration is good (mean predicted vs hit rate agree within about 1 point in every bucket, e.g. QB pass yds k=1.3: 17.5% vs 17.6%).
-Skill over the player-blind baseline is **weak**: Brier skill about 0 to 5% for most buckets (QB pass yds near
-0 at k=0.7 and 1.0, about 3% at 1.3, 10% at 1.6 on a small tail rate of about 4.5%; WR/TE rec yds 3-5%; RB rush
-yds 0-2.5%). This is probability estimation only; whether a book prices alt lines better or worse is unknown.
+Result (n = 2292 QB, 3401 RB, 7660 WR/TE rows per line): calibration is reasonable. Mean predicted probability
+is within 1.5 points of the hit rate in every bucket (largest gaps: QB pass yds k=0.7 79.4% vs 78.1%; RB rush yds
+k=0.7 58.4% vs 59.3%; k=1.6 16.1% vs 15.3%). Skill over the player-blind baseline is **modest**: Brier skill about
+2-6% for QB pass yds at k=0.7-1.3 (11% at k=1.6 on a small ~5% tail rate), 5-9% for RB rush yds and 5-8% for
+WR/TE rec yds. It is positive in every bucket, but this is probability estimation only; whether a book prices alt
+lines better or worse is unknown.
 Caveats: trailing mean ignores opponent, game script and injuries; the 2026 season is partial; rows are
 not independent (same players across weeks).
 

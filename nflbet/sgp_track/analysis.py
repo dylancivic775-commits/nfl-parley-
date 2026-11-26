@@ -41,10 +41,12 @@ KS = (0.7, 1.0, 1.3, 1.6)  # alt line = round-to-.5 of k * trailing-mean; fixed 
 
 def _alt_rows(df: pd.DataFrame, pos, stat: str, min_mu: float, vol: str, min_vol: int, window: int = 6) -> pd.DataFrame:
     d = df[df.position.isin([pos] if isinstance(pos, str) else list(pos))]
-    d = d[d[vol] >= min_vol].sort_values(["season", "week"]).copy()
-    # mu uses ONLY earlier games of this player (shift(1)) -> no same-game leakage
+    d = d.sort_values(["season", "week"]).copy()
+    # mu and the volume filter use ONLY earlier games of this player (shift(1)); same-game volume is never used
+    # to select rows, because it is known only after the game and correlates with the outcome.
     d["mu"] = d.groupby("player_id")[stat].transform(lambda s: s.shift(1).rolling(window, min_periods=3).mean())
-    d = d[d.mu >= min_mu].copy()
+    d["vol_prior"] = d.groupby("player_id")[vol].transform(lambda s: s.shift(1).rolling(window, min_periods=3).mean())
+    d = d[(d.vol_prior >= min_vol) & (d.mu >= min_mu)].copy()
     d["y"] = d[stat]
     return d[["player_id", "season", "week", "mu", "y"]]
 

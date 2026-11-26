@@ -147,3 +147,16 @@ def test_corr_helper_reports_n_and_interval():
     x = np.arange(50.0); r = A._corr(x, x + np.random.default_rng(1).normal(0, 5, 50))
     assert r["n"] == 50 and r["ci95"][0] < r["r"] < r["ci95"][1]
     assert A._corr([1, 2], [1, 2])["r"] is None
+
+
+def test_alt_row_filter_uses_no_same_game_volume():
+    base = {"player_id": "a", "position": "WR", "season": 2022, "week": range(1, 9), "targets": 6,
+            "receiving_yards": 50.0}
+    d1 = pd.DataFrame(base)
+    d2 = d1.copy(); d2.loc[d2.week == 8, "targets"] = 0  # same-game volume collapses in the last game
+    r1 = A._alt_rows(d1, ("WR",), "receiving_yards", 0.0, "targets", 3)
+    r2 = A._alt_rows(d2, ("WR",), "receiving_yards", 0.0, "targets", 3)
+    assert list(r1.week) == list(r2.week) and 8 in set(r2.week)
+    d3 = d1.copy(); d3["targets"] = 1  # low trailing volume -> excluded regardless of same-game values
+    d3.loc[d3.week == 8, "targets"] = 20
+    assert 8 not in set(A._alt_rows(d3, ("WR",), "receiving_yards", 0.0, "targets", 3).week)
