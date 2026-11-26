@@ -20,7 +20,9 @@ changes (teammate injuries, depth-chart moves) are detected and cause a PASS rat
 """
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Dict, Optional
 
 import numpy as np
@@ -194,6 +196,32 @@ def fit_params(stats: pd.DataFrame, train_seasons) -> PropParams:
         (v, tau2), _ = nnls(A, r2)
         unit_var[m], game_var[m] = float(max(v, 1.0)), float(tau2)
     return PropParams(nb_k, unit_var, pos_opp, pos_eff, game_var)
+
+
+# ----------------------------------------------------------------- pinned (frozen) parameters --
+
+def params_to_json(p: PropParams) -> dict:
+    """Reversible form: tuple keys become [position, column] lists; floats keep full repr precision."""
+    return {"nb_k": dict(p.nb_k), "unit_var": dict(p.unit_var),
+            "pos_opp": [[list(k), v] for k, v in sorted(p.pos_opp.items())],
+            "pos_eff": [[list(k), v] for k, v in sorted(p.pos_eff.items())],
+            "game_var": None if p.game_var is None else dict(p.game_var)}
+
+
+def params_from_json(d: dict) -> PropParams:
+    return PropParams(nb_k={k: float(v) for k, v in d["nb_k"].items()},
+                      unit_var={k: float(v) for k, v in d["unit_var"].items()},
+                      pos_opp={tuple(k): float(v) for k, v in d["pos_opp"]},
+                      pos_eff={tuple(k): float(v) for k, v in d["pos_eff"]},
+                      game_var=None if d.get("game_var") is None else {k: float(v) for k, v in d["game_var"].items()})
+
+
+def save_params(p: PropParams, path, meta: Optional[dict] = None) -> None:
+    Path(path).write_text(json.dumps({"meta": meta or {}, "params": params_to_json(p)}, indent=1, sort_keys=True) + "\n")
+
+
+def load_params(path) -> PropParams:
+    return params_from_json(json.loads(Path(path).read_text())["params"])
 
 
 UNVALIDATED_LABEL = "UNVALIDATED - raw model, not paper-tracked"

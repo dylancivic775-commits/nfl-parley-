@@ -133,6 +133,9 @@ min_validation_bets = 100     # a threshold needs at least this many validation 
 max_validation_p_loss = 0.10  # bootstrap P(ROI<=0) on validation must be below this to enable a threshold
 
 [props]
+# Fitted prop parameters pinned to the 2026-11-23 nflverse download (training seasons 2018-2025), so later nflverse
+# revisions of old stats cannot move the model. Remove this line to refit on every run (changes the fingerprint).
+pinned_params = "docs/results/prop_params_r6_20261123.json"
 markets = ["receptions", "receiving_yards", "rushing_yards", "passing_yards", "passing_tds"]
 min_prior_games = 4
 first_season = 2019

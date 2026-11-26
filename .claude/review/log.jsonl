@@ -8,3 +8,6 @@
 {"at": "2026-11-25T15:59:52Z", "cycle": 1, "event": "review", "open_findings": ["F1", "F2"], "state": "changes_required", "task": "DEMO-2", "verdict": "CHANGES REQUIRED"}
 {"at": "2026-11-25T16:00:41Z", "cycle": 1, "event": "handoff", "head": "d17278f1082ad19bcb3aa7310adea71f09f8fe60", "task": "DEMO-2"}
 {"at": "2026-11-25T16:01:35Z", "cycle": 1, "event": "review", "open_findings": [], "state": "passed", "task": "DEMO-2", "verdict": "PASS"}
+{"at": "2026-11-26T18:10:57Z", "event": "start", "task": "R7-PIN-EV", "title": "Pin Nov-23 prop params, EV breakdown in rundown, freeze r7"}
+{"at": "2026-11-26T18:15:05Z", "cycle": 0, "event": "handoff", "head": "316b7e03f1b7b0b691f370cab20dc0146738b017", "task": "R7-PIN-EV"}
+{"at": "2026-11-26T18:16:41Z", "cycle": 0, "event": "review", "open_findings": [], "state": "passed", "task": "R7-PIN-EV", "verdict": "PASS"}

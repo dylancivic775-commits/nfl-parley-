@@ -105,6 +105,10 @@ class Lean:
     tier: str = ""                            # strong / moderate / weak support
     tier_why: str = ""
     analysts: List[str] = field(default_factory=list)   # "Source (date)" agreeing with this bet
+    raw_ev: Optional[float] = None            # model_p * decimal(best price) - 1
+    blended_ev: Optional[float] = None        # (0.5 model + 0.5 market) at the best price (the take_at() blend)
+    market_ev: Optional[float] = None         # consensus no-vig market_p at the best price
+    qual: str = "not computed"                # production qualification verdict (qual-v3), see attach_qualification
 
 
 # ---------------------------------------------------------------------------------------------- analysts --
@@ -230,6 +234,49 @@ def take_at(model_p: float, market_p: float, min_ev: float = 0.02) -> Optional[f
     return O.decimal_to_american(d) if d and d > 1 else None
 
 
+def ev_breakdown(model_p: float, market_p: float, price_american: float) -> tuple:
+    """(raw-model EV, blended EV, market EV) at one price. Blend = 0.5 model + 0.5 market, as in take_at()."""
+    dec = O.american_to_decimal(price_american)
+    return model_p * dec - 1, (0.5 * model_p + 0.5 * market_p) * dec - 1, market_p * dec - 1
+
+
+def attach_qualification(leans: List["Lean"], rows: List[dict], max_age_min: float) -> None:
+    """Set each lean's production qualification verdict from the champion's prediction-log rows (qual-v3).
+    Only player props are evaluated by the rule; anything without a row says so rather than guessing."""
+    from . import predlog as PL
+    champ = {v for v, s in PL.load_versions().items() if s.get("role") == "champion" and not s.get("retired")}
+    for l in leans:
+        if not l.market.startswith("player_"):
+            l.qual = f"not evaluated ({PL.QUAL_RULE} covers player props only)"
+            continue
+        r = next((r for r in rows if r["version"] in champ and r["market"] == l.market and r["player"] == l.player
+                  and r["side"] == l.side and l.point is not None and abs(float(r["point"]) - float(l.point)) < 1e-9
+                  and r["best_book"] == l.book and abs(float(r["best_price"]) - float(l.price)) < 1e-9), None)
+        if r is None:
+            l.qual = f"not evaluated (no {PL.QUAL_RULE} row for this line and price)"
+        elif r["qualifies"] and r["evidence"] == "clean":
+            l.qual = f"QUALIFIES under {PL.QUAL_RULE} (opinion, no proven edge; not validated)"
+        else:
+            why = []
+            if not r["model_ev"] > 0:
+                why.append(f"raw-model EV {r['model_ev']:+.1%} is not positive")
+            if not r["gate_ok"]:
+                why.append("model and market differ by more than the 12-pt gate")
+            if r["blockers"]:
+                why.append(f"engine blocker: {r['blockers']}")
+            if not r["status_ok"]:
+                why.append(r["status_reason"] or "status check failed")
+            if not r["analysts_checked"]:
+                why.append("analysts not checked")
+            elif not r["n_sources"]:
+                why.append("no analyst source names this bet")
+            if r["odds_age_min"] is None or r["odds_age_min"] > max_age_min:
+                why.append("odds missing or stale")
+            if r["qualifies"] and r["evidence"] != "clean":
+                why.append(f"rule met but evidence class is '{r['evidence']}'")
+            l.qual = f"does NOT qualify under {PL.QUAL_RULE}: " + ("; ".join(why) or "see prediction log")
+
+
 def status_drop(gate: LG.LineupGate, event_id: str, game_id: str, player: str, teams: List[str]) -> Optional[str]:
     """Reason to drop (player O/D/Q, unconfirmed QB, no injury report), or None."""
     if player:
@@ -314,6 +361,7 @@ def build_leans(cands, offers, gate, history, matchup_teams, event_id, game_id, 
         mv = move_toward(history, c.market, c.player if prop else "", c.selection, c.point) if prop else None
         ln = Lean(c.label, c.market, c.player or "", c.selection, c.point, book, price, ta, c.model_prob, c.market_prob, mv)
         ln.analysts = named
+        ln.raw_ev, ln.blended_ev, ln.market_ev = ev_breakdown(c.model_prob, c.market_prob, price)
         ln.support.append(f"model {c.model_prob:.0%} vs market {c.market_prob:.0%} (model = one input, no proven edge)")
         if mv is not None and mv > 0.005:
             ln.support.append(f"line moved this way since open (+{mv * 100:.1f} pts)")
@@ -329,7 +377,6 @@ def build_leans(cands, offers, gate, history, matchup_teams, event_id, game_id, 
             ln.risks.append(f"model and market disagree by {gap:.0%}: usually missing information, not edge")
         team = gate.player_team(c.player, event_id, game_id) if prop else None
         ln.risks += [r for r in risks_qb if not prop or r.startswith(str(team))]
-        ln.risks.append("the market's fair price says this is a small negative bet")
         classify(ln, price_ok)
         pool.append(ln)
     order = {"strong support": 0, "moderate support": 1, "weak support": 2}
@@ -415,6 +462,11 @@ def card(g: dict, gate, offers, flags, leans, passed, history, cfg, av: Optional
         verdict = " - NOT value at this price" if l.tier == "weak support" else ""
         L.append(f"  {i}. [{l.tier.upper()}{verdict}] {l.label} | best {BOOK_NAMES[l.book]} {l.price:+.0f} | {ta} | {l.tag}")
         L.append(f"     why this rating: {l.tier_why}")
+        if l.raw_ev is not None:
+            L.append(f"     raw-model EV: {l.raw_ev:+.1%} (model {l.model_p:.1%} at {l.price:+.0f})")
+            L.append(f"     blended EV (50/50 model+market): {l.blended_ev:+.1%}")
+            L.append(f"     market EV (no-vig consensus {l.market_p:.1%}): {l.market_ev:+.1%}")
+        L.append(f"     production qualification: {l.qual}")
         L.append(f"     support: {'; '.join(l.support)}")
         L.append(f"     could go wrong: {'; '.join(l.risks)}")
     L.append("PASS LIST:")

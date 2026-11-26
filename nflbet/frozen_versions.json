@@ -24,7 +24,8 @@
     "temp_a": null,
     "note": "unchanged prop model and thresholds; r6 = Phase 1 reliability patch (engine hard blockers enforced on the rundown card and alerts, retired-version support, forward gate needs 50+ games); the only version picks may use; supersedes -r5",
     "freeze": "2026-11-23T21:07:00Z",
-    "fingerprint": "c09953e4ac79a887"
+    "fingerprint": "c09953e4ac79a887",
+    "retired": "2026-11-26T18:13:22Z: superseded by -r7 (code changed: rundown EV breakdown; prop parameters pinned to the 2026-11-23 fit)"
   },
   "challenger:props-v1-temp-e005v1-r6": {
     "role": "challenger",
@@ -35,6 +36,25 @@
     },
     "note": "E-005 V1 temperature scale, unchanged; failed its development test; tracked only, never used for picks; r6 = Phase 1 reliability patch; supersedes -r5",
     "freeze": "2026-11-23T21:07:00Z",
-    "fingerprint": "a5f2a2306eabbfb6"
+    "fingerprint": "a5f2a2306eabbfb6",
+    "retired": "2026-11-26T18:13:22Z: superseded by -r7 (code changed: rundown EV breakdown; prop parameters pinned to the 2026-11-23 fit)"
+  },
+  "champion:props-v1-raw-r7": {
+    "role": "champion",
+    "temp_a": null,
+    "note": "unchanged prop model, parameters and thresholds; r7 = prop parameters pinned to the 2026-11-23 nflverse fit (docs/results/prop_params_r6_20261123.json, byte-identical to r6's fit) and the rundown shows raw-model / blended / market EV and the qual-v3 verdict separately; the only version picks may use; supersedes -r6",
+    "freeze": "2026-11-26T18:13:22Z",
+    "fingerprint": "bdd63277da74b033"
+  },
+  "challenger:props-v1-temp-e005v1-r7": {
+    "role": "challenger",
+    "temp_a": {
+      "player_receptions": 0.78,
+      "player_reception_yds": 0.54,
+      "player_rush_yds": 0.46
+    },
+    "note": "E-005 V1 temperature scale, unchanged; failed its development test; tracked only, never used for picks; r7 = pinned prop parameters + rundown EV display; supersedes -r6",
+    "freeze": "2026-11-26T18:13:22Z",
+    "fingerprint": "c76085ee4ff540a2"
   }
 }
