@@ -360,3 +360,15 @@ def test_hook_commands_from_settings_actually_run(tmp_path):
     allowed = subprocess.run(["sh", "-c", guard], input=json.dumps({"tool_input": {"command": "ls"}}),
                              text=True, env=env, capture_output=True, cwd=root)
     assert blocked.returncode == 2 and allowed.returncode == 0
+
+
+def test_launcher_prefers_repo_venv_in_path_with_spaces(tmp_path):
+    import shutil
+    import subprocess
+    import venv
+    root = tmp_path / "My Projects" / "repo"
+    shutil.copytree(Path(__file__).resolve().parents[1] / "scripts", root / "scripts")
+    venv.create(root / ".venv", with_pip=False)
+    out = subprocess.run(["sh", str(root / "scripts/run_py.sh"), "-c", "import sys; print(sys.prefix)"],
+                         capture_output=True, text=True, check=True).stdout.strip()
+    assert Path(out).resolve() == (root / ".venv").resolve()

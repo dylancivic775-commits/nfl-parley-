@@ -2,7 +2,8 @@
   "env": {
     "MONEYLINE_API_KEY": "",
     "ODDS_API_KEY": "",
-    "DISCORD_WEBHOOK": ""
+    "DISCORD_WEBHOOK": "",
+    "SPORTRADAR_API_KEY": ""
   },
   "hooks": {
     "Stop": [
@@ -47,7 +48,19 @@
       "Read(./.env)",
       "Read(./.env.*)",
       "Read(./config/local.toml)",
-      "Bash(gh pr merge:*)"
+      "Bash(gh pr merge:*)",
+      "Edit(./.claude/settings.json)",
+      "Write(./.claude/settings.json)",
+      "Edit(./.claude/settings.local.json)",
+      "Write(./.claude/settings.local.json)",
+      "Edit(./scripts/guard_commands.py)",
+      "Write(./scripts/guard_commands.py)",
+      "Edit(./scripts/review_workflow.py)",
+      "Write(./scripts/review_workflow.py)",
+      "Edit(./scripts/run_py.sh)",
+      "Write(./scripts/run_py.sh)",
+      "Bash(git add -f:*)",
+      "Bash(git add --force:*)"
     ]
   }
 }
