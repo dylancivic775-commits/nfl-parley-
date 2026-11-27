@@ -14,7 +14,8 @@ finalize --issue N  Commit leftovers, refuse to push if any secret value appears
                       unfinished (budget, turns, timeout) -> re-dispatch once more up to the attempt limit, else block
                     Every outcome is an issue comment mentioning the owner (GitHub mobile push notification), then
                     the next queued issue is dispatched, so the queue drains one task at a time.
-next                Dispatch the oldest queued owner issue, if any.
+next                Dispatch the oldest queued owner issue, if any. Does nothing unless the repository variable
+                    AGENT_ACTIONS_ENABLED (env AGENT_ACTIONS_ENABLED) is 'true'; it is NOT set (see docs/AGENT_QUEUE.md).
 
 Environment: GH_TOKEN, GITHUB_REPOSITORY, OWNER, AGENT_MAX_ATTEMPTS (default 2), SECRET_VALUES (newline list).
 """
@@ -203,7 +204,14 @@ def cmd_finalize(n: int, claude_exit: int):
     cmd_next()
 
 
+def actions_enabled() -> bool:
+    return os.environ.get("AGENT_ACTIONS_ENABLED", "").strip().lower() == "true"
+
+
 def cmd_next():
+    if not actions_enabled():
+        print("queue dispatch disabled (AGENT_ACTIONS_ENABLED is not 'true'); use scripts/agent_queue.py locally")
+        return
     raw = gh("issue", "list", "--state", "open", "--label", QUEUED, "--json", "number,author,labels",
              "--limit", "50", check=False) or "[]"
     owner = os.environ["OWNER"].lower()
