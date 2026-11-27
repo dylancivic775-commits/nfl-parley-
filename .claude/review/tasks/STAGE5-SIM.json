@@ -4,11 +4,50 @@
   "created": "2026-11-27T17:42:30Z",
   "cycle": 0,
   "findings": [],
-  "handoffs": [],
+  "handoffs": [
+    {
+      "at": "2026-11-27T18:03:30Z",
+      "cycle": 0,
+      "diffstat": ".claude/review/log.jsonl                   |   1 +\n .claude/review/tasks/STAGE5-SIM.json       |  14 +\n docs/research/evaluation_protocol.md       |  42 +++\n docs/research/stage5_look_log.jsonl        |   7 +\n docs/research/stage5_results/exposed.json  | 464 ++++++++++++++++++++++++++++\n docs/research/stage5_results/holdout.json  | 466 +++++++++++++++++++++++++++++\n docs/research/stage5_results/validate.json | 461 ++++++++++++++++++++++++++++\n docs/research/stage5_sim_lab.md            | 184 ++++++++++++\n nflbet/research_sim/__init__.py            |   1 +\n nflbet/research_sim/data.py                | 204 +++++++++++++\n nflbet/research_sim/engine.py              | 219 ++++++++++++++\n nflbet/research_sim/model.py               | 118 ++++++++\n nflbet/research_sim/run.py                 | 289 ++++++++++++++++++\n review_requests/STAGE5-SIM.md              |  21 ++\n tests/test_research_data.py                |   9 +-\n tests/test_research_models.py              |   3 +-\n tests/test_research_sim.py                 | 204 +++++++++++++\n 17 files changed, 2705 insertions(+), 2 deletions(-)",
+      "head": "dcd2f6d7c3616e6f988eb39a34400c6db8199f21",
+      "text": "## Requirements addressed\n- Audit: nflbet/sim/lab.py is a fictional-world harness, left intact, not duplicated; research_data/models/td/sgp_track reviewed; recorded in docs/research/stage5_sim_lab.md section 1. Reused: registry leakage guard, research_models load_panel/load_injuries. research_td and sgp_track NOT imported (only needed for part b).\n- Simulator: nflbet/research_sim/ (data.py, model.py, engine.py, run.py). Drive-level state machine (score, clock, possession, start field position) with play-level allocation; justified in doc. Down/distance NOT modelled (stated limitation).\n- Mechanics fit on 2018-2022: drive outcome softmax (TD/FG/punt/turnover/DTD/EOH), plays and seconds per drive from empirical pools, run/pass logit on score diff/time/field position, clock via elapsed pools by lead state.\n- Team inputs: market spread/total (implied points), trailing off/def points per drive. Weather NOT used in fit (forecast subset starts 2022, 226 games, partial coverage) - stated.\n- Player allocation: Dirichlet draw per sim game around trailing shares, last pregame injury report, empirical yard pools with shrunk efficiency. Joint per-game outputs: scores, plays, pass/rush/rec yards, receptions, TDs.\n- Validation protocol written to docs/research/evaluation_protocol.md and committed BEFORE 2023/2024/exposed scoring. Gates, power, looks pre-registered; look log docs/research/stage5_look_log.jsonl.\n- (a) Realism done for 2023, 2024 holdout, 2025-26 exposed (bias CIs, PIT coverage, KS, CRPS, drive rates, pass rate by score diff, QB/RB/WR marginals incl. near-zero tail).\n- (b) Probability use: NOT DONE, by the pre-registered rule (realism gates failed).\n- Label: research-only; not yet fit for probability estimation. No production code/config/frozen versions/gates touched.\n- Tests: tests/test_research_sim.py (isolation, transitions, clock >= 0, score/drive consistency, allocation, leakage, determinism); isolation allow-lists extended in tests/test_research_data.py and tests/test_research_models.py.\n\n## Changed files\nnflbet/research_sim/{__init__,data,model,engine,run}.py; tests/test_research_sim.py; tests/test_research_data.py and tests/test_research_models.py (allow-list extended only); docs/research/evaluation_protocol.md; docs/research/stage5_sim_lab.md; docs/research/stage5_look_log.jsonl; docs/research/stage5_results/*.json (small result files, no data).\n\n## Commands actually run\n- sh scripts/run_py.sh -m pytest -q -p no:cacheprovider : 495 passed, 0 failed (final run, after module rename). An earlier run had 1 failure (tests/test_sim_lab.py import detector flagged `from . import sim` in my run.py); fixed by renaming my module to engine.py, not by editing that test.\n- python -m nflbet.research_sim.run validate/holdout/exposed --sims 100 --conc 5 (logged); tune grid conc 5/15/50 (logged manually in the look log, not auto-logged).\n- No network, no paid API calls.\n\n## Test and experiment results\nRealism_pass = False on 2023, 2024 and 2025-26. 2023 (258 games): total points bias -0.98 [-2.57, 0.65] pass; failed gates: plays-per-game 80% coverage, punt rate (+2.3pp), QB/RB mean ratio (0.85/0.82), QB coverage, QB/RB/WR near-zero tail, WR coverage. 2024: plays per game bias -2.06 [-2.95,-1.14], FG rate low, plus same player-marginal failures. Details with CIs in docs/research/stage5_sim_lab.md. Simulated margin tracks the spread almost mechanically (corr 0.97 vs actual 0.44-0.51). No model improvement demonstrated.\n\n## Known failures, limitations and unverified claims\n- Not fit for probability estimation; part (b) (single-leg calibration vs M1/e and stage-4 baselines, joint probabilities vs independence/copula) not done.\n- No down/distance, no overtime, no in-game QB/RB exit (cause of QB/RB mean and tail failures), weather unused.\n- Two debugging looks on 2022 preceded the tuning grid and changed the design once (efficiency normalisation); conc choice (5) rests on small differences. 2024 caveat as in stage 4.\n- Gate rule (fail only if CI excludes reference AND effect exceeds tolerance) is lenient by design. Tune-grid results were logged by hand.\n- Data under data/research/raw is gitignored; results can be reproduced only with local data.\n",
+      "worktree_diff_sha": "52ce4dc2148984fb"
+    }
+  ],
   "hook_blocks": {},
   "id": "STAGE5-SIM",
   "requirements": "NEXT DEVELOPMENT PHASE (user request, verbatim excerpt; this task = item 5, under items 7 and 8)\n\n5. Develop the Synthetic Football Simulation Lab\nAudit previous work before creating new components.\nDevelop a research-only simulation environment capable of representing:\n* Possession-level game progression.\n* Offensive play volume.\n* Score differential.\n* Run/pass decisions.\n* Player opportunity allocation.\n* Scoring events.\n* Clock management.\n* Weather and personnel uncertainty.\n* Correlated player outcomes.\nValidate simulated distributions against historical games.\nThe simulator must reproduce realistic football outcomes before being considered for probability estimation.\nDo not enable production same-game parlays.\n\n7. Validation requirements: Use chronological walk-forward evaluation, appropriate baselines, uncertainty intervals and untouched holdout datasets. Report sample sizes and statistical power before interpreting results. Avoid repeatedly tuning against the previously evaluated 2025\u201326 holdout. Document prior exposure and establish new evaluation procedures. Report negative findings as carefully as positive findings.\n8. Development workflow: separate research branches; independently reviewable stages; preserve frozen production versions; maintain all production gates; preserve Streamlit compatibility; keep paper trading enabled; keep production SGPs disabled; no subjective analyst overrides; no merge without explicit authorization; no paid API credits; do not fabricate results.\n(User follow-up: \"continue with stages 3 through 5 after review\")\n",
-  "reviews": [],
-  "state": "implementing",
+  "reviews": [
+    {
+      "at": "2026-11-27T18:05:20Z",
+      "commands_run": [
+        "pytest: 495 passed",
+        "git log --stat protocol file",
+        "grep research_sim imports",
+        "load result JSON realism_pass"
+      ],
+      "cycle": 0,
+      "evidence_checked": [
+        "task record",
+        "git diff --stat f0f9260..HEAD",
+        "evaluation_protocol.md stage 5 + commit order",
+        "stage5_sim_lab.md",
+        "stage5_look_log.jsonl",
+        "stage5_results/*.json",
+        "research_sim/run.py",
+        "research_sim/data.py"
+      ],
+      "findings": [],
+      "not_checked": [
+        "results not re-run (gitignored data)",
+        "line-level leakage audit of simulator",
+        "task record base differs from given base"
+      ],
+      "resolved": [],
+      "summary": "Research-only drive-level simulator; failed pre-registered realism gates on 2023, 2024, 2025-26; part (b) correctly not run; 495 pass; protocol committed before results; no production changes; honest negative result.",
+      "verdict": "PASS"
+    }
+  ],
+  "state": "passed",
   "title": "Research simulation lab: possession-level game sim with player allocation"
 }
