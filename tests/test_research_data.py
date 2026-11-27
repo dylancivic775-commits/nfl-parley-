@@ -197,7 +197,7 @@ def test_stadium_coords_csv_valid():
 # research tracks that are not part of the production decision path). This is a fixed, explicit allow-list: anything
 # else under nflbet/ is production and must not import research_data or research_models, so research code can never
 # leak into the live pipeline. Do not extend the list without a reviewed decision.
-RESEARCH_ONLY = ("research_data", "research_models", "research_td", "sgp_track", "sim")
+RESEARCH_ONLY = ("research_data", "research_models", "research_td", "research_sim", "sgp_track", "sim")
 
 
 def _production_files():
@@ -225,6 +225,13 @@ def test_production_does_not_import_research_models():
 
 def test_production_does_not_import_research_td():
     pat = re.compile(r"(from\s+\S*research_td|import\s+\S*research_td)")
+    offenders = [str(p) for p in _production_files()
+                 if pat.search(p.read_text(encoding="utf-8", errors="ignore"))]
+    assert offenders == []
+
+
+def test_production_does_not_import_research_sim():
+    pat = re.compile(r"(from\s+\S*research_sim|import\s+\S*research_sim)")
     offenders = [str(p) for p in _production_files()
                  if pat.search(p.read_text(encoding="utf-8", errors="ignore"))]
     assert offenders == []
