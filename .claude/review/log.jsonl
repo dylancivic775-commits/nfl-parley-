@@ -11,6 +11,11 @@
 {"at": "2026-11-26T18:10:57Z", "event": "start", "task": "R7-PIN-EV", "title": "Pin Nov-23 prop params, EV breakdown in rundown, freeze r7"}
 {"at": "2026-11-26T18:15:05Z", "cycle": 0, "event": "handoff", "head": "316b7e03f1b7b0b691f370cab20dc0146738b017", "task": "R7-PIN-EV"}
 {"at": "2026-11-26T18:16:41Z", "cycle": 0, "event": "review", "open_findings": [], "state": "passed", "task": "R7-PIN-EV", "verdict": "PASS"}
+{"at": "2026-11-27T18:10:07Z", "event": "start", "task": "INFRA-AGENTQ", "title": "GitHub task queue, local runner, results format, project status (no paid execution)"}
+{"at": "2026-11-27T18:16:55Z", "cycle": 0, "event": "handoff", "head": "71850b10fc7684def265af4f52ec4829a2bbdff3", "task": "INFRA-AGENTQ"}
+{"at": "2026-11-27T18:18:46Z", "cycle": 1, "event": "review", "open_findings": ["F1", "F2"], "state": "changes_required", "task": "INFRA-AGENTQ", "verdict": "CHANGES REQUIRED"}
+{"at": "2026-11-27T18:19:54Z", "cycle": 1, "event": "handoff", "head": "603a34ab6fed1bb037f6b6d628d0425b773e98a5", "task": "INFRA-AGENTQ"}
+{"at": "2026-11-27T18:21:24Z", "cycle": 1, "event": "review", "open_findings": [], "state": "passed", "task": "INFRA-AGENTQ", "verdict": "PASS"}
 {"at": "2026-11-26T21:19:51Z", "event": "start", "task": "MANUAL-SGP-1126", "title": "Record user-built CHI@DET SGP as research case study"}
 {"at": "2026-11-26T21:20:57Z", "cycle": 0, "event": "handoff", "head": "7fa85a05b6cdfc07fbd765d534bf1f8f113e3ab1", "task": "MANUAL-SGP-1126"}
 {"at": "2026-11-26T21:21:44Z", "cycle": 0, "event": "review", "open_findings": [], "state": "passed", "task": "MANUAL-SGP-1126", "verdict": "PASS"}
@@ -51,3 +56,15 @@
 {"at": "2026-11-27T18:20:35Z", "event": "start", "task": "SIM-FIX", "title": "Simulator root-cause analysis and correction (realism)"}
 {"at": "2026-11-27T18:42:49Z", "cycle": 0, "event": "handoff", "head": "7eeaf10c39f3df83793d2a9bc4dec68a81cb91f4", "task": "SIM-FIX"}
 {"at": "2026-11-27T18:45:22Z", "cycle": 0, "event": "review", "open_findings": ["F1"], "state": "passed", "task": "SIM-FIX", "verdict": "PASS"}
+{"at": "2026-11-27T18:11:30Z", "event": "start", "task": "INTEGRATE-S12", "title": "Integrate stages 1-2 (log integrity + data infra) into main"}
+{"at": "2026-11-27T18:11:31Z", "cycle": 0, "event": "handoff", "head": "ca6097bb8aa5bf3b303d296278c2fd232e2f8618", "task": "INTEGRATE-S12"}
+{"at": "2026-11-27T18:12:43Z", "cycle": 0, "event": "review", "open_findings": [], "state": "passed", "task": "INTEGRATE-S12", "verdict": "PASS"}
+{"at": "2026-11-27T18:13:42Z", "event": "start", "task": "WEATHER-2", "title": "Resumable rate-limit-aware weather backfill + nflverse dataset audit"}
+{"at": "2026-11-27T18:19:51Z", "cycle": 0, "event": "handoff", "head": "cd5070dce0f413f2ecf84c63c29a0ae6a12f9e8a", "task": "WEATHER-2"}
+{"at": "2026-11-27T18:23:11Z", "cycle": 0, "event": "review", "open_findings": [], "state": "passed", "task": "WEATHER-2", "verdict": "PASS"}
+{"at": "2026-11-27T18:24:38Z", "event": "start", "task": "ISSUE-29", "title": "[agent] Correct CLAUDE.md scheduling rule for the dispatch-only agent workflow"}
+{"at": "2026-11-27T18:25:46Z", "cycle": 0, "event": "handoff", "head": "f53a9bd552d964ef7062de1c04c704933665c9d7", "task": "ISSUE-29"}
+{"at": "2026-11-27T18:27:08Z", "cycle": 0, "event": "review", "open_findings": [], "state": "passed", "task": "ISSUE-29", "verdict": "PASS"}
+{"at": "2026-11-27T18:28:47Z", "event": "start", "task": "INTEGRATE-AGENTQ", "title": "Record queue end-to-end test; honest docs; integrate agent workflow infra"}
+{"at": "2026-11-27T18:42:39Z", "cycle": 0, "event": "handoff", "head": "a5abe61f8ccd33e8f89a319b8da820555391072c", "task": "INTEGRATE-AGENTQ"}
+{"at": "2026-11-27T18:44:07Z", "cycle": 0, "event": "review", "open_findings": [], "state": "passed", "task": "INTEGRATE-AGENTQ", "verdict": "PASS"}

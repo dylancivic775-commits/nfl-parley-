@@ -52,16 +52,23 @@ REGISTRY: Dict[str, FieldRule] = {
     "weather.forecast_wind_gusts_10m": _r(True, "Open-Meteo historical-forecast"),
     "weather.forecast_precipitation": _r(True, "Open-Meteo historical-forecast"),
     "weather.forecast_temperature_2m": _r(True, "Open-Meteo historical-forecast"),
+    "weather.game_id": _r(True, "identifier"),
+    "weather.kickoff_utc": _r(True, "scheduled kickoff (schedule field, known before the game)"),
+    "weather.forecast_hour_utc": _r(True, "timestamp of the forecast hour used (= kickoff hour)"),
+    "weather.source": _r(True, "provenance label"),
     "weather.actual_*": _r(False, "archive/observed weather is postgame truth"),
     "weather.*": _r(False, "unknown weather field: default unavailable"),
     "stadiums.*": _r(True, "static venue attributes"),
 }
 
 
+POSTGAME_WEATHER_PREFIXES = ("actual_", "observed_", "obs_", "era5_", "archive_", "reanalysis_")
+
+
 def lookup(dataset: str, column: str) -> FieldRule:
     if f"{dataset}.{column}" in REGISTRY:
         return REGISTRY[f"{dataset}.{column}"]
-    if dataset == "weather" and column.startswith("actual_"):
+    if dataset == "weather" and column.startswith(POSTGAME_WEATHER_PREFIXES):
         return REGISTRY["weather.actual_*"]
     if f"{dataset}.*" in REGISTRY:
         return REGISTRY[f"{dataset}.*"]

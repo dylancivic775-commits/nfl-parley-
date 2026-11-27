@@ -116,10 +116,26 @@ def test_owner_task_passed_opens_pr_never_merges_and_notifies(env):
     assert "agent-needs-approval" in labels(env, 1) and "agent-running" not in labels(env, 1)
     comments = [c for c in calls if c[:2] == ["issue", "comment"]]
     assert any("@owner APPROVED" in c[-1] for c in comments)
-    assert ["workflow", "run", "agent-task.yml", "-f", "issue=3"] in calls   # queue drained to the next task
+    assert not any(c[:2] == ["workflow", "run"] for c in calls)           # auto-dispatch disabled by default
+
+
+def test_next_dispatches_only_when_actions_enabled(env):
+    out = ci(env, "next").stdout
+    assert "disabled" in out and not any(c[:2] == ["workflow", "run"] for c in gh_state(env)["calls"])
+    env["env"]["AGENT_ACTIONS_ENABLED"] = "true"
+    ci(env, "next")
+    assert ["workflow", "run", "agent-task.yml", "-f", "issue=1"] in gh_state(env)["calls"]
+
+
+def test_workflow_has_no_auto_trigger_and_no_api_key():
+    w = (ROOT / ".github/workflows/agent-task.yml").read_text()
+    on = w[w.index("\non:"):w.index("permissions:")]
+    assert "workflow_dispatch" in on and "issues:" not in on and "labeled" not in on
+    assert "ANTHROPIC_API_KEY" not in w and "ANTHROPIC_API_KEY" not in (ROOT / "scripts/agent_ci.py").read_text()
 
 
 def test_unfinished_task_resumes_then_stops_at_attempt_limit(env):
+    env["env"]["AGENT_ACTIONS_ENABLED"] = "true"
     ci(env, "prepare", "--issue", "1")
     set_task(env, 1, state="awaiting_review")
     ci(env, "finalize", "--issue", "1")
@@ -165,7 +181,8 @@ def test_workflow_file_limits_and_isolation():
     w = (ROOT / ".github/workflows/agent-task.yml").read_text()
     agent = w[w.index("- name: Run the agent (no GitHub credentials)"):w.index("- name: Finalize")]
     assert "cancel-in-progress: false" in w and int(re.search(r"^    timeout-minutes: (\d+)", w, re.M).group(1)) <= 60
-    assert "github.actor == github.repository_owner" in w and "github.event.issue.user.login == github.repository_owner" in w
+    assert "github.actor == github.repository_owner" in w
+    assert "vars.AGENT_ACTIONS_ENABLED == 'true'" in w
     assert 'GH_TOKEN: ""' in agent and 'GITHUB_TOKEN: ""' in agent and "timeout-minutes: 45" in agent
     assert "--max-budget-usd" in agent and "--max-turns" in agent
     assert "persist-credentials: false" in w

@@ -1,10 +1,10 @@
 name: Agent task (issue queue)
-# Runs the implementer / independent-reviewer agent for ONE issue at a time when the repository owner labels an
-# issue `agent-task` (e.g. from the GitHub mobile app). The Claude step has no GitHub credentials: it can only edit
-# and commit locally. scripts/agent_ci.py pushes ONLY agent/issue-N, opens a PR and comments; nothing merges.
+# DISABLED BY DEFAULT (INFRA-AGENTQ). Manual workflow_dispatch only, and the job runs only if the repository variable
+# AGENT_ACTIONS_ENABLED == 'true'. That variable is NOT set and enabling it needs the owner's separate approval:
+# Actions-minute billing on this private repo is unverified and unattended subscription use is unclear under the
+# terms. There is NO automatic trigger and NO API-key path (API keys bill separately). The supported flow
+# is local and user-started: docs/AGENT_QUEUE.md. Authentication here would be CLAUDE_CODE_OAUTH_TOKEN only.
 on:
-  issues:
-    types: [labeled]
   workflow_dispatch:
     inputs:
       issue:
@@ -24,15 +24,15 @@ concurrency:
 jobs:
   run:
     if: >-
-      (github.event_name == 'workflow_dispatch' && github.actor == github.repository_owner) ||
-      (github.event_name == 'issues' && github.event.label.name == 'agent-task' &&
-       github.actor == github.repository_owner && github.event.issue.user.login == github.repository_owner)
+      vars.AGENT_ACTIONS_ENABLED == 'true' && github.event_name == 'workflow_dispatch' &&
+      github.actor == github.repository_owner
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
-      ISSUE: ${{ github.event.issue.number || inputs.issue }}
+      ISSUE: ${{ inputs.issue }}
       OWNER: ${{ github.repository_owner }}
       GH_TOKEN: ${{ github.token }}
+      AGENT_ACTIONS_ENABLED: ${{ vars.AGENT_ACTIONS_ENABLED }}
       AGENT_MAX_ATTEMPTS: ${{ vars.AGENT_MAX_ATTEMPTS || '2' }}
     steps:
       - uses: actions/checkout@v4
@@ -43,10 +43,10 @@ jobs:
       - name: Check the agent is configured
         id: cfg
         env:
-          HAS_KEY: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN != '' || secrets.ANTHROPIC_API_KEY != '' }}
+          HAS_KEY: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN != '' }}
         run: |
           if [ "$HAS_KEY" != "true" ]; then
-            gh issue comment "$ISSUE" --body "@$OWNER The agent is not configured yet: add the CLAUDE_CODE_OAUTH_TOKEN (or ANTHROPIC_API_KEY) repository secret. Nothing was run." || true
+            gh issue comment "$ISSUE" --body "@$OWNER The agent is not configured yet: add the CLAUDE_CODE_OAUTH_TOKEN repository secret. Nothing was run." || true
             echo "ok=false" >> "$GITHUB_OUTPUT"
           else
             echo "ok=true" >> "$GITHUB_OUTPUT"
@@ -84,7 +84,6 @@ jobs:
           GH_TOKEN: ""
           GITHUB_TOKEN: ""
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           MAX_USD: ${{ vars.AGENT_MAX_USD || '5' }}
           MAX_TURNS: ${{ vars.AGENT_MAX_TURNS || '120' }}
         run: |
@@ -117,7 +116,6 @@ jobs:
         env:
           SECRET_VALUES: |
             ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-            ${{ secrets.ANTHROPIC_API_KEY }}
             ${{ github.token }}
         run: python scripts/agent_ci.py finalize --issue "$ISSUE" --claude-exit "${{ steps.agent.outputs.exit || 1 }}"
 

@@ -1,7 +1,11 @@
+> **Disabled.** The Actions agent described below is not active. There is no label trigger: `.github/workflows/agent-task.yml` is `workflow_dispatch` only and gated by the repository variable `AGENT_ACTIONS_ENABLED == 'true'`, which is **unset**. Labelling an issue `agent-task` starts nothing. Enabling it needs the owner's separate approval. The supported flow is local and user-started: see `docs/AGENT_QUEUE.md`.
+
+The text below is historical. It describes the design only as it would behave if the workflow were enabled.
+
 # Cloud agent: submit tasks from your phone
 
-The implementer / independent-reviewer agent runs in **GitHub Actions** whenever you label an issue `agent-task`.
-Nothing runs on your computer. A run starts only from your own labelled issue and stops when that task (or the
+The implementer / independent-reviewer agent runs in **GitHub Actions** when dispatched (only if enabled; see the note above) for an issue labelled `agent-task`.
+Nothing runs on your computer. A run could start only from your own labelled issue and would stop when that task (or the
 queue) is finished. Nothing runs between tasks, and nothing runs on a schedule.
 
 ## Submit a task (GitHub mobile app)

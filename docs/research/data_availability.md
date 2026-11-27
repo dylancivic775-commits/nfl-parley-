@@ -1,6 +1,6 @@
 # Data availability matrix (STAGE2-DATA)
 
-Generated 2026-11-27 17:04 UTC by `python -m nflbet.research_data availability` from the files actually downloaded under `data/research/` (gitignored; not committed). Research only; no production file or gate changed. Numbers below are computed, not assumed. Nothing was purchased and no paid API was called.
+Generated 2026-11-27 18:18 UTC by `python -m nflbet.research_data availability` from the files actually downloaded under `data/research/` (gitignored; not committed). Research only; no production file or gate changed. Numbers below are computed, not assumed. Nothing was purchased and no paid API was called.
 
 ## Licences and attribution
 - nflverse data: CC-BY 4.0 (credit nflverse). FTN charting (2022+ `ftn_charting`) and FTN-provided participation (2023+) are CC-BY-SA 4.0 (credit FTN Data via nflverse); share-alike applies to derivatives.
@@ -64,19 +64,21 @@ Missingness = share of rows with a null in the key field. `dups` = duplicate nat
 ### depth_charts
 - URL: `https://github.com/nflverse/nflverse-data/releases/download/depth_charts/depth_charts_{season}.csv`
 - Licence: CC-BY 4.0 (nflverse). Update: in-season nightly. Natural key: `season, week, club_code, gsis_id, depth_position, formation`.
-- Pregame availability: pregame only if dated before kickoff (dt column); schema differs 2025+.
+- Pregame availability: 2018-2024: weekly chart, no timestamp (pregame status unverifiable). 2025+: timestamped snapshots (dt), pregame only if dt < kickoff.
 
-| season | status | rows | dups | schema | null gsis_id | null depth_team | null depth_position |
-|---|---|---|---|---|---|---|---|
-| 2018 | ok | 36,560 | 670 | ok | 0.0% | 0.0% | 0.0% |
-| 2019 | ok | 36,308 | 697 | ok | 0.0% | 0.0% | 0.0% |
-| 2020 | ok | 36,168 | 819 | ok | 0.0% | 0.0% | 0.0% |
-| 2021 | ok | 37,487 | 834 | ok | 0.0% | 0.0% | 0.0% |
-| 2022 | ok | 37,780 | 946 | ok | 0.0% | 0.0% | 0.0% |
-| 2023 | ok | 37,327 | 899 | ok | 0.0% | 0.0% | 0.0% |
-| 2024 | ok | 37,312 | 927 | ok | 0.0% | 0.0% | 0.0% |
-| 2025 | ok | 554,215 | 0 | ISSUE ['season', 'club_code'] | 1.0% | n/a | n/a |
-| 2026 | ok | 848,315 | 0 | ISSUE ['season', 'club_code'] | 2.8% | n/a | n/a |
+- Format change: from 2025 the file layout differs (natural key `dt, team, pos_abb, pos_slot, pos_rank, gsis_id`; required `dt, team, player_name, gsis_id, pos_abb, pos_slot, pos_rank`). Validated per season against the matching schema; `-` in a null column means the field does not exist in that season's layout.
+
+| season | status | rows | dups | schema | null gsis_id | null depth_team | null depth_position | null dt | null pos_abb |
+|---|---|---|---|---|---|---|---|---|---|
+| 2018 | ok | 36,560 | 670 | ok | 0.0% | 0.0% | 0.0% | - | - |
+| 2019 | ok | 36,308 | 697 | ok | 0.0% | 0.0% | 0.0% | - | - |
+| 2020 | ok | 36,168 | 819 | ok | 0.0% | 0.0% | 0.0% | - | - |
+| 2021 | ok | 37,487 | 834 | ok | 0.0% | 0.0% | 0.0% | - | - |
+| 2022 | ok | 37,780 | 946 | ok | 0.0% | 0.0% | 0.0% | - | - |
+| 2023 | ok | 37,327 | 899 | ok | 0.0% | 0.0% | 0.0% | - | - |
+| 2024 | ok | 37,312 | 927 | ok | 0.0% | 0.0% | 0.0% | - | - |
+| 2025 | ok | 554,215 | 0 | ok | 1.0% | - | - | 0.0% | 0.0% |
+| 2026 | ok | 848,315 | 0 | ok | 2.8% | - | - | 0.0% | 0.0% |
 
 ### snap_counts
 - URL: `https://github.com/nflverse/nflverse-data/releases/download/snap_counts/snap_counts_{season}.csv`
@@ -161,8 +163,6 @@ Missingness = share of rows with a null in the key field. `dups` = duplicate nat
 | 2026 | ok | 27,636 | 0 | ok | 0.0% | 0.0% | 0.0% |
 
 ### Notable issues found (computed)
-- depth_charts 2025: schema issue ['season', 'club_code']
-- depth_charts 2026: schema issue ['season', 'club_code']
 - pbp_participation 2026: missing
 - weekly_rosters 2019: 13 duplicate natural-key rows
 - depth_charts 2018: 670 duplicate natural-key rows
@@ -173,6 +173,27 @@ Missingness = share of rows with a null in the key field. `dups` = duplicate nat
 - depth_charts 2023: 899 duplicate natural-key rows
 - depth_charts 2024: 927 duplicate natural-key rows
 - injuries 2024: 2 duplicate natural-key rows
+
+
+### Audit summary (computed, WEATHER-2)
+Season coverage 2018-2026 (or the dataset's first season), key-field completeness, duplicate counts and the leakage registry's default verdict. `pregame (registry default)` is for fields not individually registered; individually registered fields (e.g. `injuries.report_status`) can differ.
+
+| dataset | seasons ok / expected | not ok | rows | dup rows | schema issues | worst null rate (field, season) | pregame (registry default) |
+|---|---|---|---|---|---|---|---|
+| pbp | 9/9 | - | 418,535 | 0 | - | posteam 5.6% (2025); yardline_100 7.3% (2025); epa 1.2% (2025); play_type 3.0% (2025) | no |
+| player_stats | 9/9 | - | 158,838 | 0 | - | player_id 0.1% (2019); position 0.1% (2019) | no |
+| weekly_rosters | 9/9 | - | 409,214 | 13 | - | gsis_id 0.1% (2018) | no |
+| depth_charts | 9/9 | - | 1,661,472 | 5,792 | - | gsis_id 2.8% (2026) | no |
+| snap_counts | 9/9 | - | 220,944 | 0 | - | none | no |
+| injuries | 9/9 | - | 49,161 | 2 | - | report_status 58.7% (2026); practice_status 0.7% (2025) | no |
+| pbp_participation | 8/9 | 2026:missing | 382,557 | 0 | - | offense_players 8.7% (2018); defense_players 8.7% (2018); offense_formation 27.9% (2018) | no |
+| players | 1/1 | - | 24,872 | 0 | - | pfr_id 8.7% (all) | yes |
+| schedules | 1/1 | - | 2,499 | 0 | - | roof 0.6% (all); temp 42.3% (all); wind 42.3% (all); home_score 4.2% (all) | yes |
+| ftn_charting | 5/5 | - | 212,851 | 0 | - | none | no |
+
+Depth charts: 2018-2024 use the weekly layout (season, week, club_code, formation, depth_position, no timestamp). 2025-2026 are a different product, timestamped snapshots (`dt`, `team`, `pos_abb`, `pos_slot`, `pos_rank`) with no season/week/club_code/formation columns. They are validated against their own schema (not coerced into the old one); the per-season matrix states which key applies. Only the 2025+ layout can be made pregame (`dt` < kickoff via `depth_chart_pregame_ok(date_col='dt')`).
+
+Audit vs the earlier (STAGE2-DATA) matrix: statuses, row counts and duplicate counts are unchanged (all 10 datasets present for every published season; only `pbp_participation` 2026 is unpublished/404). One correction: the stage-2 `depth_charts` 2025-2026 'schema issue' was a validator limitation, not bad data, and is resolved by the per-season schema above (0 duplicates, `gsis_id` null 1.0% / 2.8%). Caveat for modelling: `injuries.report_status` is null for 58.7% of 2026 rows (practice-only entries), so completeness there reflects the report format, not a download defect.
 
 Provenance (url, sha256, fetch time) for every file is in `data/research/provenance.jsonl`.
 
@@ -248,10 +269,14 @@ Stadium table is built from schedules (`stadium_id`, `roof`, `location`) joined 
 | Open-Meteo archive (ERA5 reanalysis) | same | 1940+ | **postgame**; not ingested here (daily rate limit was exceeded in this environment); any use must go to `actual_*` columns, which the guard rejects |
 | schedules `temp`, `wind` | observed | partial | **postgame** |
 
-### Forecast backfill coverage (this run)
+### Forecast backfill coverage (as of the last `weather` run)
 - Outdoor/open-roof games from 2022 with a known kickoff and already played: **892**
 - Games with a stored forecast row: **226** (25.3%)
-- API requests this run: 44, failed: 12, stopped early (rate limit / repeated failure): True
+- Network requests in the last run: 1, cached reused: 32, failed: 1; stopped early: True
+- Last stop reason: daily_limit: HTTPError: HTTP Error 429: Too Many Requests {"error":true,"reason":"Daily API request limit exceeded. Please try again tomorrow."}
+- Missing games by reason: {'not_attempted_run_stopped': 657, 'request_failed': 9}
+- Fetching: one request per (stadium, season), at most one per 2 s, exponential backoff with jitter honouring Retry-After, circuit breaker after 3 consecutive failed requests or any daily-limit message, resumable from the on-disk cache. Run `python -m nflbet.research_data weather-status` for the per-season/per-stadium view.
+- Timestamp rule: the value used is the hour containing kickoff (`kickoff_utc` floored to the hour, GMT); validated per row; out-of-range values (wind 0-150 mph, gust 0-200, precip 0-10 in/h, temp -60..130 F) are rejected, never clipped. Lead time is short (see caveat above).
 - Missing games have empty forecast columns; nothing was imputed. Rerun `weather` to resume from cache.
 
 | season | games with forecast | null wind_speed | null wind_gusts | null precipitation | null temperature |

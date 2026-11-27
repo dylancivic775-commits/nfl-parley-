@@ -1,0 +1,5 @@
+MASTER AUTHORIZATION (user request, verbatim excerpts; this task = record the section-4 end-to-end test, keep docs honest, then integration review of the agent workflow infrastructure for merge)
+
+## 2 (excerpt). You are authorized to: ... Merge validated agent workflow infrastructure that satisfies the financial and security restrictions.
+## 4 (excerpt). Perform an end-to-end, non-destructive test demonstrating: Task creation. Task retrieval. Implementation. Independent review. Result publication. Result retrieval. Document any remaining manual steps honestly. Do not claim that ChatGPT can automatically execute, monitor or receive tasks unless that functionality has actually been configured and tested. Never expose authentication tokens, API keys, credentials or secrets in repository files, logs, issues or reports.
+## 12 (excerpt). Create or update a central project status document that ChatGPT and Claude can both reference through GitHub ... Keep this document current as work progresses.

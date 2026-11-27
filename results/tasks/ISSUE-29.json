@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "task_id": "ISSUE-29",
+  "issue": 29,
+  "title": "[agent] Correct CLAUDE.md scheduling rule for the dispatch-only agent workflow",
+  "state": "passed",
+  "verdict": "PASS",
+  "review_cycle": 0,
+  "findings": [],
+  "blockers": [],
+  "branch": "infra/agent-queue",
+  "commit": "f53a9bd552d964ef7062de1c04c704933665c9d7",
+  "tests_summary": "- 494 passed, 1 warning (pandas date-format UserWarning in weather.py, unrelated).",
+  "final_label": "agent-needs-approval",
+  "created": "2026-11-27T18:24:38Z",
+  "published": "2026-11-27T18:27:08Z",
+  "links": {
+    "issue": "https://github.com/dylancivic775-commits/nfl-parley-/issues/29",
+    "task_record": ".claude/review/tasks/ISSUE-29.json",
+    "result": "results/tasks/ISSUE-29.json"
+  }
+}
