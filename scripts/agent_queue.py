@@ -128,12 +128,28 @@ def cmd_claim(n: int, force_stale: bool, stale_hours: float = STALE_HOURS):
         if not force_stale:
             raise SystemExit(f"#{n} has a stale lock ({info[0]} on {info[1]}, {age}); pass --force-stale to take it over")
     sid, t = session_id(), now()
-    agent_ci.relabel(n, add=[RUNNING])
+    checked_relabel(n, add=[RUNNING])            # lock first; no claim comment if this fails
     gh("issue", "comment", str(n), "--body",
        f"Claimed by local session `{sid}` at {stamp(t)} UTC. A result comment follows when the review finishes.\n\n"
        f"<!-- agent-claim session={sid} host={host()} at={stamp(t)} -->")
     print(f"claimed #{n} as {sid}")
     return sid
+
+
+def checked_relabel(n: int, add=(), remove=()):
+    """Like agent_ci.relabel but a gh failure aborts, and the result is verified by re-viewing the issue."""
+    for name in add:
+        gh("label", "create", name, "--color", agent_ci.LABELS.get(name, "ededed"), "--force", check=False)
+    args = ["issue", "edit", str(n)]
+    for name in add:
+        args += ["--add-label", name]
+    for name in remove:
+        args += ["--remove-label", name]
+    gh(*args)                                   # check=True: a non-zero exit aborts with the gh error
+    have = agent_ci.labels_of(view(n))
+    bad = [x for x in add if x not in have] + [x for x in remove if x in have]
+    if bad:
+        raise SystemExit(f"label change on #{n} did not take effect ({', '.join(bad)}); aborting")
 
 
 def request_text(i: dict) -> str:
@@ -147,9 +163,12 @@ def cmd_register(n: int):
     if why:
         raise SystemExit(f"refusing to register #{n}: {why}")
     req = ROOT / "review_requests" / f"ISSUE-{n}.md"
-    req.parent.mkdir(exist_ok=True)
     if not req.exists():
-        req.write_text(request_text(i), encoding="utf-8")
+        text = request_text(i)
+        if secret_hit(text):
+            raise SystemExit(f"refusing to register #{n}: secret-like value in the issue text; nothing written")
+        req.parent.mkdir(exist_ok=True)
+        req.write_text(text, encoding="utf-8")
     if (ROOT / ".claude/review/tasks" / f"ISSUE-{n}.json").exists():
         print(f"task ISSUE-{n} already registered")
         return
@@ -242,7 +261,7 @@ def cmd_publish(n: int, done: bool):
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(json.dumps(res, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     gh("issue", "comment", str(n), "--body", body)
-    agent_ci.relabel(n, add=[label], remove=[RUNNING, QUEUED])
+    checked_relabel(n, add=[label], remove=[RUNNING, QUEUED])
     print(f"published {p.relative_to(ROOT)} -> {label}")
 
 

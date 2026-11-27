@@ -26,6 +26,8 @@ if a[:2] == ["repo", "view"]:
 elif a[:2] == ["issue", "view"]:
     out = json.dumps(s["issues"][a[2]])
 elif a[:2] == ["issue", "edit"]:
+    if os.environ.get("GH_FAIL_EDIT"):
+        sys.stderr.write("boom\n"); json.dump(s, open(st, "w")); sys.exit(1)
     i = s["issues"][a[2]]; n = names(i)
     for k, v in zip(a[3::2], a[4::2]):
         (n.add if k == "--add-label" else n.discard)(v)
@@ -241,3 +243,23 @@ def test_production_isolation():
     for p in (ROOT / "nflbet").rglob("*.py"):
         t = p.read_text(encoding="utf-8")
         assert not re.search(r"agent_queue|agent_ci|review_workflow", t), p
+
+
+def test_claim_aborts_without_comment_when_label_edit_fails(q):
+    r = run(q, "claim", "1", check=False, env=dict(q["env"], GH_FAIL_EDIT="1"))
+    assert r.returncode != 0 and "claimed" not in r.stdout
+    assert not any(c[:2] == ["issue", "comment"] for c in st(q)["calls"])
+    assert "agent-running" not in labels(q, 1)
+
+
+def test_publish_reports_relabel_failure(q):
+    finish(q)
+    r = run(q, "publish", "1", check=False, env=dict(q["env"], GH_FAIL_EDIT="1"))
+    assert r.returncode != 0 and "published" not in r.stdout
+
+
+def test_register_refuses_secret_in_issue_text(q):
+    put(q, 1, body="token sk-ant-SECRETVALUE42 here")
+    r = run(q, "register", "1", check=False)
+    assert r.returncode != 0 and "secret" in r.stderr
+    assert not (q["work"] / "review_requests").exists()
