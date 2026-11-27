@@ -101,3 +101,22 @@ snapshot says so; analyses are repeated excluding runs whose snapshot shows stal
 Individual winning or losing wagers, hits or misses, short streaks and single-week results are not evidence of model
 superiority or inferiority. Only the pre-registered paired comparisons above, at their scheduled looks, count, and even then
 they bear on probability accuracy, not on profitability.
+
+## Addendum A (STAGE3-FIX): corrected-procedure selection becomes confirmatory comparison C3
+Appended without editing any text above. Registered by the commit of this addendum, before any outcome exists for the added model.
+The corrected exploratory selection (`evaluation_protocol.md`, "Stage 3 correction"; numbers in
+`stage3_corrected_selection.md`, `stage3_results/corrected_selection.json`) selected two candidates on the identical-row,
+Holm-corrected, 2023 (exposed / exploratory) comparison: **e_quantile_reg** (already C1) and **a4_eb_mse_tier** (EB-MSE tier shrinkage).
+* C1 is unchanged (e minus M1). The corrected selection supplies no new confirmatory claim for e; it is re-labelled "selected, exploratory", still to be confirmed prospectively.
+* **C3 (new, primary, stats): a4 minus M1**, paired per-line Brier difference, same rows, same ladders, same metrics, clusters, bootstrap and
+  look rules as C1 (sections 2, 3, 6). a4 is logged by `python -m nflbet.research_prospective predict` as separate hash-chained `stat_dist` records
+  (`model_id` a4_eb_mse_tier, module `a4_addendum.py`) with its own fingerprint; `core.py` is untouched so the M1 / e fingerprints and every existing
+  prediction record are unchanged (tested). Pairing with M1 uses the latest pre-kickoff record per key (section 2). Week-12 2026 predictions made before this addendum
+  contain no a4 record, so a4 is evaluated from the first week it is logged; weeks without a4 are dropped from C3 (a4 and M1 must be on identical rows).
+* Power and sample size, by the section 5 method (normal approximation, game-clustered paired Brier difference, delta 0.002, 80% power, inflation 1.5, alpha 0.0125 at the
+  final look of 4): per-game SD = max(0.006909 (e vs M1, section 5), a4's own corrected 2023 SD 0.013680 = SE 0.000829 x sqrt(272)) = 0.013680 -> **827 games at a single look (alpha 0.05), 1,174 games at the final look (alpha 0.0125)**;
+  looks at cumulative eligible settled games 295, 590, 880, 1174 (about a quarter of the final each). At ~14 eligible games per week that is roughly 84 weeks, i.e. several seasons: C3 is expected to be
+  underpowered for years; it stays descriptive until a scheduled look supports it. With delta 0.0025: 529 / 752 games. Alpha per look stays 0.0125 (one added confirmatory comparison; C1 and C2 are tested separately as before, so the confirmatory family is now C1, C2, C3).
+* Disclosure: on the corrected ladder-only 2023 basis e's per-game SD is 0.008526, above the 0.006909 bound used for C1 in section 5; C1's required games would be about 1.5 times larger (about 455 at the final look) on that basis.
+  C1's pre-registered schedule is left unchanged; the discrepancy is noted, not retrofitted.
+* Nothing selected is promoted; no betting edge or profit is implied (no prices involved). "not demonstrated" is the default until a scheduled look supports a candidate.
