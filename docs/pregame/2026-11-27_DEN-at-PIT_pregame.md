@@ -1,6 +1,6 @@
 # DEN @ PIT pregame report: Fri 2026-11-27, 3:00 PM ET (20:00 UTC)
 
-Written 2026-11-27 ~19:15 UTC, before kickoff. Paper analysis only. **Production verdict: NO BET.** Nothing here is validated.
+Written and first pushed 2026-11-27 ~19:07 UTC, before kickoff. Paper analysis only. **Production verdict: NO BET.** Nothing here is validated.
 Same-game parlays are disabled. Cost: $0, with no MoneyLine or Odds API credits used.
 
 ## 1. Verified information (free sources, as of ~19:10 UTC)
