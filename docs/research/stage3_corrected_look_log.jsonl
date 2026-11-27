@@ -1,0 +1,1 @@
+{"stage": "corrected_selection", "utc": "2026-11-27T18:23:03Z", "git_head": "e88f06f", "seasons_scored": [2020, 2021, 2022, 2023], "candidates": 9, "passed": ["a4_eb_mse_tier", "e_quantile_reg"], "carried": ["a4_eb_mse_tier", "e_quantile_reg"]}

@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 
 from . import store
 from .core import OUT_DIR, run_predict
+from .a4_addendum import append_a4
 from .settle import settle
 
 
@@ -26,6 +27,8 @@ def main(argv=None):
         asof = store.parse_utc(a.as_of) if a.as_of else datetime.now(timezone.utc)
         m = run_predict(a.season, a.week, asof, do_refresh=not a.no_refresh)
         print(json.dumps({k: v for k, v in m.items() if k != "freshness"}, indent=1, default=str))
+        if m.get("n_records"):   # STAGE3-FIX addendum: research-only a4 records, same as-of, separate fingerprint
+            print(json.dumps(append_a4(a.season, a.week, asof), indent=1, default=str))
     elif a.cmd == "settle":
         print(json.dumps(settle()))
     else:
