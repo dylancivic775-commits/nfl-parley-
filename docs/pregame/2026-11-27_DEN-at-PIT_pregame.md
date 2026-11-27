@@ -17,7 +17,7 @@ Same-game parlays are disabled. Cost: $0, with no MoneyLine or Odds API credits 
 r7 prices player and game markets only from MoneyLine pulls. A pull for this game costs 1 + 10 = 11 credits and is **not authorized**. No DEN@PIT prices are cached (the last pulls covered the 11/26 games). So there are no champion or challenger predictions, nothing is qualifying, blocked or unqualified, and **the production verdict is NO BET**. No gate was overridden.
 
 ## 3. QB change: Mason Rudolph as a starter (free nflverse, games with 15+ attempts, 2019–2025)
-- **24 games** (PIT 2019–21, 2023, 2025; TEN 2024): 29.5 att/g, **64.3% completions, 6.76 YPA, 200 pass yds/g**, 1.25 pass TD/g, about 0.92 INT/g.
+- **24 games** (PIT 2019–21, 2023, 2025; TEN 2024): 29.5 att/g, **64.3% completions, 6.76 YPA, 200 pass yds/g**, 1.25 pass TD/g, 0.88 INT/g (21 in 24 games).
 - At least 1 passing TD in 21 of 24 games. 175+ yards in 16 of 24, 225+ in 10 of 24.
 - Little mobility: rushing is mostly under 20 yards a game.
 - **Uncertainty:**
