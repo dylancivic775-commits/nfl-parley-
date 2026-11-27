@@ -1,2 +1,3 @@
 {"stage": "dev", "utc": "2026-11-27T17:36:36Z", "git_head": "47ed0c2", "configs_scored": 96, "frozen": "W16_c1.0_mkt_rd0_r4.0_2.0", "best_baseline": "B3_share_only", "power": {"dev_se_brier_diff": 0.00044561729803192573, "dev_clusters": 543, "games_2023": 272, "games_2024": 272, "mdd_brier_2023": 0.0017639392846977432, "mdd_brier_2024": 0.0017639392846977432}}
 {"stage": "validate", "utc": "2026-11-27T17:38:10Z", "git_head": "ded2b4b", "candidates_scored": 1, "baselines": 3, "cfg": "W16_c1.0_mkt_rd0_r4.0_2.0", "n": 3036}
+{"stage": "holdout", "utc": "2026-11-27T17:38:28Z", "git_head": "1fbced7", "candidates_scored": 1, "baselines": 3, "cfg": "W16_c1.0_mkt_rd0_r4.0_2.0", "n": 3085}
