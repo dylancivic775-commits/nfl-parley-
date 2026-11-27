@@ -1,0 +1,14 @@
+{
+  "base": "e8de39c4536b64bd4833b9d2646cb37c247bf56a",
+  "branch": "research/stage1-log-integrity",
+  "created": "2026-11-27T16:29:41Z",
+  "cycle": 0,
+  "findings": [],
+  "handoffs": [],
+  "hook_blocks": {},
+  "id": "STAGE1-LOG",
+  "requirements": "NEXT DEVELOPMENT PHASE \u2014 DATA INFRASTRUCTURE AND PREDICTIVE CAPABILITY EXPANSION (user request, verbatim; this task = item 1)\n\nThe November 26 postgame study is complete. Preserve its findings, including all rejected features. Do not modify the frozen r7 production model.\n\n1. Resolve outstanding research issues\n* Fix the reviewer finding concerning wagers with unverified placement timestamps.\n* Exclude those wagers from verified pregame performance calculations.\n* Preserve live and unverified wagers in separate research categories.\n* Add regression tests.\n* Reconcile all wager and leg counts against the original screenshots.\n* Obtain independent review.\n\n8. Development workflow: separate research branches; independently reviewable stages; preserve frozen production versions; maintain all production gates; preserve Streamlit compatibility; keep paper trading enabled; keep production SGPs disabled; no subjective analyst overrides; no merge without explicit authorization; no paid API credits; do not fabricate results.\n",
+  "reviews": [],
+  "state": "implementing",
+  "title": "Log integrity: exclude unverified/live wagers from pregame aggregates"
+}
