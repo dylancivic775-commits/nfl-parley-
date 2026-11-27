@@ -17,7 +17,36 @@
   "hook_blocks": {},
   "id": "FINAL-INT",
   "requirements": "MASTER AUTHORIZATION (user request, verbatim excerpts; this task = section 14 step 10 \"Conduct final integration testing and independent review\", for the isolated research line)\n\n## 2 (excerpt). Integrate research-only components into an appropriate isolated research environment. Do not merge failed or unvalidated research methods into active production execution paths. Preserve research findings, including negative results.\n## 10 (excerpt). The frozen r7 production model remains protected. Do not promote failed research methods or the unvalidated simulator. Keep paper trading enabled. Preserve Streamlit compatibility and existing production functionality.\n## 11 (excerpt). Independent reviewers must evaluate methodological correctness, data integrity, production isolation and financial compliance in addition to software correctness. Never fabricate test results, review findings or statistical improvements.\n\nCoordinator integration record: branch research/integration = origin/research/prospective (PROSPECTIVE-1 PASS) merged with origin/research/stage3-corrected (STAGE3-FIX PASS), origin/research/td-baselines (TD-BASELINES PASS), origin/research/sim-correction (SIM-FIX PASS), then origin/main (5c29489: PR #27 stages 1-2, #28 weather, #30 agent queue). Conflicts: only append-only files (.claude/review/log.jsonl; docs/research/evaluation_protocol.md and docs/research/prospective_plan.md, each branch appended its own section) resolved by keeping both sides (git merge-file --union); no code conflicts. Full suite 594 passed. Prospective chain verify OK (315 predictions, 0 outcomes). This branch is the isolated research environment and is NOT merged to main.\n",
-  "reviews": [],
-  "state": "awaiting_review",
+  "reviews": [
+    {
+      "at": "2026-11-27T18:51:40Z",
+      "commands_run": [
+        "git diff/log",
+        "conflict-marker grep",
+        "pytest: 594 passed",
+        "research_prospective verify OK"
+      ],
+      "cycle": 0,
+      "evidence_checked": [
+        "merge commits",
+        "git diff origin/main...HEAD",
+        "per-branch doc diffs",
+        "research findings docs",
+        "tests/test_research_data.py diff",
+        "prospective verify"
+      ],
+      "findings": [],
+      "not_checked": [
+        "research package contents (earlier reviews)",
+        "data_availability.md vs main exact match",
+        "prediction records not re-derived",
+        "Stop hook end-to-end"
+      ],
+      "resolved": [],
+      "summary": "Research integration merges clean: 0 removed lines vs each branch in protocol/plan/stage4 docs; no conflict markers; 594 passed; prospective verify OK; no production/config/frozen/workflow/dashboard changes vs main; negatives preserved; no paid API code.",
+      "verdict": "PASS"
+    }
+  ],
+  "state": "passed",
   "title": "Final integration of the research line (isolated, not merged to main)"
 }
