@@ -149,3 +149,50 @@ production code is touched.
   probabilities vs independence and the POSTGAME copula (Brier, log loss, game-cluster bootstrap CI), would be run only if
   the realism gates pass; accept rule would be CI of paired Brier and log-loss differences vs the best baseline both
   below 0 on 2023 and 2024. Not run if realism fails.
+
+### Stage 3 correction (STAGE3-FIX): pre-registered corrected selection procedure
+Written and committed BEFORE any corrected scoring. Code: `nflbet/research_models/corrected.py` (not yet written when this
+text was committed). Look log: `docs/research/stage3_corrected_look_log.jsonl`. Original findings stay in
+`stage3_statistical_foundations.md` and `stage3_results/` unchanged. Write-up: `stage3_corrected_selection.md`.
+Label: research-only, "opinion, no proven edge". Nothing here changes a production gate, config or frozen version.
+
+* **Defect being corrected.** The stage-3 tie-break ("lowest validation dBrier among those that passed") ranked
+  c_new_starter by its dBrier on the flagged-subset rows (176 player-games, 1,056 lines; -0.00820) and a4, b, e by their
+  dBrier on all lines (-0.00179 to -0.00193). Those are different row sets, so the numbers are not comparable (a subset mean over
+  rows where the method is the only thing that changes is mechanically larger in magnitude than the same effect diluted over all rows, and has a much wider CI and
+  winner's-curse bias). c was frozen and sent to 2024; a4, b and e were never scored there.
+* **Exposure status (honest).** 2018-2022 is development. 2023 is validation and EXPOSED: the per-candidate all-line 2023
+  numbers already appear in `stage3_results/validate.json` and were read, so they are not blind. 2024 and 2025-26 weeks 1-11 are
+  exposed (2024: c was scored; 2025-26: all nine candidates scored descriptively). No historical period is an untouched holdout.
+  Therefore everything selected here is **"exposed / exploratory"**; the only confirmatory evidence is prospective (2026 week 12 on).
+* **Fitting and selection data.** Models are fit exactly as in their stage-3 frozen configs (no retuning; the methods are fixed),
+  walk-forward on strictly earlier seasons, i.e. fit 2018-2022 and score 2023 for selection. The 2020-2022 walk-forward is
+  scored as development consistency. **No 2024 or 2025-26 outcome is loaded or scored for selection**; `corrected.py` refuses any
+  season > 2023 (guard tested). Any 2024/2025-26 figure quoted in the write-up is copied from existing `stage3_results/*.json`,
+  labelled "exposed, descriptive", and creates no new look.
+* **Candidates (nine, unchanged):** a1-a4, b, c, d1, d2, e. Baseline and comparator for all: M1.
+* **Identical row set.** Every candidate is scored on the same player-games and the same lines as M1: all eligible player-games of
+  the three markets, with the fixed threshold ladder k in {0.5, 0.8, 1.0, 1.3, 1.6} (lines `floor(k*mu)+0.5`). A candidate with a
+  missing prediction on any ladder line fails the run (no silent subsetting). c is scored on ALL rows (it equals M1 where not flagged).
+* **Primary metric:** mean Brier over the ladder lines, as the paired per-line difference (candidate minus M1), aggregated as a
+  game-cluster ratio estimator (sum over lines in a game / total lines), game = cluster. Inference: cluster-robust (linearised) z-test, two-sided p;
+  95% game-cluster bootstrap CI (2000 resamples, fixed seed) reported alongside.
+* **Secondary metrics (reported, not used to rank):** paired log loss (clip 1e-3), 50/80/90% quantile-interval coverage and width (predictive
+  distributions), ECE, and by-market results.
+* **Low-outcome calibration (secondary, reported separately):** the low-threshold lines (k 0.5, 0.8) and the near-zero event `y <= 0.2*mu`
+  ("tail"; excluded from the primary ladder because it is a different event type): mean predicted vs observed rate, Brier, ECE.
+* **Subgroups, never mixed into selection:** new-starter flagged rows (candidate c's subset) and early-exit / low-outcome games
+  (outcome-defined, so descriptive only) are reported in their own tables with their n and CIs, labelled "subgroup, not for selection".
+* **Multiplicity:** Holm step-down across the nine candidates on the primary-metric two-sided p-values, family-wise 0.05.
+* **Selection rule (exploratory):** a candidate is *selected* iff (S1) Holm-adjusted p < 0.05 with primary dBrier < 0 on 2023;
+  (S2) paired dLogLoss point estimate < 0 on 2023; (S3) development 2020-2022 walk-forward primary dBrier point estimate < 0.
+  Selected candidates are ranked by the primary dBrier on the identical row set; at most the best two are carried forward (prospective sample
+  size is finite). Nothing selected is promoted. If none is selected, the report says so and no addition is made.
+  Calibration and coverage (secondary) are disclosed beside the choice; a selected candidate with a clearly worse ECE than M1 is labelled as such.
+* **Confirmatory evaluation is prospective only.** Selected candidate(s) that are not already logged are added to
+  `research_prospective predict` as research-only models with a new model fingerprint, and registered in `prospective_plan.md`
+  as additional comparisons "C3 (and C4): candidate minus M1, same rows/lines/metrics as C1". Power and sample size follow `prospective_plan.md` section 5
+  (game-clustered paired Brier difference, delta 0.002, 80% power, inflation 1.5, per-game SD = max of the e-vs-M1 SD 0.006909 and the candidate's own 2023 SD);
+  four looks, Bonferroni alpha per look = 0.0125 divided by the number of added comparisons. Existing prediction records are not altered.
+* **Multiplicity of this stage:** nine candidate scorings on 2023 (already seen once in stage 3, now re-scored on the identical-row
+  basis), nine on the 2020-22 walk-forward; zero on 2024 and 2025-26.
