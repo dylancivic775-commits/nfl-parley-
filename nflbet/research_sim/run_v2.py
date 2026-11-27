@@ -12,6 +12,7 @@ import time
 from pathlib import Path
 
 import numpy as np
+import pandas as pd
 from scipy import stats
 
 from . import data as D
@@ -54,7 +55,8 @@ def prepare(stage, max_games=None):
         games = games.sample(min(max_games, len(games)), random_state=7).sort_values(["season", "week", "game_id"])
     info = D.trailing_players(pg, tg, pos, inj, set(games.game_id))
     tgi = tg.set_index(["game_id", "team"])
-    inputs = []
+    info_exp = exposure_adjust(info, pg, tg)
+    inputs, inputs_exp = [], []
     for r in games.itertuples():
         ti = []
         for team, opp in ((r.home_team, r.away_team), (r.away_team, r.home_team)):
@@ -67,8 +69,37 @@ def prepare(stage, max_games=None):
         if ti is None or None in ti:
             continue
         inputs.append(S1.GameInput(r.game_id, ti[0], ti[1]))
-    return dict(mech=mech, exits=fit_exits, inputs=inputs, games=games, drives=drives, scrim=scrim_full,
+        te = [S1.build_team_input(t.team, t.off_adj, t.def_adj, t.imp_adj, info_exp[(r.game_id, t.team)], mech) for t in ti]
+        inputs_exp.append(S1.GameInput(r.game_id, te[0], te[1]) if None not in te else inputs[-1])
+    return dict(inputs_exp=inputs_exp, mech=mech, exits=fit_exits, inputs=inputs, games=games, drives=drives, scrim=scrim_full,
                 pg=D.player_games(scrim_full), info=info, fit_d=fit_d, fit_max=fit_max)
+
+
+def exposure_adjust(info, pg, tg_order):
+    """Trailing shares include games the top receiver/rusher missed or left early (the exits now simulated), so they are
+    diluted. For the slot-0 players only, rescale volume to the per-ACTIVE-game rate (games with any such involvement):
+    stat * n_prev / n_active_games. Estimated from the same trailing window; no constants."""
+    pgd = {k: v for k, v in pg.groupby(["game_id", "team"])}
+    order = tg_order.sort_values(["season", "week", "game_id"])
+    res = {}
+    for team, g in order.groupby("team", sort=False):
+        ids = list(g.game_id)
+        for i, gid in enumerate(ids):
+            if (gid, team) not in info:
+                continue
+            prev = [pgd[(x, team)] for x in ids[max(0, i - D.WINDOW):i] if (x, team) in pgd]
+            allp = pd.concat(prev)
+            n_prev = len(prev)
+            c = info[(gid, team)]["stats"].copy()
+            for vol, cols in (("tgt", ["tgt", "rec", "recyd"]), ("car", ["car", "ryd"])):
+                if c[vol].sum() <= 0:
+                    continue
+                top = c[vol].idxmax()
+                n_act = int((allp[(allp.player_id == top) & (allp[vol] > 0)]).shape[0])
+                if n_act:
+                    c.loc[top, cols] = c.loc[top, cols] * (n_prev / n_act)
+            res[(gid, team)] = {**info[(gid, team)], "stats": c}
+    return res
 
 
 def _work(a):
@@ -93,8 +124,10 @@ def estimate_latent(P, res0, n_slope_games=40, n_sims=100):
     wc = np.mean([np.cov(res0[i]["score"][:, 0], res0[i]["score"][:, 1])[0, 1] for i in ids])
     cov_r = float(np.cov(rh, ra)[0, 1])
     var_r = float((rh.var() + ra.var()) / 2)
-    sc2 = max(cov_r - wc, 0.0)
-    st2 = max(var_r - wv - sc2, 0.0)
+    extra = var_r - wv                       # variance of team points NOT explained by within-game simulation noise
+    supported = extra > 0
+    sc2 = min(max(cov_r - wc, 0.0), extra) if supported else 0.0
+    st2 = max(extra - sc2, 0.0) if supported else 0.0
     sub = P["inputs"][:n_slope_games]
     d = 0.5
 
@@ -105,7 +138,8 @@ def estimate_latent(P, res0, n_slope_games=40, n_sims=100):
     up = run_sims(P, p0, n_sims, [bump(gi, 1) for gi in sub])
     dn = run_sims(P, p0, n_sims, [bump(gi, -1) for gi in sub])
     slope = float(np.mean([(up[gi.game_id]["score"].mean() - dn[gi.game_id]["score"].mean()) / (2 * d) for gi in sub]))
-    return {"sd_common": float(np.sqrt(sc2)), "sd_team": float(np.sqrt(st2)), "pts_per_imp": slope,
+    return {"extra_variance_supported": bool(supported), "extra_variance": float(extra),
+            "sd_common": float(np.sqrt(sc2)), "sd_team": float(np.sqrt(st2)), "pts_per_imp": slope,
             "resid_var": var_r, "within_var": float(wv), "resid_cov": cov_r, "within_cov": float(wc),
             "n_games": len(ids)}
 
@@ -285,12 +319,15 @@ def main(argv=None):
                 tl["plays"][0] += float(an_.get((gi.game_id, t.team), 0)); tl["plays"][1] += float(res0[gi.game_id]["plays"][:, ti].mean())
         abl["team_level_v1_equivalent_non_ot_games"] = {k: {"actual_mean": v[0] / (2 * len(noot)), "sim_mean": v[1] / (2 * len(noot)),
                                                          "actual_over_sim": v[0] / v[1]} for k, v in tl.items()}
-        for name, prm in (("exits_only", S2.V2Params(exits=ex, ot=False)),
-                          ("latent_only", S2.V2Params(exits={}, ot=False, sd_common=lat["sd_common"], sd_team=lat["sd_team"], pts_per_imp=lat["pts_per_imp"])),
-                          ("v2_all", S2.V2Params(exits=ex, ot=True, sd_common=lat["sd_common"], sd_team=lat["sd_team"], pts_per_imp=lat["pts_per_imp"]))):
-            r = run_sims(P, prm, a.sims)
-            rl = realism(P, r, prm)
-            abl[name] = {"headline": headline(P, r), "players": {k: {kk: v[kk] for kk in ("ratio", "tail0.2", "low0.5")} for k, v in rl["players"].items()},
+        kw = dict(sd_common=lat["sd_common"], sd_team=lat["sd_team"], pts_per_imp=lat["pts_per_imp"])
+        for name, prm, expo in (("exits_only", S2.V2Params(exits=ex, ot=False), False),
+                                ("exits_plus_exposure", S2.V2Params(exits=ex, ot=False), True),
+                                ("ot_only", S2.V2Params(exits={}, ot=True), False),
+                                ("v2_all", S2.V2Params(exits=ex, ot=True, **kw), True)):
+            P2 = dict(P, inputs=P["inputs_exp"]) if expo else P
+            r = run_sims(P2, prm, a.sims)
+            rl = realism(P2, r, prm)
+            abl[name] = {"headline": headline(P2, r), "overtime": rl["overtime"], "extremes": rl["extremes"], "margin": {"pit80": rl["margin"]["pit"]["cov80"], "bias": rl["margin"]["bias"]}, "total": {"bias": rl["total_points"]["bias"]}, "players": {k: {kk: v[kk] for kk in ("ratio", "tail0.2", "low0.5")} for k, v in rl["players"].items()},
                          "failed": rl["failed_gates"]}
         rl0 = realism(P, res0, base)
         abl["v1_equivalent"]["players"] = {k: {kk: v[kk] for kk in ("ratio", "tail0.2", "low0.5")} for k, v in rl0["players"].items()}
@@ -300,6 +337,7 @@ def main(argv=None):
     else:
         lat = json.loads((OUT / "dev.json").read_text())["latent"]
         prm = S2.V2Params(exits=ex, ot=True, sd_common=lat["sd_common"], sd_team=lat["sd_team"], pts_per_imp=lat["pts_per_imp"])
+        P = dict(P, inputs=P["inputs_exp"])
         res = run_sims(P, prm, a.sims)
         out = realism(P, res, prm)
         out.update({"stage": a.stage, "version": prm.version, "latent_from_dev2022": lat,

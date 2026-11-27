@@ -1,0 +1,431 @@
+{
+ "stage": "dev",
+ "latent": {
+  "sd_common": 3.6267944901980913,
+  "sd_team": 0.0,
+  "pts_per_imp": 4.312749999999999,
+  "resid_var": 77.33780038942825,
+  "within_var": 84.46465719557196,
+  "resid_cov": 12.0663103826705,
+  "within_cov": -1.0873278914607325,
+  "n_games": 271
+ },
+ "ablation": {
+  "v1_equivalent": {
+   "sd_margin_minus_spread_sim": 13.137295838902743,
+   "sd_margin_minus_spread_actual": 11.428353765139795,
+   "corr_single_draw_margin_spread_sim": 0.3981147163169383,
+   "corr_mean_margin_spread_sim(v1 stat)": 0.9784789252567384,
+   "corr_margin_spread_actual": 0.3852570448022788,
+   "players": {
+    "QB pass yds": {
+     "ratio": 0.8349376759175019,
+     "tail0.2": {
+      "actual": 0.19658119658119658,
+      "ci": [
+       0.16025641025641027,
+       0.2329059829059829
+      ],
+      "sim": 0.00032051282051282057
+     },
+     "low0.5": {
+      "actual": 0.21581196581196582,
+      "ci": [
+       0.17735042735042736,
+       0.25219017094017065
+      ],
+      "sim": 0.03108974358974359
+     }
+    },
+    "RB rush yds": {
+     "ratio": 0.862513657283344,
+     "tail0.2": {
+      "actual": 0.17836812144212524,
+      "ci": [
+       0.1461100569259962,
+       0.21062618595825428
+      ],
+      "sim": 0.09423149905123342
+     },
+     "low0.5": {
+      "actual": 0.3111954459203036,
+      "ci": [
+       0.2732447817836812,
+       0.3510910815939276
+      ],
+      "sim": 0.2480265654648956
+     }
+    },
+    "WR rec yds": {
+     "ratio": 0.9995295472636578,
+     "tail0.2": {
+      "actual": 0.17810760667903525,
+      "ci": [
+       0.14656771799628943,
+       0.20964749536178107
+      ],
+      "sim": 0.2453803339517625
+     },
+     "low0.5": {
+      "actual": 0.3042671614100185,
+      "ci": [
+       0.2634508348794063,
+       0.3432282003710575
+      ],
+      "sim": 0.4028385899814471
+     }
+    }
+   },
+   "failed": [
+    "margin_pit80",
+    "margin_sd",
+    "overtime_rate",
+    "drive_PUNT",
+    "QB pass yds_mean",
+    "QB pass yds_pit80",
+    "QB pass yds_pitKS_D",
+    "QB pass yds_tail0.2",
+    "QB pass yds_low0.5",
+    "QB pass yds_ksD",
+    "RB rush yds_mean",
+    "RB rush yds_pit80",
+    "RB rush yds_pitKS_D",
+    "RB rush yds_tail0.2",
+    "RB rush yds_low0.5",
+    "RB rush yds_ksD",
+    "WR rec yds_pit80",
+    "WR rec yds_pitKS_D",
+    "WR rec yds_tail0.2",
+    "WR rec yds_low0.5",
+    "WR rec yds_ksD"
+   ]
+  },
+  "team_level_v1_equivalent_non_ot_games": {
+   "pass_yds": {
+    "actual_mean": 232.0179282868526,
+    "sim_mean": 229.03336698138287,
+    "actual_over_sim": 1.0130311200713054
+   },
+   "rush_yds": {
+    "actual_mean": 120.83864541832669,
+    "sim_mean": 128.14305060531169,
+    "actual_over_sim": 0.9429980388910593
+   },
+   "plays": {
+    "actual_mean": 61.42828685258964,
+    "sim_mean": 61.98657370517927,
+    "actual_over_sim": 0.9909934229427658
+   }
+  },
+  "exits_only": {
+   "headline": {
+    "sd_margin_minus_spread_sim": 13.073050784767943,
+    "sd_margin_minus_spread_actual": 11.428353765139795,
+    "corr_single_draw_margin_spread_sim": 0.416259604283393,
+    "corr_mean_margin_spread_sim(v1 stat)": 0.9766598759460257,
+    "corr_margin_spread_actual": 0.3852570448022788
+   },
+   "players": {
+    "QB pass yds": {
+     "ratio": 1.0286799670560862,
+     "tail0.2": {
+      "actual": 0.19658119658119658,
+      "ci": [
+       0.16025641025641027,
+       0.2329059829059829
+      ],
+      "sim": 0.1713888888888889
+     },
+     "low0.5": {
+      "actual": 0.21581196581196582,
+      "ci": [
+       0.17735042735042736,
+       0.25219017094017065
+      ],
+      "sim": 0.2069017094017094
+     }
+    },
+    "RB rush yds": {
+     "ratio": 1.0873537204235522,
+     "tail0.2": {
+      "actual": 0.17836812144212524,
+      "ci": [
+       0.1461100569259962,
+       0.21062618595825428
+      ],
+      "sim": 0.25654648956356735
+     },
+     "low0.5": {
+      "actual": 0.3111954459203036,
+      "ci": [
+       0.2732447817836812,
+       0.3510910815939276
+      ],
+      "sim": 0.3951992409867173
+     }
+    },
+    "WR rec yds": {
+     "ratio": 1.091816069986222,
+     "tail0.2": {
+      "actual": 0.17810760667903525,
+      "ci": [
+       0.14656771799628943,
+       0.20964749536178107
+      ],
+      "sim": 0.29897959183673467
+     },
+     "low0.5": {
+      "actual": 0.3042671614100185,
+      "ci": [
+       0.2634508348794063,
+       0.3432282003710575
+      ],
+      "sim": 0.4502226345083488
+     }
+    }
+   },
+   "failed": [
+    "margin_pit80",
+    "margin_sd",
+    "overtime_rate",
+    "drive_FG",
+    "drive_PUNT",
+    "QB pass yds_pit80",
+    "RB rush yds_mean",
+    "RB rush yds_tail0.2",
+    "RB rush yds_low0.5",
+    "RB rush yds_ksD",
+    "WR rec yds_mean",
+    "WR rec yds_pit80",
+    "WR rec yds_pitKS_D",
+    "WR rec yds_tail0.2",
+    "WR rec yds_low0.5",
+    "WR rec yds_ksD"
+   ]
+  },
+  "latent_only": {
+   "headline": {
+    "sd_margin_minus_spread_sim": 12.931821042606597,
+    "sd_margin_minus_spread_actual": 11.428353765139795,
+    "corr_single_draw_margin_spread_sim": 0.416646818980973,
+    "corr_mean_margin_spread_sim(v1 stat)": 0.9792619391048691,
+    "corr_margin_spread_actual": 0.3852570448022788
+   },
+   "players": {
+    "QB pass yds": {
+     "ratio": 0.8328974082266823,
+     "tail0.2": {
+      "actual": 0.19658119658119658,
+      "ci": [
+       0.16025641025641027,
+       0.2329059829059829
+      ],
+      "sim": 0.0001282051282051282
+     },
+     "low0.5": {
+      "actual": 0.21581196581196582,
+      "ci": [
+       0.17735042735042736,
+       0.25219017094017065
+      ],
+      "sim": 0.03034188034188035
+     }
+    },
+    "RB rush yds": {
+     "ratio": 0.867043306639986,
+     "tail0.2": {
+      "actual": 0.17836812144212524,
+      "ci": [
+       0.1461100569259962,
+       0.21062618595825428
+      ],
+      "sim": 0.09455407969639469
+     },
+     "low0.5": {
+      "actual": 0.3111954459203036,
+      "ci": [
+       0.2732447817836812,
+       0.3510910815939276
+      ],
+      "sim": 0.24903225806451615
+     }
+    },
+    "WR rec yds": {
+     "ratio": 0.9970170504932473,
+     "tail0.2": {
+      "actual": 0.17810760667903525,
+      "ci": [
+       0.14656771799628943,
+       0.20964749536178107
+      ],
+      "sim": 0.24419294990723558
+     },
+     "low0.5": {
+      "actual": 0.3042671614100185,
+      "ci": [
+       0.2634508348794063,
+       0.3432282003710575
+      ],
+      "sim": 0.4030797773654916
+     }
+    }
+   },
+   "failed": [
+    "total_points_bias",
+    "margin_pit80",
+    "margin_sd",
+    "overtime_rate",
+    "extreme_team_pts>=35",
+    "drive_FG",
+    "drive_PUNT",
+    "QB pass yds_mean",
+    "QB pass yds_pit80",
+    "QB pass yds_pitKS_D",
+    "QB pass yds_tail0.2",
+    "QB pass yds_low0.5",
+    "QB pass yds_ksD",
+    "RB rush yds_mean",
+    "RB rush yds_pit80",
+    "RB rush yds_pitKS_D",
+    "RB rush yds_tail0.2",
+    "RB rush yds_low0.5",
+    "RB rush yds_ksD",
+    "WR rec yds_pit80",
+    "WR rec yds_pitKS_D",
+    "WR rec yds_tail0.2",
+    "WR rec yds_low0.5",
+    "WR rec yds_ksD"
+   ]
+  },
+  "v2_all": {
+   "headline": {
+    "sd_margin_minus_spread_sim": 13.000182902415208,
+    "sd_margin_minus_spread_actual": 11.428353765139795,
+    "corr_single_draw_margin_spread_sim": 0.40536356892443587,
+    "corr_mean_margin_spread_sim(v1 stat)": 0.9751600457894329,
+    "corr_margin_spread_actual": 0.3852570448022788
+   },
+   "players": {
+    "QB pass yds": {
+     "ratio": 1.0218431980441882,
+     "tail0.2": {
+      "actual": 0.19658119658119658,
+      "ci": [
+       0.16025641025641027,
+       0.2329059829059829
+      ],
+      "sim": 0.17188034188034187
+     },
+     "low0.5": {
+      "actual": 0.21581196581196582,
+      "ci": [
+       0.17735042735042736,
+       0.25219017094017065
+      ],
+      "sim": 0.20884615384615388
+     }
+    },
+    "RB rush yds": {
+     "ratio": 1.0748591551862785,
+     "tail0.2": {
+      "actual": 0.17836812144212524,
+      "ci": [
+       0.1461100569259962,
+       0.21062618595825428
+      ],
+      "sim": 0.2499620493358634
+     },
+     "low0.5": {
+      "actual": 0.3111954459203036,
+      "ci": [
+       0.2732447817836812,
+       0.3510910815939276
+      ],
+      "sim": 0.3894876660341556
+     }
+    },
+    "WR rec yds": {
+     "ratio": 1.0866092290690863,
+     "tail0.2": {
+      "actual": 0.17810760667903525,
+      "ci": [
+       0.14656771799628943,
+       0.20964749536178107
+      ],
+      "sim": 0.298682745825603
+     },
+     "low0.5": {
+      "actual": 0.3042671614100185,
+      "ci": [
+       0.2634508348794063,
+       0.3432282003710575
+      ],
+      "sim": 0.4505194805194805
+     }
+    }
+   },
+   "failed": [
+    "total_points_bias",
+    "margin_pit80",
+    "margin_sd",
+    "overtime_rate",
+    "extreme_team_pts>=35",
+    "drive_FG",
+    "drive_PUNT",
+    "QB pass yds_pit80",
+    "RB rush yds_mean",
+    "RB rush yds_tail0.2",
+    "RB rush yds_low0.5",
+    "RB rush yds_ksD",
+    "WR rec yds_mean",
+    "WR rec yds_pit80",
+    "WR rec yds_pitKS_D",
+    "WR rec yds_tail0.2",
+    "WR rec yds_low0.5",
+    "WR rec yds_ksD"
+   ]
+  }
+ },
+ "exits": {
+  "QB": {
+   "p_exit": 0.22135161606268364,
+   "n": 2042,
+   "p_dnp": 0.16552399608227228,
+   "time_quantiles": [
+    0.0,
+    0.0,
+    0.0,
+    0.05027777777777778,
+    0.7346388888888896
+   ]
+  },
+  "RB1": {
+   "p_exit": 0.28125,
+   "n": 2048,
+   "p_dnp": 0.15234375,
+   "time_quantiles": [
+    0.0,
+    0.0,
+    0.0,
+    0.6155555555555556,
+    0.795
+   ]
+  },
+  "WR1": {
+   "p_exit": 0.1240234375,
+   "n": 2048,
+   "p_dnp": 0.06982421875,
+   "time_quantiles": [
+    0.0,
+    0.0,
+    0.0,
+    0.4666666666666667,
+    0.6552222222222223
+   ]
+  }
+ },
+ "n_sims": 100,
+ "fit_seasons": "2018-2021",
+ "seconds": 202.20472693443298,
+ "conc": 5.0
+}
