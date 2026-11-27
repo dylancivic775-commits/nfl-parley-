@@ -10,8 +10,10 @@
       "id": "F1",
       "location": "nflbet/research_models/data.py; tests/test_research_data.py:195-207",
       "raised_cycle": 0,
+      "resolved_at": "2026-11-27T17:30:46Z",
+      "resolved_cycle": 1,
       "severity": "high",
-      "status": "open",
+      "status": "resolved",
       "verification": "pytest 0 failures"
     },
     {
@@ -20,8 +22,10 @@
       "id": "F2",
       "location": "docs/research/stage3_statistical_foundations.md:173,185,188",
       "raised_cycle": 0,
+      "resolved_at": "2026-11-27T17:30:46Z",
+      "resolved_cycle": 1,
       "severity": "medium",
-      "status": "open",
+      "status": "resolved",
       "verification": "compare lines to stage3_results/*.json"
     },
     {
@@ -30,9 +34,21 @@
       "id": "F3",
       "location": "validate_advancement.json; frozen_candidate.json",
       "raised_cycle": 0,
+      "resolved_at": "2026-11-27T17:30:46Z",
+      "resolved_cycle": 1,
+      "severity": "low",
+      "status": "resolved",
+      "verification": "read summary"
+    },
+    {
+      "correction": "Optionally trim to research_data and research_models.",
+      "explanation": "Allow-list exempts sgp_track and sim unnecessarily; future research imports there undetected.",
+      "id": "F4",
+      "location": "tests/test_research_data.py RESEARCH_ONLY",
+      "raised_cycle": 1,
       "severity": "low",
       "status": "open",
-      "verification": "read summary"
+      "verification": "pytest tests/test_research_data.py"
     }
   ],
   "handoffs": [
@@ -107,8 +123,40 @@
       "resolved": [],
       "summary": "Research sound, nothing promoted; full suite red (1 failed) and three known doc errors; tie-break limitation needs prominence.",
       "verdict": "CHANGES REQUIRED"
+    },
+    {
+      "at": "2026-11-27T17:30:46Z",
+      "commands_run": [
+        "pytest: 465 passed"
+      ],
+      "cycle": 1,
+      "evidence_checked": [
+        "git diff ba5c0a1 df9c365",
+        "grep sgp_track/sim for research imports"
+      ],
+      "findings": [
+        {
+          "correction": "Optionally trim to research_data and research_models.",
+          "explanation": "Allow-list exempts sgp_track and sim unnecessarily; future research imports there undetected.",
+          "id": "F4",
+          "location": "tests/test_research_data.py RESEARCH_ONLY",
+          "severity": "low",
+          "verification": "pytest tests/test_research_data.py"
+        }
+      ],
+      "not_checked": [
+        "stage numbers not recomputed (one-shot guard)",
+        "models.py math line-level"
+      ],
+      "resolved": [
+        "F1",
+        "F2",
+        "F3"
+      ],
+      "summary": "F1-F3 fixed; 465 passed; nothing promoted. Low note F4: allow-list wider than needed (sgp_track, sim).",
+      "verdict": "PASS"
     }
   ],
-  "state": "awaiting_review",
+  "state": "passed",
   "title": "Statistical foundations: shrinkage, workload/new-starter, zero-inflated QB tail, quantiles"
 }
