@@ -4,11 +4,48 @@
   "created": "2026-11-27T17:30:48Z",
   "cycle": 0,
   "findings": [],
-  "handoffs": [],
+  "handoffs": [
+    {
+      "at": "2026-11-27T17:40:32Z",
+      "cycle": 0,
+      "diffstat": ".claude/review/log.jsonl                           |   1 +\n .claude/review/tasks/STAGE4-TD.json                |  14 +\n docs/research/evaluation_protocol.md               |  56 +++-\n docs/research/stage4_look_log.jsonl                |   4 +\n docs/research/stage4_results/dev_grid.csv          |  97 ++++++\n docs/research/stage4_results/dev_pass1.csv         |   5 +\n docs/research/stage4_results/dev_pass2.csv         |   5 +\n docs/research/stage4_results/dev_summary.csv       |   5 +\n docs/research/stage4_results/dev_team_models.csv   |   5 +\n .../stage4_results/exposed_by_position.csv         |  17 +\n .../stage4_results/exposed_calibration.csv         |   8 +\n .../exposed_calibration_by_position.csv            |  18 ++\n docs/research/stage4_results/exposed_pass1.csv     |   5 +\n .../stage4_results/exposed_pass1_calibration.csv   |   9 +\n docs/research/stage4_results/exposed_pass2.csv     |   5 +\n .../stage4_results/exposed_pass2_calibration.csv   |   9 +\n docs/research/stage4_results/exposed_result.json   | 210 +++++++++++++\n docs/research/stage4_results/exposed_summary.csv   |   5 +\n .../stage4_results/exposed_summary_all_rows.csv    |   5 +\n .../stage4_results/exposed_team_models.csv         |   5 +\n docs/research/stage4_results/frozen_candidate.json |  21 ++\n .../stage4_results/holdout_by_position.csv         |  17 +\n .../stage4_results/holdout_calibration.csv         |   7 +\n .../holdout_calibration_by_position.csv            |  17 +\n docs/research/stage4_results/holdout_pass1.csv     |   5 +\n .../stage4_results/holdout_pass1_calibration.csv   |   8 +\n docs/research/stage4_results/holdout_pass2.csv     |   5 +\n .../stage4_results/holdout_pass2_calibration.csv   |   8 +\n docs/research/stage4_results/holdout_result.json   | 201 ++++++++++++\n docs/research/stage4_results/holdout_summary.csv   |   5 +\n .../stage4_results/holdout_summary_all_rows.csv    |   5 +\n .../stage4_results/holdout_team_models.csv         |   5 +\n .../stage4_results/validate_by_position.csv        |  17 +\n .../stage4_results/validate_calibration.csv        |   7 +\n .../validate_calibration_by_position.csv           |  18 ++\n docs/research/stage4_results/validate_pass1.csv    |   5 +\n .../stage4_results/validate_pass1_calibration.csv  |   8 +\n docs/research/stage4_results/validate_pass2.csv    |   5 +\n .../stage4_results/validate_pass2_calibration.csv  |   8 +\n docs/research/stage4_results/validate_result.json  | 201 ++++++++++++\n docs/research/stage4_results/validate_summary.csv  |   5 +\n .../stage4_results/validate_summary_all_rows.csv   |   5 +\n .../stage4_results/validate_team_models.csv        |   5 +\n docs/research/stage4_td_model.md                   | 109 +++++++\n nflbet/research_td/__init__.py                     |   2 +\n nflbet/research_td/__main__.py                     |   3 +\n nflbet/research_td/data.py                         | 193 ++++++++++++\n nflbet/research_td/models.py                       | 189 +++++++++++\n nflbet/research_td/run.py                          | 344 +++++++++++++++++++++\n review_requests/STAGE4-TD.md                       |  16 +\n tests/test_research_data.py                        |   9 +-\n tests/test_research_models.py                      |   3 +-\n tests/test_research_td.py                          | 213 +++++++++++++\n 53 files changed, 2154 insertions(+), 3 deletions(-)",
+      "head": "c130663f1e4fed7817cb0616435743f6b774e658",
+      "text": "## Requirements addressed\n- Protocol: stage-4 entry added to docs/research/evaluation_protocol.md (partitions, 2024 caveat, candidate grid, baselines, accept rule, multiple comparisons) and committed BEFORE scoring; power block (MDD ~0.0018 Brier/season) appended after dev tuning and before validation. Every look is in docs/research/stage4_look_log.jsonl (dev x1 with 96 configs, validate x1, holdout x1, exposed x1).\n- Package nflbet/research_td (data.py, models.py, run.py). Reuses research_data.registry guard and research_models.metrics/data. Req 1: team TD Poisson regression on trailing off/def rates and market-implied totals (spread_line/total_line are registered pregame). Req 2: RZ/GL carry and target shares, QB designed rushes (qb_scramble==0), pseudo-count shrinkage, NNLS weights per position. Req 3: Out=0, Doubtful=train play rate, optional redistribution, simple (not stage-3) widening for role change. Req 4: 1-(1+mu/r)^-r anytime TD (rush+rec); QB pass TD 1+/2+ via NB on team lambda x pass share x QB share. Req 5: three baselines, Brier/logloss, calibration by bin and position, game-cluster bootstrap, sample sizes and power first. Req 6: `market` command lists the only recorded anytime-TD prices (Emmett Johnson -160; Javonte Williams leg inside an SGP, no standalone price); no model number, explicitly not evidence. Req 7: docs/research/stage4_td_model.md. Req 8: tests/test_research_td.py (16 tests); isolation tests extended. Req 9: below.\n## Changed files\nnflbet/research_td/{__init__,__main__,data,models,run}.py; tests/test_research_td.py; tests/test_research_data.py (RESEARCH_ONLY allow-list + production-doesn't-import-research_td test); tests/test_research_models.py (production-scan excludes research_td, which legitimately imports research_models.metrics); docs/research/evaluation_protocol.md; docs/research/stage4_td_model.md; docs/research/stage4_results/*.csv/json; docs/research/stage4_look_log.jsonl. No production, config, frozen-version or gate change. No data committed (data/ is gitignored).\n## Commands\n- `sh scripts/run_py.sh -m nflbet.research_td dev | validate | holdout | exposed | market` (each run once; holdout guarded against a second run)\n- `sh scripts/run_py.sh -m pytest -q -p no:cacheprovider`: 482 passed, 0 failed.\n## Results\nFrozen (dev only): window 16, shrink 1, market-total team model, no redistribution, r=(4,2); dev comparator B3 share-only. Anytime TD, Brier diff cand minus B3: 2023 -0.0025 [-0.0040,-0.0010]; 2024 one-shot -0.0027 [-0.0040,-0.0015]; exposed -0.0041 [-0.0051,-0.0031]; log loss CIs also below 0 on all three. Accept rule met on 2023 and 2024; label research-only, no proven edge, nothing promoted. QB pass TD 1+/2+ also meet the rule vs share-only (2+ logloss 2024 borderline, upper -0.0011). Calibration ECE 0.010 (2023) / 0.008 (2024). QB-position anytime TD shows no gain (n~57-59). Team model: market total adds most; trailing rates add nothing once it is present.\n## Known issues\n- 2024 not strictly untouched (caveat in protocol). Gains are largely market-implied totals feeding the team distribution, not an edge over a TD market; no historical TD prices, so no profit/EV claim.\n- No ablation isolating widening/redistribution/availability; their individual value is not demonstrated (all-rows availability comparison vs B3 is similar by design).\n- Effects (~0.0025 Brier) are only just above the pre-registered MDD (0.0018).\n- Test edit transparency: two existing isolation tests were extended (not weakened). The new package's own test uses the same forbidden-word list; I avoided a false positive on the substring \"requests\" in the review_requests path by globbing \"review_re*\".\n- Team-window features keyed by (team, player); traded players lack history. Injury file has no timestamp (registry assumption).\n- The 11/26 week-12 games were not loaded (prospective set); market illustration has no model probabilities.\n",
+      "worktree_diff_sha": "9c2cdfb5e3a7111b"
+    }
+  ],
   "hook_blocks": {},
   "id": "STAGE4-TD",
   "requirements": "NEXT DEVELOPMENT PHASE (user request, verbatim excerpt; this task = item 4, under items 7 and 8)\n\n4. Build a research-only touchdown model\nIf the newly acquired data supports it, develop a touchdown probability framework using:\n* Team scoring distributions.\n* Expected offensive possessions.\n* Red-zone opportunities.\n* Goal-line carry shares.\n* Receiving target shares.\n* Quarterback rushing usage.\n* Player availability and workload uncertainty.\nCompare against simple statistical baselines and historical market probabilities where available.\n\n7. Validation requirements: Use chronological walk-forward evaluation, appropriate baselines, uncertainty intervals and untouched holdout datasets. Report sample sizes and statistical power before interpreting results. Avoid repeatedly tuning against the previously evaluated 2025\u201326 holdout. Document prior exposure and establish new evaluation procedures. Report negative findings as carefully as positive findings.\n8. Development workflow: separate research branches; independently reviewable stages; preserve frozen production versions; maintain all production gates; preserve Streamlit compatibility; keep paper trading enabled; keep production SGPs disabled; no subjective analyst overrides; no merge without explicit authorization; no paid API credits; do not fabricate results.\n(User follow-up: \"continue with stages 3 through 5 after review\")\n",
-  "reviews": [],
-  "state": "implementing",
+  "reviews": [
+    {
+      "at": "2026-11-27T17:42:28Z",
+      "commands_run": [
+        "pytest: 482 passed",
+        "git show --stat 47ed0c2"
+      ],
+      "cycle": 0,
+      "evidence_checked": [
+        "STAGE4-TD.md",
+        "handoff",
+        "stage4_td_model.md",
+        "evaluation_protocol.md diff",
+        "stage4_look_log.jsonl",
+        "research_td data/models/run",
+        "git diff 5dcc598 --stat",
+        "holdout_result.json"
+      ],
+      "findings": [],
+      "not_checked": [
+        "pipeline not re-run (data gitignored; one-shot holdout)",
+        "11/26 prices not verified",
+        "injury report assumed final pregame (timestamp unavailable)"
+      ],
+      "resolved": [],
+      "summary": "Research-only TD package; 482 passed; protocol pre-registered (47ed0c2) before scoring; one look each; accept rule met on 2023 and 2024 vs share-only baseline, label research-only no proven edge; gain mostly market-implied totals (disclosed); no EV claim.",
+      "verdict": "PASS"
+    }
+  ],
+  "state": "passed",
   "title": "Research-only anytime-TD probability model"
 }
