@@ -47,7 +47,7 @@ Paper analysis only. Nothing here is a validated pick or a proven edge.
 | DEMO-1 | Demo: break-even and EV helpers | passed | PASS | 1 | 0 | no |
 | DEMO-2 | break_even/expected_value helper (controlled defect, live hook run) | passed | PASS | 1 | 0 | no |
 | INFRA-AGENTQ | GitHub task queue, local runner, results format, project status (no paid execution) | passed | PASS | 1 | 0 | no |
-| INTEGRATE-AGENTQ | Record queue end-to-end test; honest docs; integrate agent workflow infra | implementing | - | 0 | 0 | no |
+| INTEGRATE-AGENTQ | Record queue end-to-end test; honest docs; integrate agent workflow infra | passed | PASS | 0 | 0 | no |
 | INTEGRATE-S12 | Integrate stages 1-2 (log integrity + data infra) into main | passed | PASS | 0 | 0 | no |
 | ISSUE-29 | [agent] Correct CLAUDE.md scheduling rule for the dispatch-only agent workflow | passed | PASS | 0 | 0 | 2026-11-27T18:27:08Z |
 | MANUAL-SGP-1126 | Record user-built CHI@DET SGP as research case study | passed | PASS | 0 | 0 | no |
@@ -58,5 +58,5 @@ Paper analysis only. Nothing here is a validated pick or a proven edge.
 | STAGE2-DATA | Research data infrastructure + availability matrix + market-data survey | passed | PASS | 0 | 0 | no |
 | WEATHER-2 | Resumable rate-limit-aware weather backfill + nflverse dataset audit | passed | PASS | 0 | 0 | no |
 
-Result files in `results/tasks/`: 1. Counts by state: implementing=1, passed=12
+Result files in `results/tasks/`: 1. Counts by state: passed=13
 <!-- GENERATED:END -->
