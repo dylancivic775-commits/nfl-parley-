@@ -107,3 +107,45 @@ Written and committed before any validation or holdout scoring. Look log: `docs/
   Scaled to a 272-game season (2023, 2024): SE ~0.00063, minimum detectable difference at 80% power / 5% two-sided
   ~0.0018 Brier (about 1.1% of the 0.155 Brier). Expect ~3,100 available player-games per season. A real
   difference smaller than ~0.002 cannot be resolved in one season; "not demonstrated" then means under-powered.
+
+### Stage 5 (STAGE5-SIM, possession-level simulator): partition use and pre-registration
+Written and committed before the 2023 validation, 2024 holdout or 2025-26 exposed scoring. Look log:
+`docs/research/stage5_look_log.jsonl` (every run of `python -m nflbet.research_sim.run`, plus the debugging looks
+listed in `stage5_sim_lab.md`). Label: research-only; production SGPs stay disabled; no frozen version, config, gate or
+production code is touched.
+
+* **Partitions.** Fit 2018-2022 (drive-outcome softmax, run/pass logistic, duration/yardage/start-position pools, play
+  yard pools, XP rates). Tuning/check: the one free hyperparameter (Dirichlet concentration of player shares,
+  grid {5, 15, 50}) is chosen by fitting 2018-2021 and scoring 2022 (mean of the three player-marginal PIT KS
+  distances). Check on 2023. One-shot holdout 2024 (same caveat as stage 4: 2024 outcomes were seen in other
+  stages, and the simulator's design borrows trailing windows/shrinkage from them, so a pass is weaker than a
+  prospective result). 2025 and 2026 weeks 1-11 are exposed/secondary and never used to select.
+  Regulation only: overtime games are excluded from scoring (the simulator has no overtime).
+* **Pregame-only inputs.** Team trailing points per drive (offence and defence, previous 8 games, shrunk to the league
+  mean of earlier weeks), market-implied team points from schedules `spread_line`/`total_line`, trailing player shares and
+  efficiency (previous 8 team games), and the final pregame injury report (Out/Doubtful removed). Weather forecast
+  subset (226 outdoor games 2022+, partial coverage) is NOT used in the fit: it begins in 2022, so a dev-period effect
+  is not estimable; this is stated, not hidden.
+* **Realism gates (all pre-registered, evaluated on 2023 and on 2024; per-game simulated distributions, 100 sims/game).**
+  A gate FAILS only when the 95% bootstrap/binomial CI excludes the reference AND the effect exceeds a practical tolerance;
+  otherwise it passes. Gates:
+  1. total points, team points, margin (home-away): bias (actual minus sim mean) CI vs 0, tolerance 1.0 pt; 80% PIT
+     interval coverage vs 0.80, tolerance 0.05.
+  2. plays per game (run+pass scrimmage plays): bias tolerance 2.0 plays; 80% coverage as above.
+  3. drive outcome rates (TD, FG, punt, turnover, defensive TD, end of half): sim rate vs actual rate CI, tolerance 1.5 pp.
+  4. pass rate by drive-start score difference (<=-9, -8..-1, 0, 1..8, >=9): tolerance 2 pp.
+  5. player marginals, for the pregame-identified QB1 / RB1 / WR1 (floors as in stage 3: trailing 15 attempts, 6 carries,
+     3 targets per game; actual zero if the player did not play): ratio actual mean / sim mean vs 1 (tolerance 5%), 80%
+     PIT coverage (tolerance 0.05), near-zero tail share P(y <= 0.2 x trailing mean) actual vs sim (tolerance 3 pp).
+  6. Reported descriptively with CIs, not gated: margin-vs-spread relation, sample CRPS, PIT KS tests, pooled
+     two-sample KS on y/trailing mean.
+  `realism_pass` = every gate passes. Both 2023 and 2024 must pass for the label "realism gates passed"; if either fails
+  the statement is "not yet fit for probability estimation" and part (b) is NOT run.
+* **Power / sample sizes.** 2023: 272 games (about 270 after exclusions; ~540 team-games; player marginals ~430-500
+  player-games each). Binomial 95% half-width of an 80% coverage estimate: ~4.8 pp at 272 games, ~3.4 pp at 540.
+  SD of game total points ~13, so the bias CI half-width is ~1.6 pts: biases below ~1.6 pts in totals cannot be
+  resolved in one season (a pass is then weak evidence). Drive-rate CI half-widths ~1 pp (about 6,000 drives).
+* **Part (b) (probability use)**: single-leg alt-line calibration vs the stage-3 M1/e and stage-4 TD baselines, and joint
+  probabilities vs independence and the POSTGAME copula (Brier, log loss, game-cluster bootstrap CI), would be run only if
+  the realism gates pass; accept rule would be CI of paired Brier and log-loss differences vs the best baseline both
+  below 0 on 2023 and 2024. Not run if realism fails.
