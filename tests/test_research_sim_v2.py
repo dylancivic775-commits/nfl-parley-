@@ -81,7 +81,7 @@ def test_overtime_field_goal_rule_gives_other_team_a_possession():
     assert ot
     for r in ot:
         d = (r["score"][0] - r["reg_score"][0], r["score"][1] - r["reg_score"][1])
-        assert sorted(d) in ([3, 3], [3, 6])          # A kicks, B always answers; a third kick only if 600 s remain
+        assert sorted(d) in ([0, 3], [3, 3], [3, 6])   # B answers unless the 600 s clock cuts its drive off
     assert any(sorted((r['score'][0] - r['reg_score'][0], r['score'][1] - r['reg_score'][1])) == [3, 6] for r in ot)
 
 
