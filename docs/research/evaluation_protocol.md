@@ -51,5 +51,45 @@ further feature ideas, thresholds or model choices informed by them would be tun
     outputs "price-gap" or "opinion, no proven edge".
 12. **Negative findings** are reported with the same prominence as positive ones.
 
-## 4. Status
+## 4. Stage log
 Procedure only; no model was changed or evaluated in STAGE2-DATA. No model improvement is claimed (not demonstrated).
+
+### Stage 4 (STAGE4-TD, touchdown model): partition use and pre-registration
+Written and committed before any validation or holdout scoring. Look log: `docs/research/stage4_look_log.jsonl`.
+
+* **Partitions.** Tune 2018-2022 (walk-forward by season: test 2021, 2022, each trained on strictly earlier seasons;
+  later seasons are not even loaded: `max_season`). Validate 2023. Holdout 2024, one shot. Exposed 2025 and 2026
+  weeks 1-11: secondary confirmation only.
+* **2024 status for this family.** Touchdown models were never screened on 2024, so 2024 is a fresh one-shot holdout
+  *for this feature family*. Caveat: 2024 outcomes were seen in other stages (STAGE3-STATS used 2024 as its
+  holdout; POSTGAME-1126 and general knowledge of that season), and the team/player feature ideas (trailing windows,
+  shrinkage, role-change flag) were carried over from that work. The holdout is therefore not untouched in the
+  strict sense; treat a pass as weaker than a prospective result.
+* **Candidate (frozen after tuning, before 2023 is scored).** Anytime TD (rush + receiving TDs, passing TDs excluded):
+  `p = 1 - (1 + mu / r)^(-r)` (r = inf gives `1 - exp(-mu)`), `mu = a * lambda_team * sum_j w_j * share_j`,
+  `lambda_team` from a Poisson regression on trailing offence x opponent defence TD rates (shrunk) and/or the
+  market-implied team total from schedules `spread_line`/`total_line` (both registered pregame-available),
+  `share_j` = trailing red-zone (yardline_100 <= 20) / goal-line (<= 5) / all carry and target shares, shrunk toward
+  zero with a pseudo-count, `a` = availability weight (Out 0, Doubtful = training play rate, else 1), optional
+  teammate-share redistribution, and a gamma-mixing shape `r` (smaller when a same-position teammate with >= 10% of
+  team opportunities is Out/Doubtful: simple widening, not a stage-3 validated method). Grid (all on 2018-2022 only):
+  window {8,16} team games, shrink pseudo-count {1,3} games, team model {trail, market, both}, redistribution
+  {off,on}, widening (r_base, r_role) in {(inf,inf),(8,8),(8,4),(4,2)}: 96 configs; lowest mean Brier on the
+  2021-22 walk-forward is frozen. Secondary (separately registered): QB 1+ and 2+ passing TD =
+  `lambda_team x trailing pass-TD share x QB attempt share`, NB(mu, r_team) with r_team by method of moments.
+* **Baselines.** B1 player trailing TD-game rate (shrunk 4 games to the position rate); B2 position x role-rank league
+  rate; B3 share-only (same share model, constant league team rate, no team distribution). "Best baseline" = lowest
+  2021-22 walk-forward Brier among them (fixed before validation).
+* **Population.** Player-games whose *pregame* history qualifies (trailing opportunities = carries + targets
+  >= 3 per team game; QB passing: >= 15 attempts per game). Primary scoring population excludes players listed Out or
+  Doubtful on the final pregame report (a book would not list them); a separate row shows all rows including them.
+* **Metrics.** Brier, log loss, calibration by probability bin and position, game-cluster bootstrap 95% CI (2000
+  resamples) on paired differences (candidate minus best baseline).
+* **Accept rule (anytime TD).** On 2023 AND on 2024: the CI of the Brier difference and the CI of the log-loss
+  difference both lie entirely below 0. Failing either = not demonstrated. Passing both only licenses the label
+  "research-only, no proven edge"; nothing is promoted to production, no profit or EV claim (no historical TD prices).
+  The 2025-26 exposed result is reported next to it and never used to select. Same rule for the QB passing-TD secondary
+  (1+ and 2+ separately, counted as separate looks).
+* **Multiple comparisons.** The number of candidates/configs scored on each partition is in the look log and write-up.
+* **Power.** Minimum detectable Brier difference (80% power, 5% two-sided) is computed from the tuning-period
+  cluster-bootstrap SE scaled by sqrt(G_dev / G_target) and written below *before* validation is scored.
