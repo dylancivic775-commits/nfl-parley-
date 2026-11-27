@@ -2,3 +2,4 @@
 {"stage": "tune", "utc": "2026-11-27T17:17:40Z", "git_head": "362b041", "candidates_scored": 9, "models": ["M0_blind", "M0b_league_rate", "M1_trailing6", "a1_eb_mom_market", "a2_eb_mom_tier", "a3_eb_mse_market", "a4_eb_mse_tier", "b_workload_eff", "c_new_starter", "d1_exit_mix", "d2_exit_mix_inj", "e_quantile_reg"]}
 {"stage": "diagnose", "utc": "2026-11-27T17:18:28Z", "git_head": "362b041", "note": "development window 2018-2022 only"}
 {"stage": "power", "utc": "2026-11-27T17:19:14Z", "git_head": "362b041", "note": "label-free counts + tune-based SE"}
+{"stage": "validate", "utc": "2026-11-27T17:20:18Z", "git_head": "7ffb15f", "candidates_scored": 9, "models": ["M0_blind", "M0b_league_rate", "M1_trailing6", "a1_eb_mom_market", "a2_eb_mom_tier", "a3_eb_mse_market", "a4_eb_mse_tier", "b_workload_eff", "c_new_starter", "d1_exit_mix", "d2_exit_mix_inj", "e_quantile_reg"], "winner": "c_new_starter"}

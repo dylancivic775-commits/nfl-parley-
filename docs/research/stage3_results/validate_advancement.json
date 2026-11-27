@@ -1,0 +1,71 @@
+{
+ "advancement": {
+  "a1_eb_mom_market": {
+   "passed": false,
+   "reasons": [
+    "R1 fail: dBrier CI upper +0.00222 >= 0",
+    "R2 fail: dLogloss +0.00081 >= 0",
+    "R3 fail: ECE 0.0153 worse than M1 0.0074+0.005",
+    "R4 fail: tune dBrier +0.00077 >= 0"
+   ],
+   "val_dBrier": 0.0006963125968522543
+  },
+  "a2_eb_mom_tier": {
+   "passed": false,
+   "reasons": [
+    "R1 fail: dBrier CI upper +0.00284 >= 0",
+    "R2 fail: dLogloss +0.00185 >= 0",
+    "R3 fail: ECE 0.0162 worse than M1 0.0074+0.005",
+    "R4 fail: tune dBrier +0.00117 >= 0"
+   ],
+   "val_dBrier": 0.0007253595007654435
+  },
+  "a3_eb_mse_market": {
+   "passed": false,
+   "reasons": [
+    "R1 fail: dBrier CI upper +0.00082 >= 0",
+    "R3 fail: ECE 0.0139 worse than M1 0.0074+0.005"
+   ],
+   "val_dBrier": -0.00033146779771290214
+  },
+  "a4_eb_mse_tier": {
+   "passed": true,
+   "reasons": [],
+   "val_dBrier": -0.0019228658600954163
+  },
+  "b_workload_eff": {
+   "passed": true,
+   "reasons": [],
+   "val_dBrier": -0.0019284531743227289
+  },
+  "c_new_starter": {
+   "passed": true,
+   "reasons": [],
+   "val_dBrier": -0.008198676834173774
+  },
+  "d1_exit_mix": {
+   "passed": false,
+   "reasons": [
+    "R1 fail: dBrier CI upper +0.00010 >= 0",
+    "R2 fail: dLogloss +0.00005 >= 0",
+    "R4 fail: tune dBrier +0.00001 >= 0"
+   ],
+   "val_dBrier": 3.201307261811642e-05
+  },
+  "d2_exit_mix_inj": {
+   "passed": false,
+   "reasons": [
+    "R1 fail: dBrier CI upper +0.00012 >= 0",
+    "R2 fail: dLogloss +0.00007 >= 0",
+    "R4 fail: tune dBrier +0.00005 >= 0"
+   ],
+   "val_dBrier": 4.4089263991668096e-05
+  },
+  "e_quantile_reg": {
+   "passed": true,
+   "reasons": [],
+   "val_dBrier": -0.0017924017566221008
+  }
+ },
+ "winner": "c_new_starter"
+}
