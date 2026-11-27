@@ -29,3 +29,6 @@
 {"at": "2026-11-27T17:05:16Z", "cycle": 0, "event": "handoff", "head": "a16f1f460132832caa0b9d22b6e944b6cbd3c9d4", "task": "STAGE2-DATA"}
 {"at": "2026-11-27T17:06:42Z", "cycle": 0, "event": "review", "open_findings": [], "state": "passed", "task": "STAGE2-DATA", "verdict": "PASS"}
 {"at": "2026-11-27T17:06:44Z", "event": "start", "task": "STAGE3-STATS", "title": "Statistical foundations: shrinkage, workload/new-starter, zero-inflated QB tail, quantiles"}
+{"at": "2026-11-27T17:25:50Z", "cycle": 0, "event": "handoff", "head": "ba5c0a12b8001673952bc6f7655abf5b8f794c2b", "task": "STAGE3-STATS"}
+{"at": "2026-11-27T17:27:40Z", "cycle": 1, "event": "review", "open_findings": ["F1", "F2", "F3"], "state": "changes_required", "task": "STAGE3-STATS", "verdict": "CHANGES REQUIRED"}
+{"at": "2026-11-27T17:29:12Z", "cycle": 1, "event": "handoff", "head": "df9c365572e6abe685f3df25f43cf514bb943084", "task": "STAGE3-STATS"}

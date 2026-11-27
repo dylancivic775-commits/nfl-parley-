@@ -2,13 +2,113 @@
   "base": "5fa815cb458b492c3415db4991adbb37a264afec",
   "branch": "research/stage3-stat-foundations",
   "created": "2026-11-27T17:06:44Z",
-  "cycle": 0,
-  "findings": [],
-  "handoffs": [],
+  "cycle": 1,
+  "findings": [
+    {
+      "correction": "Remove the import or obtain an explicit reviewed decision to exempt nflbet/research_models.",
+      "explanation": "Full suite fails: isolation test flags research_models importing research_data; test cannot distinguish research packages from production.",
+      "id": "F1",
+      "location": "nflbet/research_models/data.py; tests/test_research_data.py:195-207",
+      "raised_cycle": 0,
+      "severity": "high",
+      "status": "open",
+      "verification": "pytest 0 failures"
+    },
+    {
+      "correction": "Correct to match results JSON; no new runs.",
+      "explanation": "Three numeric misstatements (62-76% vs 61-76%; k0 'largest on grid'; k '5-7' vs ~4.5-8).",
+      "id": "F2",
+      "location": "docs/research/stage3_statistical_foundations.md:173,185,188",
+      "raised_cycle": 0,
+      "severity": "medium",
+      "status": "open",
+      "verification": "compare lines to stage3_results/*.json"
+    },
+    {
+      "correction": "State prominently in summary; no retune/rescore.",
+      "explanation": "Tie-break compared non-comparable scopes; a4, b, e never scored on 2024; 'not demonstrated' must not be read as covering them.",
+      "id": "F3",
+      "location": "validate_advancement.json; frozen_candidate.json",
+      "raised_cycle": 0,
+      "severity": "low",
+      "status": "open",
+      "verification": "read summary"
+    }
+  ],
+  "handoffs": [
+    {
+      "at": "2026-11-27T17:25:50Z",
+      "cycle": 0,
+      "diffstat": ".claude/review/log.jsonl                           |    1 +\n .claude/review/tasks/STAGE3-STATS.json             |   14 +\n docs/research/stage3_look_log.jsonl                |    7 +\n docs/research/stage3_results/exposed.json          | 4429 ++++++++++++++++++\n docs/research/stage3_results/frozen_candidate.json |    4 +\n docs/research/stage3_results/holdout.json          | 1052 +++++\n docs/research/stage3_results/power.json            |  144 +\n docs/research/stage3_results/qb_diagnosis.json     |   92 +\n docs/research/stage3_results/tune.json             | 4932 ++++++++++++++++++++\n docs/research/stage3_results/validate.json         | 3997 ++++++++++++++++\n .../stage3_results/validate_advancement.json       |   71 +\n docs/research/stage3_statistical_foundations.md    |  206 +\n nflbet/research_models/__init__.py                 |    7 +\n nflbet/research_models/__main__.py                 |    3 +\n nflbet/research_models/data.py                     |  170 +\n nflbet/research_models/evaluate.py                 |   74 +\n nflbet/research_models/metrics.py                  |  101 +\n nflbet/research_models/models.py                   |  348 ++\n nflbet/research_models/run.py                      |  299 ++\n review_requests/STAGE3-STATS.md                    |   18 +\n tests/test_research_models.py                      |  367 ++\n 21 files changed, 16336 insertions(+)",
+      "head": "ba5c0a12b8001673952bc6f7655abf5b8f794c2b",
+      "text": "## Requirements addressed\n- Baselines: M0 player-blind pool, M0b league rate, M1 trailing-six pool (re-implemented; test checks equality with sgp_track.postgame). Done.\n- Candidates a (EB shrinkage, 4 variants), b (workload x efficiency simulation), c (new-starter comparables, n reported), d (early-exit mixture d1/d2 plus QB near-zero diagnosis), e (quantile regression, 50/80/90 coverage). Accept rule written and committed before validation (commit 7ffb15f). Done.\n- Metrics by market and low/mid/high/tail: Brier, log loss, ECE, coverage, game-cluster bootstrap CIs, sample sizes and MDD table before results. Done.\n- Protocol: tune 2018-22, validate 2023, 2024 one shot (code refuses a second look), 2025-26 exposed secondary only. Done.\n- Tests: leakage (shift, walk-forward), isolation, mixture, shrinkage, quantile math (tests/test_research_models.py, 22 tests). Done.\n- Docs: docs/research/stage3_statistical_foundations.md with numbers from docs/research/stage3_results/*.json.\n- No production code, config, frozen versions or gates changed; no paid APIs.\n\n## Changed files\nnflbet/research_models/{__init__,__main__,data,models,metrics,evaluate,run}.py; tests/test_research_models.py; docs/research/stage3_statistical_foundations.md; docs/research/stage3_look_log.jsonl; docs/research/stage3_results/*.json (tune, validate, validate_advancement, frozen_candidate, holdout, exposed, power, qb_diagnosis). No data committed.\n\n## Commands\n- sh scripts/run_py.sh -m nflbet.research_models.run counts / diagnose / tune / power / validate / holdout / exposed (each run once; look log records them)\n- sh scripts/run_py.sh -m pytest -q -p no:cacheprovider tests/test_research_models.py -> 22 passed\n- sh scripts/run_py.sh -m pytest -q -p no:cacheprovider (full) -> 463 passed, 1 FAILED\n\n## Results\nValidation 2023 (M1 Brier 0.17993): dBrier vs M1 a4 -0.00192, b -0.00193, e -0.00179 (CIs < 0), c all lines -0.00050 / flagged rows -0.00820, a1 +0.00070, a2 +0.00073, a3 -0.00033, d1 +0.00003, d2 +0.00004. Four passed the rule; the literal tie-break froze c_new_starter.\nHoldout 2024 (c only): flagged rows dBrier +0.00066 [-0.00431,+0.00572]; all lines +0.00005 [-0.00029,+0.00038]. Not demonstrated; nothing promoted.\nExposed 2025-26 (secondary): e -0.00170 [-0.00235,-0.00104]; a4 -0.00089 [-0.00181,+0.00001]; b -0.00030 [-0.00160,+0.00092]; a1/a2 worse.\nQB near-zero tail: M1 predicts 0.027-0.037 vs observed 0.035-0.055 in every window; 97% of tail games are early exits; d1 moves the estimate toward observed but not significantly. Not demonstrated.\nNo model improvement demonstrated. Research only, opinion, no proven edge.\n\n## Known issues\n- FULL SUITE FAILURE: tests/test_research_data.py::test_production_does_not_import_research_data fails because nflbet/research_models/data.py imports nflbet.research_data.registry (the leakage guard the task required). I did not edit that test (rule: never edit tests to pass). Needs a decision: allow research_models in that test, or drop the guard import.\n- Pre-registered tie-break compared non-comparable scopes (c flagged subset vs all-line figures), so c was frozen; a4, b and e passed validation but were never scored on 2024. Disclosed in the doc.\n- Doc inaccuracies found at the end, not fixed (no new work allowed): section 2.4 says predicted is \"62-76%\" of observed; correct range is 61-76%. Section 2.5 says the workload pseudo-count k0 was \"the largest on the grid\" for QB; the grid goes to 1280 and the selected value was 320 (QB, RB) and 160 (WR/TE). Section 2.5 shrinkage k \"5-7\" should read about 4.5-8.\n- Candidates a3/a4/d1 design was informed by development data; 9 candidates scored on validation; lines are built from own trailing mean, not market lines; no prices, so no profit claim; weather not assessable; a guard in mom_shrinkage was added after validation (no effect on real runs).\n",
+      "worktree_diff_sha": "f481ffe9da714617"
+    },
+    {
+      "at": "2026-11-27T17:29:12Z",
+      "cycle": 1,
+      "diffstat": ".claude/review/log.jsonl                           |    3 +\n .claude/review/tasks/STAGE3-STATS.json             |  106 +\n docs/research/stage3_look_log.jsonl                |    7 +\n docs/research/stage3_results/exposed.json          | 4429 ++++++++++++++++++\n docs/research/stage3_results/frozen_candidate.json |    4 +\n docs/research/stage3_results/holdout.json          | 1052 +++++\n docs/research/stage3_results/power.json            |  144 +\n docs/research/stage3_results/qb_diagnosis.json     |   92 +\n docs/research/stage3_results/tune.json             | 4932 ++++++++++++++++++++\n docs/research/stage3_results/validate.json         | 3997 ++++++++++++++++\n .../stage3_results/validate_advancement.json       |   71 +\n docs/research/stage3_statistical_foundations.md    |  211 +\n nflbet/research_models/__init__.py                 |    7 +\n nflbet/research_models/__main__.py                 |    3 +\n nflbet/research_models/data.py                     |  170 +\n nflbet/research_models/evaluate.py                 |   74 +\n nflbet/research_models/metrics.py                  |  101 +\n nflbet/research_models/models.py                   |  348 ++\n nflbet/research_models/run.py                      |  299 ++\n review_requests/STAGE3-STATS.md                    |   18 +\n tests/test_research_data.py                        |   34 +-\n tests/test_research_models.py                      |  367 ++\n 22 files changed, 16460 insertions(+), 9 deletions(-)",
+      "head": "df9c365572e6abe685f3df25f43cf514bb943084",
+      "text": "## Requirements addressed\n- F1: isolation test now uses a fixed allow-list (research_data, research_models, sgp_track, sim) as non-production; everything else under nflbet/ and root *.py must not import research_data. Added companion test that no production module imports research_models. Rationale in a test comment.\n- F2: three numeric statements in the doc corrected to the results JSON (61-76% with per-window values; a1 k about 4.5-8; k0 = 320 QB/RB, 160 WR/TE, grid 0-1280, not the largest).\n- F3: prominent \"Scope of the 2024 result\" paragraph added at the top of the doc.\n## Changed files\n- tests/test_research_data.py\n- docs/research/stage3_statistical_foundations.md\n## Commands\n- sh scripts/run_py.sh -m pytest -q -p no:cacheprovider\n- git commit\n- Computed ratios/k values from stage3_results/*.json with a read-only python snippet. No evaluation stage re-run; 2024 guard untouched.\n## Results\n465 passed, 0 failed.\n## Known issues\n- The F3 statement was placed near the top of the doc (before section 1), not in section 2.5; the 2.5 table text is otherwise unchanged. No model improvement demonstrated.\n## Finding responses\n- F1: fixed. Allow-list per coordinator decision; run pytest, 0 failures; tests test_production_does_not_import_research_data and test_production_does_not_import_research_models.\n- F2: fixed. Compare doc lines against qb_tail in tune/validate/holdout/exposed.json (0.0267/0.0352, 0.0307/0.0442, 0.0331/0.0539, 0.0373/0.0547 give 76/69/61/68%), fits[].k, and k0 grid in models.py line 231.\n- F3: fixed. Read the \"Scope of the 2024 result\" paragraph at the top of the doc.\n",
+      "worktree_diff_sha": "40ccc3ad2c8942b8"
+    }
+  ],
   "hook_blocks": {},
   "id": "STAGE3-STATS",
   "requirements": "NEXT DEVELOPMENT PHASE (user request, verbatim excerpt; this task = item 3, under items 7 and 8)\n\n3. Establish stronger statistical foundations\nInvestigate:\n* Hierarchical player and position-level modeling.\n* Bayesian shrinkage for limited player histories.\n* Workload distributions rather than fixed averages.\n* New-starter projections using comparable players and historical role transitions.\n* Zero-inflated and heavy-tailed outcome distributions.\n* Quantile estimation.\n* Predictive uncertainty.\n* Calibration across alternate thresholds.\nSpecifically investigate the documented underestimation of near-zero quarterback performances.\nDo not promote any method without sufficient out-of-sample evidence.\n\n7. Validation requirements: Use chronological walk-forward evaluation, appropriate baselines, uncertainty intervals and untouched holdout datasets. Report sample sizes and statistical power before interpreting results. Avoid repeatedly tuning against the previously evaluated 2025\u201326 holdout. Document prior exposure and establish new evaluation procedures. Report negative findings as carefully as positive findings.\n8. Development workflow: separate research branches; independently reviewable stages; preserve frozen production versions; maintain all production gates; preserve Streamlit compatibility; keep paper trading enabled; keep production SGPs disabled; no subjective analyst overrides; no merge without explicit authorization; no paid API credits; do not fabricate results.\n(User follow-up: \"continue with stages 3 through 5 after review\")\n",
-  "reviews": [],
-  "state": "implementing",
+  "reviews": [
+    {
+      "at": "2026-11-27T17:27:40Z",
+      "commands_run": [
+        "pytest: 1 failed, 463 passed",
+        "git diff --name-only"
+      ],
+      "cycle": 0,
+      "evidence_checked": [
+        "task record",
+        "look log",
+        "validate_advancement.json",
+        "frozen_candidate.json",
+        "doc 1.6-1.8",
+        "tests/test_research_data.py:195-207",
+        "git diff 362b041..HEAD"
+      ],
+      "findings": [
+        {
+          "correction": "Remove the import or obtain an explicit reviewed decision to exempt nflbet/research_models.",
+          "explanation": "Full suite fails: isolation test flags research_models importing research_data; test cannot distinguish research packages from production.",
+          "id": "F1",
+          "location": "nflbet/research_models/data.py; tests/test_research_data.py:195-207",
+          "severity": "high",
+          "verification": "pytest 0 failures"
+        },
+        {
+          "correction": "Correct to match results JSON; no new runs.",
+          "explanation": "Three numeric misstatements (62-76% vs 61-76%; k0 'largest on grid'; k '5-7' vs ~4.5-8).",
+          "id": "F2",
+          "location": "docs/research/stage3_statistical_foundations.md:173,185,188",
+          "severity": "medium",
+          "verification": "compare lines to stage3_results/*.json"
+        },
+        {
+          "correction": "State prominently in summary; no retune/rescore.",
+          "explanation": "Tie-break compared non-comparable scopes; a4, b, e never scored on 2024; 'not demonstrated' must not be read as covering them.",
+          "id": "F3",
+          "location": "validate_advancement.json; frozen_candidate.json",
+          "severity": "low",
+          "verification": "read summary"
+        }
+      ],
+      "not_checked": [
+        "stage numbers not recomputed (one-shot guard)",
+        "models/metrics math line-by-line",
+        "walk-forward feature leakage beyond look log"
+      ],
+      "resolved": [],
+      "summary": "Research sound, nothing promoted; full suite red (1 failed) and three known doc errors; tie-break limitation needs prominence.",
+      "verdict": "CHANGES REQUIRED"
+    }
+  ],
+  "state": "awaiting_review",
   "title": "Statistical foundations: shrinkage, workload/new-starter, zero-inflated QB tail, quantiles"
 }
