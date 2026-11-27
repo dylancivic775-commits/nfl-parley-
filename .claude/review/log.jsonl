@@ -48,3 +48,6 @@
 {"at": "2026-11-27T18:20:35Z", "event": "start", "task": "TD-BASELINES", "title": "TD model: market-aware baselines and incremental value of player features"}
 {"at": "2026-11-27T18:27:48Z", "cycle": 0, "event": "handoff", "head": "69a00acb288d792db016f6faac8e3fccfcd28983", "task": "TD-BASELINES"}
 {"at": "2026-11-27T18:31:11Z", "cycle": 0, "event": "review", "open_findings": [], "state": "passed", "task": "TD-BASELINES", "verdict": "PASS"}
+{"at": "2026-11-27T18:20:35Z", "event": "start", "task": "SIM-FIX", "title": "Simulator root-cause analysis and correction (realism)"}
+{"at": "2026-11-27T18:42:49Z", "cycle": 0, "event": "handoff", "head": "7eeaf10c39f3df83793d2a9bc4dec68a81cb91f4", "task": "SIM-FIX"}
+{"at": "2026-11-27T18:45:22Z", "cycle": 0, "event": "review", "open_findings": ["F1"], "state": "passed", "task": "SIM-FIX", "verdict": "PASS"}

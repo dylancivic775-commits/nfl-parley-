@@ -253,3 +253,49 @@ Written and committed before any TD-BASELINES scoring. Look log: `docs/research/
   training rows vs the rest. Subgroup n and CIs are reported; small cells (n < 100) are flagged and not interpreted.
 * **Not done:** no tuning against 2023/2024, no re-fitting after seeing them, no further variants if these are
   negative. Results doc: `docs/research/td_market_baselines.md`.
+### Stage 5b (SIM-FIX, corrected simulator SIM-V2-exit-latent-ot): pre-registration
+Written and committed BEFORE any scoring of the corrected simulator on 2023, 2024 or 2025-26. Label: research-only, no
+probability or parlay use while any gate fails; no production code, config, frozen version or gate touched. Baseline
+version SIM-V1 (`engine.py`/`run.py`, Stage 5 results in `stage5_results/`) is preserved unchanged as the failed baseline.
+Look log: `sim_correction_look_log.jsonl`.
+
+* **Exposure status (stated now).** 2023 and 2024 were already scored by SIM-V1, and 2025-26 is exposed. Development data
+  is 2018-2022 only: root cause (pbp 2018-22), exit estimation (fit seasons only), latent-noise estimation (2022 residuals of
+  a latent-free simulation fitted on 2018-21), ablations on 2022. 2023 (fit 2018-22) is the one-shot dev check, scored once
+  with parameters frozen from the dev stage. 2024 and 2025-26 wk 1-11 are EXPOSED and reported descriptively only; a pass
+  there is not confirmation. The real confirmation is prospective (`prospective_plan.md` addendum).
+* **Mechanisms (all estimated, no free constants).** Early exit/backup for QB1, RB1, WR1 (rate and exit-time empirical
+  distribution from pbp, announced Out/Doubtful removed first); latent team-strength noise (method of moments on dev residuals,
+  mapped to the imp_adj feature by the measured slope; concentration of player shares stays at the Stage-5 value 5);
+  overtime (NFL modified sudden death, 10 min, same drive sampler); accounting (QB yards = yards of passes while that QB is
+  active; team yards = sum of receivers = QB1 + backup). Down and distance: NOT implemented (out of budget).
+* **Acceptance criteria (all must pass for "realism gates passed"; 100 sims per game; a gate with a CI fails only when
+  the CI excludes the reference AND the effect exceeds the tolerance, otherwise as stated).**
+  1. Team points, total points, margin, plays per game: bias vs 0 (tol 1.0 pt; plays 2.0); PIT 80% coverage vs 0.80
+     (tol 0.05); PIT KS distance D <= 0.10. CRPS reported with CIs and compared to SIM-V1 descriptively.
+  2. Margin dispersion: SD of (margin - spread) of simulated single draws vs actual (bootstrap CI, tol 1.0 pt) and
+     correlation of single-draw simulated margin with the spread vs actual (bootstrap CI, tol 0.08). The Stage-5 statistic
+     (correlation of the per-game simulated MEAN margin with the spread, 0.97) compares unlike objects and is reported only
+     as a diagnostic.
+  3. Overtime rate: simulated vs actual (binomial CI, tol 2 pp).
+  4. Extremes: share of team points <= 7, team points >= 35, and |margin| >= 21 (tol 2 pp each).
+  5. Drive outcomes TD/FG/PUNT/TO/DTD/EOH (tol 1.5 pp), as Stage 5.
+  6. Player marginals for QB1, RB1, WR1 (same floors/definitions as Stage 5): ratio actual/sim mean (tol 5%); PIT 80%
+     coverage (tol 0.05); PIT KS D <= 0.10; near-zero tail P(y <= 0.2 mu) (tol 3 pp); early-exit/low-output share
+     P(y <= 0.5 mu) (tol 4 pp); pooled two-sample KS D of y/mu <= 0.10.
+  7. Accounting identities hold exactly in every simulated game (tests): team pass yards = QB1 + backup yards = sum of
+     receiver yards; score = sum of scoring drives; clock never negative; OT only after a regulation tie.
+* `realism_pass` = every gate passes. 2023 failing means: "not fit for probability estimation" and no probability use. A
+  pass on 2023 alone would not authorise probability use either: confirmation requires the prospective check. No claim of
+  model improvement without it. Part (b) (calibration/joint probabilities) stays NOT run.
+* **Power.** ~270 games (~540 team-games, ~430-500 player-games per marginal): coverage half-width ~3.4-4.8 pp; a KS D cut
+  of 0.10 is ~2x the 5% critical value at n~500 (0.06), so mild misfit passes; stated, not hidden.
+
+**Stage 5b amendments (committed after the 2022 dev run, before any 2023/2024/exposed scoring).**
+(a) Exposure adjustment: dev ablation showed that trailing shares of the top receiver/rusher already embed the games he
+missed or left early, so adding explicit exits double counts; for slot-0 players only, volume is rescaled to the per-active-game
+rate (stat x n_prev / n_active_games, same trailing window). (b) Latent-noise rule: the latent shock is applied only if the
+dev residual variance of team points exceeds the within-game simulated variance (method of moments); on 2022 it does not
+(77.3 vs 84.5), so the estimated latent SD is 0 and the simulator runs without it. The mechanism is implemented and tested but
+estimated as zero. (c) The player-share concentration stays at the Stage-5 value 5 and is NOT re-tuned. No criterion above
+was changed.

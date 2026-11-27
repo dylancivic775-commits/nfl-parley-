@@ -130,3 +130,21 @@ They would be logged as additional model entries next to the stage-4 model under
 the scheduled looks the paired Brier and log-loss differences (game-cluster CI) of the stage-4 model minus the
 best market-aware baseline are the pre-registered question, with the same decision language as the protocol entry. No
 price-based claim is possible until anytime-TD prices are recorded alongside predictions.
+## Addendum (SIM-FIX): prospective realism check of the corrected simulator SIM-V2-exit-latent-ot
+Status: research-only. The simulator is NOT used for probabilities or parlay pricing; this check measures realism, never
+edge. 2023 (dev check) and 2024 and 2025-26 wk 1-11 (exposed) results are descriptive only (`sim_correction.md`).
+* **Window.** Regular-season games from 2026-11-27 onward (week 13 of 2026 forward), settled games only, scored once per
+  look. Parameters are frozen at the version fingerprint of SIM-V2 as committed with this addendum (fit 2018-2022); any
+  change is a new version analysed separately and never pooled.
+* **Procedure.** Pregame inputs only (earlier games, last pregame injury report, schedule spread/total as published before
+  kickoff); 100 simulated games per real game; actuals taken only after settlement. Overtime games are included.
+* **Criteria.** Exactly the Stage 5b criteria in `evaluation_protocol.md` (team/total/margin/plays PIT coverage and KS,
+  margin-vs-spread SD and single-draw correlation, overtime rate, extremes, drive outcomes, QB1/RB1/WR1 marginals including
+  the near-zero and early-exit shares). Gate rule unchanged (CI excludes reference AND effect exceeds tolerance).
+* **Looks.** Cumulative settled games 100 and 200 (about weeks 13-18 of 2026 give ~90; the second look therefore falls in the
+  2027 season); alpha 0.05/2 per look (Bonferroni); each look appended to `sim_correction_look_log.jsonl` before it is
+  discussed; no unscheduled looks. Player marginals need far more games (about 430-500 player-games per marginal for +-4 pp
+  coverage precision), so they stay descriptive until roughly one full season (~270 games) has accrued.
+* **Interpretation.** "Realism gates passed" requires every gate to pass at the final look AND the 2023 dev check; one failure
+  means "not fit for probability estimation". Passing realism would still not show a predictive edge: part (b)
+  (calibration / joint probabilities vs the stage-3/4 baselines) would be a separate pre-registered step.

@@ -1,0 +1,51 @@
+{
+ "n_team_games": 1295,
+ "exits": {
+  "QB": {
+   "p_exit": 0.23452012383900928,
+   "n": 2584,
+   "n_exit": 606,
+   "p_dnp": 0.17608359133126936,
+   "times": null
+  },
+  "RB1": {
+   "p_exit": 0.27335907335907333,
+   "n": 2590,
+   "n_exit": 708,
+   "p_dnp": 0.1498069498069498,
+   "times": null
+  },
+  "WR1": {
+   "p_exit": 0.1250965250965251,
+   "n": 2590,
+   "n_exit": 324,
+   "p_dnp": 0.0749034749034749,
+   "times": null
+  }
+ },
+ "qb1_share_of_team_pass_yards": 0.8084059855225527,
+ "qb1_share_of_team_attempts_mean": 0.7990826215361831,
+ "qb1_dnp_rate": 0.17608359133126936,
+ "qb1_yds_le_20pct_of_team": 0.18614551083591332,
+ "implied_overprediction_if_qb1_plays_all_snaps": 0.23700222154293082,
+ "rb1_mean_involvement_share_of_team": 0.4585193530496896,
+ "rb1_mean_trailing_share": 0.5111702008315305,
+ "rb1_zero_involvement_rate": 0.1498069498069498,
+ "wr1_mean_involvement_share_of_team": 0.215597399856901,
+ "wr1_mean_trailing_share": 0.24560515960998772,
+ "wr1_zero_involvement_rate": 0.0749034749034749,
+ "accounting": {
+  "pass_yds_total": 644721.0,
+  "pass_yds_with_receiver_id": 644721.0,
+  "pass_yds_with_passer_id_nonsack": 644721.0,
+  "sack_rate_of_pass_plays": 0.06470021570228895,
+  "sack_plays_passing_yards_sum": 0.0,
+  "scramble_runs_share_of_runs": 0.06297783727502602
+ },
+ "overtime_rate": 0.05644546147978642,
+ "ties_rate": 0.005339435545385202,
+ "actual_margin_sd_vs_spread": 12.840404997082787,
+ "actual_corr_margin_spread": 0.438798970250312,
+ "actual_total_sd_vs_line": 13.255056252833192,
+ "safety_share_of_drives": 0.0025169544850730616
+}
