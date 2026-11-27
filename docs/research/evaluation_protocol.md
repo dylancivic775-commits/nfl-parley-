@@ -187,3 +187,12 @@ Look log: `sim_correction_look_log.jsonl`.
   model improvement without it. Part (b) (calibration/joint probabilities) stays NOT run.
 * **Power.** ~270 games (~540 team-games, ~430-500 player-games per marginal): coverage half-width ~3.4-4.8 pp; a KS D cut
   of 0.10 is ~2x the 5% critical value at n~500 (0.06), so mild misfit passes; stated, not hidden.
+
+**Stage 5b amendments (committed after the 2022 dev run, before any 2023/2024/exposed scoring).**
+(a) Exposure adjustment: dev ablation showed that trailing shares of the top receiver/rusher already embed the games he
+missed or left early, so adding explicit exits double counts; for slot-0 players only, volume is rescaled to the per-active-game
+rate (stat x n_prev / n_active_games, same trailing window). (b) Latent-noise rule: the latent shock is applied only if the
+dev residual variance of team points exceeds the within-game simulated variance (method of moments); on 2022 it does not
+(77.3 vs 84.5), so the estimated latent SD is 0 and the simulator runs without it. The mechanism is implemented and tested but
+estimated as zero. (c) The player-share concentration stays at the Stage-5 value 5 and is NOT re-tuned. No criterion above
+was changed.
