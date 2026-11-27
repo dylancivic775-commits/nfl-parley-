@@ -28,3 +28,4 @@
 {"at": "2026-11-27T16:32:47Z", "event": "start", "task": "STAGE2-DATA", "title": "Research data infrastructure + availability matrix + market-data survey"}
 {"at": "2026-11-27T17:05:16Z", "cycle": 0, "event": "handoff", "head": "a16f1f460132832caa0b9d22b6e944b6cbd3c9d4", "task": "STAGE2-DATA"}
 {"at": "2026-11-27T17:06:42Z", "cycle": 0, "event": "review", "open_findings": [], "state": "passed", "task": "STAGE2-DATA", "verdict": "PASS"}
+{"at": "2026-11-27T17:06:44Z", "event": "start", "task": "STAGE3-STATS", "title": "Statistical foundations: shrinkage, workload/new-starter, zero-inflated QB tail, quantiles"}

@@ -1,0 +1,14 @@
+{
+  "base": "5fa815cb458b492c3415db4991adbb37a264afec",
+  "branch": "research/stage3-stat-foundations",
+  "created": "2026-11-27T17:06:44Z",
+  "cycle": 0,
+  "findings": [],
+  "handoffs": [],
+  "hook_blocks": {},
+  "id": "STAGE3-STATS",
+  "requirements": "NEXT DEVELOPMENT PHASE (user request, verbatim excerpt; this task = item 3, under items 7 and 8)\n\n3. Establish stronger statistical foundations\nInvestigate:\n* Hierarchical player and position-level modeling.\n* Bayesian shrinkage for limited player histories.\n* Workload distributions rather than fixed averages.\n* New-starter projections using comparable players and historical role transitions.\n* Zero-inflated and heavy-tailed outcome distributions.\n* Quantile estimation.\n* Predictive uncertainty.\n* Calibration across alternate thresholds.\nSpecifically investigate the documented underestimation of near-zero quarterback performances.\nDo not promote any method without sufficient out-of-sample evidence.\n\n7. Validation requirements: Use chronological walk-forward evaluation, appropriate baselines, uncertainty intervals and untouched holdout datasets. Report sample sizes and statistical power before interpreting results. Avoid repeatedly tuning against the previously evaluated 2025\u201326 holdout. Document prior exposure and establish new evaluation procedures. Report negative findings as carefully as positive findings.\n8. Development workflow: separate research branches; independently reviewable stages; preserve frozen production versions; maintain all production gates; preserve Streamlit compatibility; keep paper trading enabled; keep production SGPs disabled; no subjective analyst overrides; no merge without explicit authorization; no paid API credits; do not fabricate results.\n(User follow-up: \"continue with stages 3 through 5 after review\")\n",
+  "reviews": [],
+  "state": "implementing",
+  "title": "Statistical foundations: shrinkage, workload/new-starter, zero-inflated QB tail, quantiles"
+}
