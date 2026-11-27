@@ -6,6 +6,11 @@ all that can be measured). Labels: "opinion, no proven edge". Code: `nflbet/rese
 production; tests enforce this). Reproduce: `sh scripts/run_py.sh -m nflbet.research_models.run {counts|diagnose|tune|power|validate|holdout|exposed}`.
 Every number below is copied from `docs/research/stage3_results/*.json`, written by those commands.
 
+**Scope of the 2024 result (read first).** The advancement tie-break compared candidates whose scopes are not
+comparable. Candidates a4, b and e passed validation but were never scored on 2024. The 2024 "not demonstrated" result
+therefore covers only c_new_starter. a4, b and e remain unconfirmed hypotheses, and 2024 is now exposed for any future
+selection (it can no longer serve as a clean holdout for them).
+
 ## 1. Part A - pre-registration (committed BEFORE validation 2023 was scored)
 
 ### 1.1 Partitions and prior exposure (per `evaluation_protocol.md`)
@@ -170,7 +175,7 @@ Only e is consistent (CI excludes 0 in tune, validation and exposed). ECE of all
 
 ### 2.4 Near-zero QB games (the documented underestimation)
 M1 predicted vs observed probability of y <= 0.2*mu (QB pass yds; events / lines): tune 2020-22 0.0267 vs 0.0352 (52/1,479); validation 2023 0.0307 vs 0.0442 (22/498);
-holdout 2024 0.0331 vs 0.0539 (27/501; M1 only scored); exposed 0.0373 vs 0.0547 (44/805). The underestimation reproduces in every window (predicted is 62-76% of observed), but with 22-52 events per window each single
+holdout 2024 0.0331 vs 0.0539 (27/501; M1 only scored); exposed 0.0373 vs 0.0547 (44/805). The underestimation reproduces in every window (predicted is 61-76% of observed: tune 76%, validation 69%, holdout 61%, exposed 68%), but with 22-52 events per window each single
 estimate is imprecise.
 Diagnosis (2018-2022, section 1.7): about 97% of near-zero games are early-exit games (attempts under half the trailing mean), the exit rate is non-stationary (3.5% to 7.3% by season), pre-game injury listing and roof add no
 detectable signal, forecast weather could not be tested (93 QB rows with a forecast), and roughly 65% of exits were followed by a missed week or season end.
@@ -182,10 +187,10 @@ plausible but unconfirmed partial remedy; not demonstrated.** Quantile regressio
 ### 2.5 Summary of findings
 | Candidate | Verdict |
 |---|---|
-| a1 / a2 EB-MoM shrinkage | **negative**: method-of-moments k (5-7 games market prior, up to the 200 cap for tier priors) over-shrinks; worse than M1 on exposed data, worse ECE, worse low-line and tail Brier |
+| a1 / a2 EB-MoM shrinkage | **negative**: method-of-moments k (about 4.5-8 games for the market prior across all windows, up to the 200 cap for tier priors) over-shrinks; worse than M1 on exposed data, worse ECE, worse low-line and tail Brier |
 | a3 EB-MSE market | not demonstrated (all-line CI spans 0 in validation and exposed); low lines and tail worse |
 | a4 EB-MSE tier | passed validation; did not hold up on exposed data (CI touches 0); not holdout-tested; not promoted |
-| b workload x efficiency | passed validation; Bonferroni CI spans 0; exposed gain not distinguishable from 0; not holdout-tested; not promoted. Selected efficiency pseudo-count k0 was the largest on the grid for QB (320 in tune), i.e. per-player efficiency carries little persistent signal |
+| b workload x efficiency | passed validation; Bonferroni CI spans 0; exposed gain not distinguishable from 0; not holdout-tested; not promoted. Selected efficiency pseudo-count k0 was 320 for QB and RB and 160 for WR/TE in every window (grid 0-1280, so interior, not the largest); large values mean heavy shrinkage of per-player efficiency, consistent with little persistent signal |
 | c new-starter pool | frozen by rule, **failed the one-shot 2024 holdout (not demonstrated)**; n = 176 / 199 / 299 flagged player-games (validation / holdout / exposed); QB flagged 8 / 4 / 10, too few to test |
 | d1 / d2 exit mixture | no overall effect; small movement of the QB tail toward observed; not demonstrated |
 | e quantile regression | best and most consistent (tune, validation, exposed all CI < 0, about -0.0017 to -0.0018 dBrier, -0.006 dLogLoss), but not advanced by the frozen rule, never scored on 2024; **no promotion**; research hypothesis for the next stage |

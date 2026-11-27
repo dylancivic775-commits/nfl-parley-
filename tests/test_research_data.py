@@ -193,17 +193,33 @@ def test_stadium_coords_csv_valid():
 
 
 # ---- production isolation
+# Rationale: research-only packages may import research_data (research_models builds on it; sgp_track and sim are
+# research tracks that are not part of the production decision path). This is a fixed, explicit allow-list: anything
+# else under nflbet/ is production and must not import research_data or research_models, so research code can never
+# leak into the live pipeline. Do not extend the list without a reviewed decision.
+RESEARCH_ONLY = ("research_data", "research_models", "sgp_track", "sim")
+
+
+def _production_files():
+    for p in (ROOT / "nflbet").rglob("*.py"):
+        rel = p.relative_to(ROOT / "nflbet").parts
+        if rel[0] in RESEARCH_ONLY:
+            continue
+        yield p
+    yield from ROOT.glob("*.py")
+
+
 def test_production_does_not_import_research_data():
     pat = re.compile(r"(from\s+\S*research_data|import\s+\S*research_data)")
-    offenders = []
-    for p in (ROOT / "nflbet").rglob("*.py"):
-        if "research_data" in p.parts:
-            continue
-        if pat.search(p.read_text(encoding="utf-8", errors="ignore")):
-            offenders.append(str(p))
-    for p in ROOT.glob("*.py"):
-        if pat.search(p.read_text(encoding="utf-8", errors="ignore")):
-            offenders.append(str(p))
+    offenders = [str(p) for p in _production_files()
+                 if pat.search(p.read_text(encoding="utf-8", errors="ignore"))]
+    assert offenders == []
+
+
+def test_production_does_not_import_research_models():
+    pat = re.compile(r"(from\s+\S*research_models|import\s+\S*research_models)")
+    offenders = [str(p) for p in _production_files()
+                 if pat.search(p.read_text(encoding="utf-8", errors="ignore"))]
     assert offenders == []
 
 
