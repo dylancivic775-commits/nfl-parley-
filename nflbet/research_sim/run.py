@@ -16,7 +16,7 @@ from scipy import stats
 
 from . import data as D
 from . import model as M
-from . import sim as S
+from . import engine as S
 
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "docs" / "research" / "stage5_results"

@@ -9,7 +9,7 @@ import pytest
 from nflbet.research_data.registry import LeakageError
 from nflbet.research_sim import data as D
 from nflbet.research_sim import model as M
-from nflbet.research_sim import sim as S
+from nflbet.research_sim import engine as S
 
 ROOT = Path(__file__).resolve().parents[1]
 PKG = ROOT / "nflbet" / "research_sim"
