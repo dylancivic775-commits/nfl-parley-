@@ -1,0 +1,139 @@
+{
+ "counts_by_kind": {
+  "qb_pass_td": 20,
+  "stat_dist": 154,
+  "td_anytime": 141
+ },
+ "created_at": "2026-11-27T18:18:58+00:00",
+ "first_hash": "af7d94489d6f37b94c05e9ccaa9cfac4c5b77fc181e7048a5903fbebcd6bd043",
+ "first_index": 0,
+ "freshness": {
+  "as_of": "2026-11-27T18:18:58+00:00",
+  "completed_games_target_week": 4,
+  "files": {
+   "injuries": {
+    "bytes": 436555,
+    "mtime_utc": "2026-11-27T18:15:29+00:00",
+    "path": "injuries/injuries_2026.csv",
+    "sha256": "fdb674a7e9c234172fe813227773ff83073735da867721a5e104656e536a59ec"
+   },
+   "pbp": {
+    "bytes": 11728753,
+    "mtime_utc": "2026-11-27T18:15:30+00:00",
+    "path": "pbp/pbp_2026.csv.gz",
+    "sha256": "d83fa7f95c0069983b20b7419d5ba0c3b00cfa3389c1e1466778ff23abb6c1a5"
+   },
+   "player_stats": {
+    "bytes": 5169671,
+    "mtime_utc": "2026-11-27T18:15:28+00:00",
+    "path": "player_stats/player_stats_2026.csv",
+    "sha256": "aea908550769e4720920f2af2d83f6a1cede47b6b8b7ba2d56e81f7c5033a112"
+   },
+   "players": {
+    "bytes": 7309435,
+    "mtime_utc": "2026-11-27T18:15:30+00:00",
+    "path": "players/players.csv",
+    "sha256": "935735482ff9f70d2f9ed1519cb78f426dc9b1530bdcfcf7bffa1608de21986e"
+   },
+   "schedules": {
+    "bytes": 2192549,
+    "mtime_utc": "2026-11-27T18:15:29+00:00",
+    "path": "schedules/schedules.csv",
+    "sha256": "399280aa7e4912f77c69938de518960e566ed751802364931b158eee6fb3cce2"
+   }
+  },
+  "injury_report": {
+   "has_publication_timestamp": false,
+   "latest_week": 12,
+   "note": "file carries no per-report publication time unless date_modified exists; the status is the last report in the file at the file mtime",
+   "rows_target_week": 343
+  },
+  "latest_completed_week_schedule": 12,
+  "latest_week_in_player_stats": 12,
+  "refresh": [
+   {
+    "action": "cached",
+    "dataset": "player_stats",
+    "fetched_at": "2026-11-27T18:15:28+00:00",
+    "note": null,
+    "season": 2026,
+    "sha256": "aea908550769e4720920f2af2d83f6a1cede47b6b8b7ba2d56e81f7c5033a112",
+    "status": "ok",
+    "url": "https://github.com/nflverse/nflverse-data/releases/download/stats_player/stats_player_week_2026.csv"
+   },
+   {
+    "action": "cached",
+    "dataset": "injuries",
+    "fetched_at": "2026-11-27T18:15:28+00:00",
+    "note": null,
+    "season": 2026,
+    "sha256": "fdb674a7e9c234172fe813227773ff83073735da867721a5e104656e536a59ec",
+    "status": "ok",
+    "url": "https://github.com/nflverse/nflverse-data/releases/download/injuries/injuries_2026.csv"
+   },
+   {
+    "action": "cached",
+    "dataset": "schedules",
+    "fetched_at": "2026-11-27T18:15:29+00:00",
+    "note": null,
+    "season": null,
+    "sha256": "399280aa7e4912f77c69938de518960e566ed751802364931b158eee6fb3cce2",
+    "status": "ok",
+    "url": "https://github.com/nflverse/nflverse-data/releases/download/schedules/games.csv"
+   },
+   {
+    "action": "cached",
+    "dataset": "pbp",
+    "fetched_at": "2026-11-27T18:15:29+00:00",
+    "note": null,
+    "season": 2026,
+    "sha256": "d83fa7f95c0069983b20b7419d5ba0c3b00cfa3389c1e1466778ff23abb6c1a5",
+    "status": "ok",
+    "url": "https://github.com/nflverse/nflverse-data/releases/download/pbp/play_by_play_2026.csv.gz"
+   },
+   {
+    "action": "cached",
+    "dataset": "players",
+    "fetched_at": "2026-11-27T18:15:30+00:00",
+    "note": null,
+    "season": null,
+    "sha256": "935735482ff9f70d2f9ed1519cb78f426dc9b1530bdcfcf7bffa1608de21986e",
+    "status": "ok",
+    "url": "https://github.com/nflverse/nflverse-data/releases/download/players/players.csv"
+   }
+  ],
+  "target_week_games": 16
+ },
+ "games": [
+  "2026_12_ATL_MIN",
+  "2026_12_BAL_HOU",
+  "2026_12_CAR_TB",
+  "2026_12_DEN_PIT",
+  "2026_12_LV_CLE",
+  "2026_12_NE_LAC",
+  "2026_12_NO_CIN",
+  "2026_12_NYG_IND",
+  "2026_12_NYJ_MIA",
+  "2026_12_SEA_SF",
+  "2026_12_TEN_JAX",
+  "2026_12_WAS_ARI"
+ ],
+ "git": {
+  "commit": "f6798fb00da839e44b7eae49e0cd0a8e6db5d0f0",
+  "dirty": true
+ },
+ "last_hash": "2b487d6b33878ca0bba37a8c9483712e50d3f4237b3549410d10f782ec7182ac",
+ "last_index": 314,
+ "model_versions": {
+  "M1_trailing6": "41d3b640e567df3549f41cd2b4d4ea6c496fc00ef5a685ecbaef9f890113c4d6",
+  "e_quantile_reg": "81438400b952897fbefa892556841f3ee251a317e5c295534541d6910d3a8751",
+  "research_td": "ab1f516e15ec5d68ce74d66bee7b157a0722233de903e807a2758d4db96e2edc"
+ },
+ "n_blocked": 1,
+ "n_records": 315,
+ "run_id": "20261127T181858Z_2026w12",
+ "season": 2026,
+ "status": "research-only, not a production selection",
+ "store": "predictions.jsonl",
+ "week": 12
+}
