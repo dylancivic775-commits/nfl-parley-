@@ -36,6 +36,37 @@ secret-like value (`SECRET_VALUES` env or token patterns).
   `AGENT_ACTIONS_ENABLED == 'true'` (NOT set), no API-key path. Enabling it needs the owner's separate approval.
   `agent_ci.py next` dispatches nothing unless that variable is enabled.
 
+## End-to-end test (2026-11-27)
+Run in a cloud Claude Code session on branch `infra/agent-queue`, task = issue #29 "[agent] Correct CLAUDE.md
+scheduling rule for the dispatch-only agent workflow" (label `agent-task`, task-key marker `1523340baf29`, which is
+`agent_queue.task_key(title)`).
+
+**How the GitHub side was done.** This cloud session has no authenticated `gh` for writes (`gh` is search-only here).
+The GitHub-side operations (create issue, list, label, comment, read file) were therefore performed with the
+**GitHub MCP tools in a cloud session**, using exactly the label and comment formats that `scripts/agent_queue.py`
+writes. The local-file side used `agent_queue`'s own functions (`authorise`, `request_text`, `secret_hit`,
+`task_key`/`KEY_RE`, `build_result`, `validate_result`, `result_path`, `cmd_status`). The `gh`-backed CLI paths
+themselves remain untested against live GitHub.
+
+| # | Step | What happened |
+|---|---|---|
+| 1 | Create | Issue #29 created 2026-11-27T18:23:57Z by the owner account, label `agent-task`, issue-form section layout. |
+| 2 | Retrieve | Listed open issues labelled `agent-task`: #29 (author `dylancivic775-commits`, OWNER). |
+| 3 | Claim | Labels set to `agent-task` + `agent-running` and verified by re-reading, then claim comment `<!-- agent-claim session=ccr-e2e-1 host=claude-cloud-session at=2026-11-27T18:25:00Z -->`. |
+| 4 | Register | `authorise` returned `''` (allowed); `secret_hit(request_text)` False; key matched; `review_requests/ISSUE-29.md` written; `review_workflow start ISSUE-29` (commit `40cc9ba`). |
+| 5 | Implement | Implementer subagent (task id only) changed only the CLAUDE.md Scheduling bullet; 494 tests passed; handoff recorded (commit `f53a9bd`). |
+| 6 | Review | Independent reviewer (task id + base only): PASS, no findings; it checked `.github/workflows/agent-task.yml` directly. |
+| 7 | Publish | `build_result` -> `validate_result` returned no errors, `secret_hit` False -> `results/tasks/ISSUE-29.json` (schema v1); `cmd_status` regenerated `docs/PROJECT_STATUS.md`; pushed (commit `d987cf2`); result comment posted on #29; labels set to `agent-needs-approval`. |
+| 8 | Retrieve result | `get_file_contents results/tasks/ISSUE-29.json` at `infra/agent-queue` returned the JSON; issue labels read back as `agent-needs-approval`. |
+
+**Not tested:**
+- ChatGPT's own GitHub connector (reading or creating issues).
+- The local `gh` CLI path on the owner's machine.
+- The Actions agent, which is disabled by design.
+
+**Remaining manual steps:** see the list at the end of this document. In short: the owner starts processing, pushes
+results and decides merges. Nothing here shows that ChatGPT can execute, monitor or receive tasks automatically.
+
 ## Billing and terms analysis (coordinator verification, 2026-11-27)
 - Both repos are private. Actions minutes on private repos are metered; spending-limit/billing status could not be
   verified, so no Actions-based agent execution is activated. The workflow had zero runs ever.

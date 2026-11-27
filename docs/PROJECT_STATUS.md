@@ -17,7 +17,7 @@ Paper analysis only. Nothing here is a validated pick or a proven edge.
 - No model or prediction improvement is demonstrated; nothing here is a validated pick.
 
 ## Data coverage
-- Weather: 226 of 892 games covered.
+- Weather: 226 of 892 games covered (Open-Meteo daily limit reached; backfill paused).
 
 ## Blockers
 - Weather coverage gap above. Actions-minute billing for this private repo is unverified (see `docs/AGENT_QUEUE.md`).
@@ -27,6 +27,13 @@ Paper analysis only. Nothing here is a validated pick or a proven edge.
 
 ## Agent workflow status
 - Issue queue is local and user-started (`docs/AGENT_QUEUE.md`); implementer / independent-reviewer loop via `scripts/review_workflow.py`.
+
+## Since then (2026-11-27)
+- PR #27 (stages 1-2) and PR #28 (weather hardening) merged to main.
+- Prospective: `research/prospective` PROSPECTIVE-1 PASS; 315 week-12 predictions created 2026-11-27T18:18:58Z and pushed 18:19:58Z, before the first kickoff. No results or edge claimed.
+- Weather: still 226/892 (Open-Meteo daily limit, paused).
+- In progress / in review: STAGE3-FIX, TD-BASELINES, SIM-FIX.
+- Agent queue end-to-end test recorded in `docs/AGENT_QUEUE.md` (issue #29); ChatGPT connector and local `gh` path untested.
 
 ## Next authorized tasks
 - None are pre-authorized beyond those the owner files as `agent-task` issues.
@@ -40,6 +47,7 @@ Paper analysis only. Nothing here is a validated pick or a proven edge.
 | DEMO-1 | Demo: break-even and EV helpers | passed | PASS | 1 | 0 | no |
 | DEMO-2 | break_even/expected_value helper (controlled defect, live hook run) | passed | PASS | 1 | 0 | no |
 | INFRA-AGENTQ | GitHub task queue, local runner, results format, project status (no paid execution) | passed | PASS | 1 | 0 | no |
+| INTEGRATE-AGENTQ | Record queue end-to-end test; honest docs; integrate agent workflow infra | implementing | - | 0 | 0 | no |
 | INTEGRATE-S12 | Integrate stages 1-2 (log integrity + data infra) into main | passed | PASS | 0 | 0 | no |
 | ISSUE-29 | [agent] Correct CLAUDE.md scheduling rule for the dispatch-only agent workflow | passed | PASS | 0 | 0 | 2026-11-27T18:27:08Z |
 | MANUAL-SGP-1126 | Record user-built CHI@DET SGP as research case study | passed | PASS | 0 | 0 | no |
@@ -50,5 +58,5 @@ Paper analysis only. Nothing here is a validated pick or a proven edge.
 | STAGE2-DATA | Research data infrastructure + availability matrix + market-data survey | passed | PASS | 0 | 0 | no |
 | WEATHER-2 | Resumable rate-limit-aware weather backfill + nflverse dataset audit | passed | PASS | 0 | 0 | no |
 
-Result files in `results/tasks/`: 1. Counts by state: passed=12
+Result files in `results/tasks/`: 1. Counts by state: implementing=1, passed=12
 <!-- GENERATED:END -->
