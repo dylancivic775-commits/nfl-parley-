@@ -133,7 +133,8 @@ def mom_shrinkage(mu, n, prior, y, player):
     g = df.groupby("p").y
     cnt = g.transform("size"); dev = (df.y - g.transform("mean")) ** 2
     keep = cnt >= 2
-    sigma2 = float(dev[keep].sum() / (keep.sum() - df[keep].p.nunique()))
+    dof = keep.sum() - df[keep].p.nunique()
+    sigma2 = float(dev[keep].sum() / dof) if dof > 0 else float(np.var(y, ddof=1))
     tau2 = float(np.mean((np.asarray(mu) - np.asarray(prior)) ** 2) - sigma2 * np.mean(1.0 / np.asarray(n)))
     tau2 = max(tau2, sigma2 / 200.0)           # k capped at 200 games (= full shrinkage)
     return sigma2, tau2, sigma2 / tau2
