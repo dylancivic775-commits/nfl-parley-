@@ -39,3 +39,4 @@
 {"at": "2026-11-27T18:13:42Z", "event": "start", "task": "WEATHER-2", "title": "Resumable rate-limit-aware weather backfill + nflverse dataset audit"}
 {"at": "2026-11-27T18:19:51Z", "cycle": 0, "event": "handoff", "head": "cd5070dce0f413f2ecf84c63c29a0ae6a12f9e8a", "task": "WEATHER-2"}
 {"at": "2026-11-27T18:23:11Z", "cycle": 0, "event": "review", "open_findings": [], "state": "passed", "task": "WEATHER-2", "verdict": "PASS"}
+{"at": "2026-11-27T18:24:38Z", "event": "start", "task": "ISSUE-29", "title": "[agent] Correct CLAUDE.md scheduling rule for the dispatch-only agent workflow"}
