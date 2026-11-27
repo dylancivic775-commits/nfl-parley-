@@ -114,6 +114,12 @@ def render_audit(scan_res: Dict) -> List[str]:
           "`pos_slot`, `pos_rank`) with no season/week/club_code/formation columns. They are validated against their "
           "own schema (not coerced into the old one); the per-season matrix states which key applies. Only the 2025+ "
           "layout can be made pregame (`dt` < kickoff via `depth_chart_pregame_ok(date_col='dt')`)."]
+    L += ["", "Audit vs the earlier (STAGE2-DATA) matrix: statuses, row counts and duplicate counts are unchanged "
+          "(all 10 datasets present for every published season; only `pbp_participation` 2026 is unpublished/404). "
+          "One correction: the stage-2 `depth_charts` 2025-2026 'schema issue' was a validator limitation, not bad "
+          "data, and is resolved by the per-season schema above (0 duplicates, `gsis_id` null 1.0% / 2.8%). "
+          "Caveat for modelling: `injuries.report_status` is null for 58.7% of 2026 rows (practice-only entries), so "
+          "completeness there reflects the report format, not a download defect."]
     return L
 
 
@@ -151,6 +157,7 @@ def render(scan_res: Dict, weather_cov: Dict, weather_table: pd.DataFrame, stadi
             A(f"- Format change: from {ds.alt_from} the file layout differs (natural key `{', '.join(ds.alt_key)}`; "
               f"required `{', '.join(ds.alt_required)}`). Validated per season against the matching schema; "
               "`-` in a null column means the field does not exist in that season's layout.")
+            A("")
         A("| season | status | rows | dups | schema | " + " | ".join(f"null {f}" for f in flds) + " |")
         A("|---|---|---|---|---|" + "---|" * len(flds))
         for r in sub:

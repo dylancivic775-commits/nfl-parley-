@@ -220,9 +220,7 @@ def backfill_forecasts(schedules: pd.DataFrame, root: Path = DEFAULT_ROOT, opene
             cov["no_coords"].append(sid)
             missing.update({g: "no_coords" for g in gids})
             continue
-        if stop:
-            missing.update({g: "not_attempted_run_stopped" for g in gids})
-            continue
+        # after a stop, cached ranges are still used (no network); only uncached ones are skipped
         if max_requests is not None and net >= max_requests and not _is_cached(root, coords, sid, grp):
             stop = f"max_requests_reached ({max_requests})"
             missing.update({g: "not_attempted_run_stopped" for g in gids})
@@ -239,7 +237,7 @@ def backfill_forecasts(schedules: pd.DataFrame, root: Path = DEFAULT_ROOT, opene
         state[st] = state.get(st, 0) + 1
         if st == "cached":
             cov["cached_requests"] += 1
-        else:
+        elif st != "skipped_breaker":
             net += 1
         if js is None:
             if st == "failed":

@@ -311,3 +311,15 @@ def test_status_report_by_season_and_last_stop(tmp_path):
     assert rep["missing"][0]["reason"] == "request_failed"
     assert rep["last_stop_reason"][0].startswith("daily_limit")
     assert "Last stop reason: daily_limit" in W.format_status(rep) or "Last stop reason: ('daily_limit" in W.format_status(rep)
+
+
+def test_cached_ranges_still_used_after_breaker_opens(tmp_path):
+    c = Clock()
+    s = pd.concat([sched(1, "BUF00"), sched(1, "BAL00").assign(game_id="2024_02_C_D"),
+                   sched(1, "ATL97").assign(game_id="2024_03_E_F")], ignore_index=True)
+    W.backfill_forecasts(s.iloc[[2]], tmp_path, client=client(Script(api_payload()), c))      # cache ATL97 only
+    body = b'{"error":true,"reason":"Daily API request limit exceeded."}'
+    op = Script(http_error(429, body))
+    r = W.backfill_forecasts(s, tmp_path, client=client(op, c))
+    assert r["coverage"]["stopped_early"] and r["coverage"]["games_with_forecast"] == 1
+    assert len(op.calls) == 1
