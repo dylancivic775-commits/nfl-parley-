@@ -101,3 +101,14 @@ snapshot says so; analyses are repeated excluding runs whose snapshot shows stal
 Individual winning or losing wagers, hits or misses, short streaks and single-week results are not evidence of model
 superiority or inferiority. Only the pre-registered paired comparisons above, at their scheduled looks, count, and even then
 they bear on probability accuracy, not on profitability.
+
+## Addendum (TD-BASELINES): prospective comparison of the TD model against market-aware baselines
+Added after the sections above, which are unchanged. Historical 2023/2024/2025-26 TD comparisons are exploratory and
+exposed (`docs/research/evaluation_protocol.md`, TD-BASELINES). The confirmatory test is prospective: for `td_anytime`
+records the same pregame inputs also define the baselines MB1, MB2, MB3 (market-implied team TD expectation x position
+league share, x trailing raw TD share, x trailing all-field carry/target share) as defined in the protocol entry.
+They would be logged as additional model entries next to the stage-4 model under their own frozen version fingerprint
+(a code change creates a new version; no existing version is altered by this addendum, which only registers intent). At
+the scheduled looks the paired Brier and log-loss differences (game-cluster CI) of the stage-4 model minus the
+best market-aware baseline are the pre-registered question, with the same decision language as the protocol entry. No
+price-based claim is possible until anytime-TD prices are recorded alongside predictions.

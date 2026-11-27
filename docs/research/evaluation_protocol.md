@@ -149,3 +149,61 @@ production code is touched.
   probabilities vs independence and the POSTGAME copula (Brier, log loss, game-cluster bootstrap CI), would be run only if
   the realism gates pass; accept rule would be CI of paired Brier and log-loss differences vs the best baseline both
   below 0 on 2023 and 2024. Not run if realism fails.
+
+### TD-BASELINES (market-aware baselines and ablations of the stage-4 TD model): pre-registration
+Written and committed before any TD-BASELINES scoring. Look log: `docs/research/td_baselines_look_log.jsonl`. Code:
+`nflbet/research_td/baselines.py` (new file; stage-4 code, frozen candidate and results are not edited).
+
+* **Status: EXPLORATORY and EXPOSED.** 2023 and 2024 were both scored for stage 4 and 2025-26 is exposed, so **no untouched
+  historical holdout remains for TD models**. Everything below is descriptive. A "pass" here is not confirmation. The
+  confirmatory comparison is prospective (addendum in `prospective_plan.md`). Nothing here is a betting-advantage claim:
+  there is no historical TD price data.
+* **Data and fit.** Same rows and build as stage 4 (frozen window W = 16, c = 1, market team model `mkt`, regulation
+  REG rows, `avail` = not Out/Doubtful). Walk-forward exactly as stage 4: each test season is fit on all strictly earlier
+  seasons (2018 onward). Dev for choosing among the new baselines = test 2021 and 2022 (free looks). Reported (exposed,
+  descriptive) = test 2023 and 2024, each season and pooled. 2025-26 is not scored. Anytime rush+receiving TD only (QB
+  passing TD out of scope).
+* **Identical rows.** Every model is scored on the same rows of one frame; the code asserts one shared `meta` and
+  equal-length finite probabilities in [0,1] for all models. Primary population = available rows (as stage 4). Secondary
+  = all rows (needed for the availability ablation and injury subgroup).
+* **Market-aware baselines (all use `lambda_team` from the stage-4 `mkt` Poisson regression on market-implied team total
+  from schedules spread/total, fit on training seasons; the stage-4 gamma-mixing shape r = 4, and 2 when role-change
+  flag, and availability weight `a` are applied identically to every model unless an ablation removes them, so
+  differences isolate the player-share information):**
+  * **MB1**: `mu = a * lambda_team * s_pos`, `s_pos` = position league share = sum(training TDs of position) / sum(training
+    lambda_team over that position's available rows). No player-specific information.
+  * **MB2**: `mu = a * lambda_team * w_pos * f_td`, `f_td` = player trailing (16 team games, lag >= 1) raw rushing+receiving TD
+    count / (team trailing offensive TDs + c x league mean team TDs per game, seasons <= 2022), `w_pos` NNLS-fitted per
+    position. No red-zone, goal-line, carry or target information.
+  * **MB3**: as MB2 with features = trailing all-field carry share and target share (`f_car`, `f_tgt`), no red-zone/goal-line.
+  * **Dev choice.** The best market baseline = lowest mean Brier over available rows on dev (2021-22). It is fixed
+    before 2023/2024 are scored and is the primary comparator ("BEST_MB").
+* **Full model** (FULL) = the stage-4 frozen candidate (all six features, `mkt`, no redistribution, r = (4, 2)).
+  The code asserts FULL reproduces `nflbet.research_td.run.predict_season` "cand" exactly.
+* **Ablations of FULL (each is a pre-registered single variant, not a search):**
+  * A1 no goal-line/red-zone features (carry and target shares only). By construction identical to MB3; reported once
+    as MB3 and not double counted.
+  * A2 no availability adjustment (`a = 1` for every row, in training and test).
+  * A3 no role-change widening (r = 4 for every row).
+  * A4 redistribution. The frozen candidate already has `redist = 0` (stage 4 did not select it), so "without
+    redistribution" is the FULL model itself. The informative variant, **with** redistribution (`redist = 1`,
+    stage-4 definition), is run once as A4+.
+  * A5 no QB designed rush: QB rows lose all carry and target features and fall back to the QB league share
+    (`f_car` set to a constant 1 and others 0 for position QB, train and test).
+* **Metrics.** Brier, log loss (stage-4 clip 1e-3), calibration (ECE with 10 equal-width bins plus the full reliability
+  bin table), paired differences with 95% game-cluster bootstrap CI (2000 resamples, stage-4 code), mean predicted vs hit.
+  Differences are (A minus B): negative favours A.
+* **Contrasts.** Primary: FULL minus BEST_MB, Brier and log loss, 2023 and 2024. Also FULL minus MB1/MB2/MB3, and
+  each ablation minus FULL. No multiplicity correction; ~20 intervals per season: any single interval is descriptive.
+* **Decision language (fixed in advance).** "Player-specific red-zone/goal-line features add measurable information beyond
+  market-aware baselines" is stated only if both the Brier and log-loss CIs of FULL minus BEST_MB lie entirely below 0 in
+  both 2023 and 2024, and the Brier point estimate magnitude exceeds the stage-4 minimum detectable difference
+  (0.0018). If both CIs include 0 on either season, or |Brier diff| < 0.0018 in both, the statement is "not demonstrated;
+  the stage-4 gain is market information" and the stage-4 doc receives a caveat addendum. Negative results are reported
+  equally.
+* **Subgroups** (primary population unless noted): by position (QB, RB, WR, TE); role-change rows
+  (`opp_share_out >= 0.10`, stage-4 flag) vs not; injury-affected rows (all-rows population, report status in
+  Out/Doubtful/Questionable) vs none; and goal-line opportunity: rows whose trailing `f_gl_car + f_gl_tgt` is in the top quartile of the
+  training rows vs the rest. Subgroup n and CIs are reported; small cells (n < 100) are flagged and not interpreted.
+* **Not done:** no tuning against 2023/2024, no re-fitting after seeing them, no further variants if these are
+  negative. Results doc: `docs/research/td_market_baselines.md`.
