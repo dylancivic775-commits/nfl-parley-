@@ -1,0 +1,45 @@
+stadium_id,lat,lon,confidence,note
+ATL97,33.7554,-84.4010,high,Mercedes-Benz Stadium (retractable roof)
+BAL00,39.2780,-76.6227,high,M&T Bank Stadium
+BOS00,42.0909,-71.2643,high,Gillette Stadium Foxborough
+BUF00,42.7738,-78.7870,high,Highmark Stadium Orchard Park
+CAR00,35.2258,-80.8528,high,Bank of America Stadium
+CHI98,41.8623,-87.6167,high,Soldier Field
+CIN00,39.0955,-84.5161,high,Paycor Stadium
+CLE00,41.5061,-81.6995,high,Huntington Bank Field
+DAL00,32.7473,-97.0945,high,AT&T Stadium Arlington (retractable roof)
+DEN00,39.7439,-105.0201,high,Empower Field at Mile High
+DET00,42.3400,-83.0456,high,Ford Field (dome)
+FRA00,50.0686,8.6455,medium,Deutsche Bank Park Frankfurt (neutral site)
+GER00,48.2188,11.6247,medium,Allianz Arena Munich (neutral site)
+GNB00,44.5013,-88.0622,high,Lambeau Field
+HOU00,29.6847,-95.4107,high,NRG Stadium (retractable roof)
+IND00,39.7601,-86.1639,high,Lucas Oil Stadium (retractable roof)
+JAX00,30.3239,-81.6373,high,EverBank/TIAA Bank Stadium (also London game id reuse; see LON00/LON02)
+KAN00,39.0489,-94.4839,high,Arrowhead Stadium
+LAX01,33.9535,-118.3392,high,SoFi Stadium
+LAX97,33.8644,-118.2611,medium,StubHub Center (Carson) 2018-2019 Chargers
+LAX99,34.0141,-118.2879,high,LA Memorial Coliseum
+LON00,51.5560,-0.2796,medium,Wembley Stadium (neutral)
+LON02,51.6043,-0.0662,medium,Tottenham Hotspur Stadium (neutral)
+MAD01,40.4531,-3.6883,medium,Santiago Bernabeu (neutral; retractable roof)
+MEL00,-37.8200,144.9834,low,Melbourne Cricket Ground (neutral; roof label in schedules is suspect)
+MEX00,19.3029,-99.1505,medium,Estadio Azteca (neutral)
+MIA00,25.9580,-80.2389,high,Hard Rock Stadium
+MIN01,44.9737,-93.2575,high,U.S. Bank Stadium (dome)
+MUN01,48.2188,11.6247,medium,FC Bayern Munich Stadium = Allianz Arena (neutral)
+NAS00,36.1665,-86.7713,high,Nissan Stadium
+NOR00,29.9511,-90.0812,high,Superdome (dome)
+NYC01,40.8135,-74.0745,high,MetLife Stadium
+OAK00,37.7516,-122.2005,high,Oakland Coliseum
+PAR00,48.9245,2.3601,medium,Stade de France (neutral)
+PHI00,39.9008,-75.1675,high,Lincoln Financial Field
+PHO00,33.5276,-112.2626,high,State Farm Stadium Glendale (retractable roof)
+PIT00,40.4468,-80.0158,high,Acrisure/Heinz Field
+RIO00,-22.9121,-43.2302,medium,Maracana (neutral)
+SAO00,-23.5454,-46.4742,medium,Arena Corinthians (neutral)
+SEA00,47.5952,-122.3316,high,Lumen Field
+SFO01,37.4030,-121.9700,high,Levi's Stadium Santa Clara
+TAM00,27.9759,-82.5033,high,Raymond James Stadium
+VEG00,36.0909,-115.1833,high,Allegiant Stadium (dome)
+WAS00,38.9076,-76.8645,high,FedExField/Northwest Stadium Landover

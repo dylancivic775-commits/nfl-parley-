@@ -16,3 +16,23 @@
 {"at": "2026-11-27T18:18:46Z", "cycle": 1, "event": "review", "open_findings": ["F1", "F2"], "state": "changes_required", "task": "INFRA-AGENTQ", "verdict": "CHANGES REQUIRED"}
 {"at": "2026-11-27T18:19:54Z", "cycle": 1, "event": "handoff", "head": "603a34ab6fed1bb037f6b6d628d0425b773e98a5", "task": "INFRA-AGENTQ"}
 {"at": "2026-11-27T18:21:24Z", "cycle": 1, "event": "review", "open_findings": [], "state": "passed", "task": "INFRA-AGENTQ", "verdict": "PASS"}
+{"at": "2026-11-26T21:19:51Z", "event": "start", "task": "MANUAL-SGP-1126", "title": "Record user-built CHI@DET SGP as research case study"}
+{"at": "2026-11-26T21:20:57Z", "cycle": 0, "event": "handoff", "head": "7fa85a05b6cdfc07fbd765d534bf1f8f113e3ab1", "task": "MANUAL-SGP-1126"}
+{"at": "2026-11-26T21:21:44Z", "cycle": 0, "event": "review", "open_findings": [], "state": "passed", "task": "MANUAL-SGP-1126", "verdict": "PASS"}
+{"at": "2026-11-26T21:22:51Z", "event": "start", "task": "SGP-TRACK-1", "title": "Separate research track for game-script alt-line parlays"}
+{"at": "2026-11-26T21:26:48Z", "cycle": 0, "event": "handoff", "head": "d18b48a59337101d27aafea6ab36139a8a8ec662", "task": "SGP-TRACK-1"}
+{"at": "2026-11-26T21:28:54Z", "cycle": 1, "event": "review", "open_findings": ["F1"], "state": "changes_required", "task": "SGP-TRACK-1", "verdict": "CHANGES REQUIRED"}
+{"at": "2026-11-26T21:30:36Z", "cycle": 1, "event": "handoff", "head": "21b68a1e9489eeae7cb21cf5cc2d640817a66c5a", "task": "SGP-TRACK-1"}
+{"at": "2026-11-26T21:32:23Z", "cycle": 1, "event": "review", "open_findings": [], "state": "passed", "task": "SGP-TRACK-1", "verdict": "PASS"}
+{"at": "2026-11-27T16:10:01Z", "event": "start", "task": "POSTGAME-1126", "title": "Postgame 11/26 case study + weather/workload/distribution/joint research"}
+{"at": "2026-11-27T16:22:00Z", "cycle": 0, "event": "handoff", "head": "1ecef07e9805e1acdc074160da4bf9f718f2ddb7", "task": "POSTGAME-1126"}
+{"at": "2026-11-27T16:24:17Z", "cycle": 0, "event": "review", "open_findings": ["F1"], "state": "passed", "task": "POSTGAME-1126", "verdict": "PASS"}
+{"at": "2026-11-27T16:29:41Z", "event": "start", "task": "STAGE1-LOG", "title": "Log integrity: exclude unverified/live wagers from pregame aggregates"}
+{"at": "2026-11-27T16:31:21Z", "cycle": 0, "event": "handoff", "head": "18d5f048c85a5c781a34984beb8697587e551d95", "task": "STAGE1-LOG"}
+{"at": "2026-11-27T16:32:45Z", "cycle": 0, "event": "review", "open_findings": [], "state": "passed", "task": "STAGE1-LOG", "verdict": "PASS"}
+{"at": "2026-11-27T16:32:47Z", "event": "start", "task": "STAGE2-DATA", "title": "Research data infrastructure + availability matrix + market-data survey"}
+{"at": "2026-11-27T17:05:16Z", "cycle": 0, "event": "handoff", "head": "a16f1f460132832caa0b9d22b6e944b6cbd3c9d4", "task": "STAGE2-DATA"}
+{"at": "2026-11-27T17:06:42Z", "cycle": 0, "event": "review", "open_findings": [], "state": "passed", "task": "STAGE2-DATA", "verdict": "PASS"}
+{"at": "2026-11-27T18:11:30Z", "event": "start", "task": "INTEGRATE-S12", "title": "Integrate stages 1-2 (log integrity + data infra) into main"}
+{"at": "2026-11-27T18:11:31Z", "cycle": 0, "event": "handoff", "head": "ca6097bb8aa5bf3b303d296278c2fd232e2f8618", "task": "INTEGRATE-S12"}
+{"at": "2026-11-27T18:12:43Z", "cycle": 0, "event": "review", "open_findings": [], "state": "passed", "task": "INTEGRATE-S12", "verdict": "PASS"}

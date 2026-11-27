@@ -1,0 +1,102 @@
+{
+  "base": "8c77d11f9845ce1ee7f7f350467cce6c63df961c",
+  "branch": "research/sgp-track",
+  "created": "2026-11-26T21:22:51Z",
+  "cycle": 1,
+  "findings": [
+    {
+      "correction": "Select on pregame info only (trailing volume/role) and re-run, or disclose the bias explicitly and fix wording.",
+      "explanation": "Rows filtered on same-game volume (attempts>=15, targets>=3, carries>=6), unknown pregame and outcome-correlated; calibration measured on post-game-selected sample; 'within ~1 pt every bucket' wrong (RB rush k=1.0: 44.3 vs 43.0).",
+      "id": "F1",
+      "location": "nflbet/sgp_track/analysis.py:_alt_rows; docs/research/sgp_track_results.md section (a)",
+      "raised_cycle": 0,
+      "resolved_at": "2026-11-26T21:32:23Z",
+      "resolved_cycle": 1,
+      "severity": "medium",
+      "status": "resolved",
+      "verification": "sh scripts/run_py.sh -m nflbet.sgp_track analyze; pytest"
+    }
+  ],
+  "handoffs": [
+    {
+      "at": "2026-11-26T21:26:48Z",
+      "cycle": 0,
+      "diffstat": ".claude/review/log.jsonl              |   1 +\n .claude/review/tasks/SGP-TRACK-1.json |  14 +++\n docs/research/sgp_track_results.md    |  59 ++++++++++\n nflbet/sgp_track/__init__.py          |   5 +\n nflbet/sgp_track/__main__.py          |  55 ++++++++++\n nflbet/sgp_track/analysis.py          | 196 ++++++++++++++++++++++++++++++++++\n nflbet/sgp_track/log.py               | 142 ++++++++++++++++++++++++\n research/sgp_track/sgp_log.csv        |   2 +\n review_requests/SGP-TRACK-1.md        |  11 ++\n tests/test_sgp_track.py               | 149 ++++++++++++++++++++++++++\n 10 files changed, 634 insertions(+)",
+      "head": "d18b48a59337101d27aafea6ab36139a8a8ec662",
+      "text": "## Requirements addressed\n1. Prospective log: nflbet/sgp_track/log.py + CLI (python -m nflbet.sgp_track add|settle|seed|list|analyze). One row per parlay: legs JSON (selection, line, side, optional price, per-leg result/actual), pregame info + timestamp, quoted combined odds, reasoning, built_at, kickoff, parlay result, settled_at. Losses/voids/late settling supported (parlay result derived: any loss -> loss, any pending -> pending, all void -> void, else win). add() rejects built_at >= kickoff (and missing built_at, mixed tz) and flags NO_QUOTED_ODDS / leg_prices_unknown / pregame_info_timestamp_missing. Observation #1 seeded to research/sgp_track/sgp_log.csv by reading (never writing) the preserved manual_parlays.csv; flagged built_time_unknown (build time was never recorded, so not verifiable as prospective).\n2. Analysis (nflbet/sgp_track/analysis.py, data/raw only): (a) alt-line P(stat>=X), walk-forward by season, vs a player-blind baseline; (b) top target/carry holder Out redistribution with control arm and bootstrap CI; (c) correlations with n and Fisher CI. Results doc docs/research/sgp_track_results.md; weak/null results reported, no EV/profit claims.\n3. Isolation: new package, no production edits; test_live_modules_never_import_sgp_track scans nflbet/, root *.py, dashboard/, scripts/; no network imports (tested). config, frozen_versions.json, gates untouched.\n4. Tests: tests/test_sgp_track.py (16).\nCase study, manual_parlays.csv and MANUAL-SGP-1126.json unchanged.\n\n## Changed files\nnflbet/sgp_track/{__init__,__main__,log,analysis}.py; research/sgp_track/sgp_log.csv; docs/research/sgp_track_results.md; tests/test_sgp_track.py. (All new; no existing file modified.)\n\n## Commands\n- sh scripts/run_py.sh -m nflbet.sgp_track seed (ok, created log)\n- sh scripts/run_py.sh -m nflbet.sgp_track analyze (ok, ~35 s, output transcribed into results doc)\n- sh scripts/run_py.sh -m pytest -q -p no:cacheprovider tests/test_sgp_track.py : 16 passed\n- sh scripts/run_py.sh -m pytest -q -p no:cacheprovider : 396 passed\n- git commit on research/sgp-track. Not run: nflquant.smoke (not applicable to this repo).\n\n## Results\n(a) Calibration good (mean p vs hit rate within ~1 pt); Brier skill vs player-blind baseline weak, about 0-5%, negative (-0.8%) for QB pass yds k=0.7. (b) Targets: others' share +2.9 pts vs control (CI 2.0-3.6), 91 events; carries +20.7 pts (CI 16.3-24.9), 90 events. (c) r: QB-WR1 0.47, QB-TE1 0.33, RB1 rush vs own QB pass -0.10, opposing QBs 0.15 (n 2.2k-3.9k). No model improvement demonstrated; no profitability claim.\n\n## Known issues\n- analysis.py was not covered by a real-data test (slow, data/ is gitignored); tests use synthetic data and tamper checks for leakage. Real-data results exist only in the doc/CLI output.\n- Brier/CI figures are not independent-sample corrected (repeated players/games); Fisher CIs assume independence.\n- Redistribution shares are normalised on the prior game roster, so event/control levels are offset; only the difference is meaningful. Out = injury report only.\n- Seed row has no verifiable build time; leg prices unknown.\n- 2026 season partial and included as a test season.\n- Log add flags rather than rejects missing odds (per requirement).\n",
+      "worktree_diff_sha": "431fb899c86279e1"
+    },
+    {
+      "at": "2026-11-26T21:30:36Z",
+      "cycle": 1,
+      "diffstat": ".claude/review/log.jsonl              |   3 +\n .claude/review/tasks/SGP-TRACK-1.json |  70 ++++++++++++\n docs/research/sgp_track_results.md    |  63 +++++++++++\n nflbet/sgp_track/__init__.py          |   5 +\n nflbet/sgp_track/__main__.py          |  55 ++++++++++\n nflbet/sgp_track/analysis.py          | 198 ++++++++++++++++++++++++++++++++++\n nflbet/sgp_track/log.py               | 142 ++++++++++++++++++++++++\n research/sgp_track/sgp_log.csv        |   2 +\n review_requests/SGP-TRACK-1.md        |  11 ++\n tests/test_sgp_track.py               | 162 ++++++++++++++++++++++++++++\n 10 files changed, 711 insertions(+)",
+      "head": "21b68a1e9489eeae7cb21cf5cc2d640817a66c5a",
+      "text": "## Requirements addressed\nUnchanged from cycle 0 handoff; only the alt-line row filter and doc wording changed.\n\n## Changed files\nnflbet/sgp_track/analysis.py (_alt_rows), tests/test_sgp_track.py (+1 test), docs/research/sgp_track_results.md (section a).\n\n## Commands\n- sh scripts/run_py.sh -m nflbet.sgp_track analyze (ok; (b),(c) numbers unchanged)\n- sh scripts/run_py.sh -m pytest -q -p no:cacheprovider : 397 passed\n\n## Results\nAlt-line (a) re-run with trailing-volume filter: mean predicted within 1.5 pts of hit rate in every bucket; Brier skill vs player-blind baseline positive everywhere, ~2-11% (modest). No profitability or model-improvement claim.\n\n## Known issues\nSame as before: real-data results only in doc/CLI; CIs assume independence; trailing mean ignores opponent/script; 2026 partial.\n\n## Finding responses\nF1: fixed. _alt_rows now filters on shift(1) rolling-6 mean volume (same thresholds 15/3/6) instead of same-game volume, for both training pool and test rows. Verify: test_alt_row_filter_uses_no_same_game_volume (collapsing/inflating the last game's volume does not change selection); doc section (a) numbers re-run and the \"within about 1 point\" wording corrected to 1.5 pts with the actual largest gaps (RB k=1.0 is now 40.8 vs 40.4).\n",
+      "worktree_diff_sha": "433bb30688758010"
+    }
+  ],
+  "hook_blocks": {},
+  "id": "SGP-TRACK-1",
+  "requirements": "Preserve this case study and its independent review evidence.\n\nI want to establish a separate research track for game-script-based alternate-line parlays.\n\nFor future manually constructed parlays, record the selections, available pregame information, quoted combined odds, my reasoning, and final results, including losses.\n\nInvestigate alternate-line probability estimation, injury-related workload redistribution, and correlations between player performances using existing free historical data.\n\nKeep this research separate from production. Do not enable same-game parlays, change production thresholds, retrain the champion, or consume additional API credits without authorization.\n\nDo not assume my winning parlay establishes a profitable strategy. Treat it as the first observation in a prospective research dataset.\n",
+  "reviews": [
+    {
+      "at": "2026-11-26T21:28:54Z",
+      "commands_run": [
+        "pytest: 396 passed",
+        "python -m nflbet.sgp_track analyze",
+        "git diff --stat"
+      ],
+      "cycle": 0,
+      "evidence_checked": [
+        "task json",
+        "nflbet/sgp_track/log.py",
+        "nflbet/sgp_track/analysis.py",
+        "docs/research/sgp_track_results.md",
+        "research/sgp_track/sgp_log.csv",
+        "git diff --stat 8c77d11 HEAD"
+      ],
+      "findings": [
+        {
+          "correction": "Select on pregame info only (trailing volume/role) and re-run, or disclose the bias explicitly and fix wording.",
+          "explanation": "Rows filtered on same-game volume (attempts>=15, targets>=3, carries>=6), unknown pregame and outcome-correlated; calibration measured on post-game-selected sample; 'within ~1 pt every bucket' wrong (RB rush k=1.0: 44.3 vs 43.0).",
+          "id": "F1",
+          "location": "nflbet/sgp_track/analysis.py:_alt_rows; docs/research/sgp_track_results.md section (a)",
+          "severity": "medium",
+          "verification": "sh scripts/run_py.sh -m nflbet.sgp_track analyze; pytest"
+        }
+      ],
+      "not_checked": [
+        "tests and __main__ not read line by line",
+        "data/raw provenance",
+        "CI dependence not quantified"
+      ],
+      "resolved": [],
+      "summary": "Isolated and tested (396 pass; analyze output reproduces doc). Alt-line evaluation filters rows on same-game volume, a post-game selection that biases calibration; doc overstates calibration.",
+      "verdict": "CHANGES REQUIRED"
+    },
+    {
+      "at": "2026-11-26T21:32:23Z",
+      "commands_run": [
+        "pytest: 397 passed",
+        "python -m nflbet.sgp_track analyze"
+      ],
+      "cycle": 1,
+      "evidence_checked": [
+        "git diff d18b48a HEAD (nflbet, docs, tests)",
+        "analyze output vs doc section (a)"
+      ],
+      "findings": [],
+      "not_checked": [
+        "(b)/(c) not re-run this cycle (unchanged since cycle 0)",
+        "row dependence in CIs not quantified (disclosed)"
+      ],
+      "resolved": [
+        "F1"
+      ],
+      "summary": "F1 fixed: _alt_rows selects on trailing-6 volume (shifted), no same-game volume; new test covers both directions; section (a) matches re-run; 397 passed.",
+      "verdict": "PASS"
+    }
+  ],
+  "state": "passed",
+  "title": "Separate research track for game-script alt-line parlays"
+}
