@@ -3,12 +3,73 @@
   "branch": "research/stage3-corrected",
   "created": "2026-11-27T18:20:35Z",
   "cycle": 0,
-  "findings": [],
-  "handoffs": [],
+  "findings": [
+    {
+      "correction": "Optional: skip a4 if a manifest with the same run_id exists.",
+      "explanation": "append_a4 after every predict run; same as-of rerun could duplicate a4 records (no dedupe); latest pre-kickoff record per key limits impact.",
+      "id": "F1",
+      "location": "nflbet/research_prospective/cli.py:30",
+      "raised_cycle": 0,
+      "severity": "low",
+      "status": "open",
+      "verification": "append_a4 twice same as-of on tmp store; count does not double"
+    }
+  ],
+  "handoffs": [
+    {
+      "at": "2026-11-27T18:27:02Z",
+      "cycle": 0,
+      "diffstat": ".claude/review/log.jsonl                           |    1 +\n .claude/review/tasks/STAGE3-FIX.json               |   14 +\n docs/research/evaluation_protocol.md               |   47 +\n docs/research/prospective_plan.md                  |   19 +\n docs/research/stage3_corrected_look_log.jsonl      |    1 +\n docs/research/stage3_corrected_selection.md        |   90 +\n .../stage3_results/corrected_selection.json        | 2743 ++++++++++++++++++++\n nflbet/research_models/corrected.py                |  194 ++\n nflbet/research_prospective/a4_addendum.py         |   86 +\n nflbet/research_prospective/cli.py                 |    3 +\n review_requests/STAGE3-FIX.md                      |   22 +\n tests/test_stage3_corrected.py                     |  142 +\n 12 files changed, 3362 insertions(+)",
+      "head": "a1371919c206acfc222306b27b71ef77b0e29098",
+      "text": "## Requirements addressed\n1. Diagnose flaw: stage3_corrected_selection.md section 1 (tie-break compared c's flagged-subset dBrier -0.00820 with others' all-line dBrier -0.0018/-0.0019; incomparable row sets).\n2. Pre-registration: new \"Stage 3 correction\" section in evaluation_protocol.md, committed (e88f06f) before any corrected scoring; identical rows, paired game-clustered diff vs M1, mean Brier over k-ladder primary, log loss/coverage secondary, subgroups separate, Holm over 9, exploratory 2018-22 fit / 2023 selection, confirmatory prospective only.\n3. Corrected comparison run (nflbet/research_models/corrected.py, reusing existing models/eval, no retuning): a1-a4, b, c, d1, d2, e incl. coverage, low-outcome calibration, subgroups. No 2024/2025-26 scoring; exposed numbers only quoted from existing results.\n4. Prospective plan Addendum A (appended, earlier text untouched): C3 = a4 minus M1, power from section 5 method (827/1174 games). a4 added via new nflbet/research_prospective/a4_addendum.py (new fingerprint, separate records, wired in cli.py); core.py untouched so M1/e fingerprints and existing records unchanged. e already logged (C1).\n5. Docs: docs/research/stage3_corrected_selection.md.\n6. Tests: tests/test_stage3_corrected.py (identical rows, paired math, Holm, selection rule, no-2024+ guard, a4 isolation/e2e on tmp store).\n## Changed files\ndocs/research/evaluation_protocol.md (appended), docs/research/prospective_plan.md (appended), docs/research/stage3_corrected_selection.md, docs/research/stage3_corrected_look_log.jsonl, docs/research/stage3_results/corrected_selection.json, nflbet/research_models/corrected.py, nflbet/research_prospective/a4_addendum.py, nflbet/research_prospective/cli.py, tests/test_stage3_corrected.py. No production code/config/frozen versions/gates touched; no data committed.\n## Commands\n- sh scripts/run_py.sh -m nflbet.research_models.corrected (once, 29 s; logged in look log)\n- sh scripts/run_py.sh -m pytest -q -p no:cacheprovider : 521 passed, 0 failed\n- targeted tests/test_stage3_corrected.py: 10 passed\n- power arithmetic via nflbet.research_prospective.power\n## Results\n2023 identical-row ladder (14,300 lines, 272 games), dBrier vs M1: a4 -0.00236 (Holm p 0.035), e -0.00197 (Holm p 0.0012) selected; b -0.00231 (Holm 0.21), c -0.00062 (Holm 0.075) not; a1/a2/d1/d2 positive; a3 n.s. a4 and e carried forward (a4 new C3; e = C1). Labelled exposed/exploratory; no model improvement demonstrated; nothing promoted.\n## Known issues\n- 2023 numbers were already seen in stage 3, so selection is not blind; a4 vs e ordering is not evidence.\n- Primary ladder excludes the tail event, so figures differ slightly from stage-3 all-line numbers.\n- C3 needs 1,174 games at final look (~84 weeks): underpowered for years. On the corrected basis e's SD (0.0085) exceeds the 0.0069 used for C1; disclosed, C1 not changed.\n- p-values are cluster normal approximations; a4 exposed CI (existing) touches 0.\n- No live a4 prospective record has been written (no predict run made; week-12 records contain no a4); a4 logging starts at the next predict run.\n- Low-outcome subgroup is outcome-defined, descriptive only.\n",
+      "worktree_diff_sha": "7d960ceb261592a5"
+    }
+  ],
   "hook_blocks": {},
   "id": "STAGE3-FIX",
   "requirements": "MASTER AUTHORIZATION (user request, verbatim excerpt; this task = section 5)\n\n## 5. Correct the Stage 3 statistical selection methodology\nThe previous selection rule compared incompatible metrics and prevented several promising methods from receiving appropriate holdout evaluation.\nCorrect this methodological problem.\nInvestigate:\n- Quantile estimation.\n- Hierarchical shrinkage.\n- Separate opportunity-volume and efficiency modeling.\n- Predictive distributions.\n- New-starter uncertainty.\n- Early-exit risk.\n- Low-outcome calibration.\nUse comparable evaluation metrics and pre-register the corrected selection procedure.\nDo not treat previously exposed historical periods as untouched holdouts.\nPreserve the original findings and clearly distinguish exploratory analysis from confirmatory evaluation.\nUse prospective data for final validation.\n\n## 1 (excerpt). Additional spending authorization is $0.00. Use free historical data and free computing resources.\n## 10 (excerpt). The frozen r7 production model remains protected. Do not promote failed research methods or the unvalidated simulator, enable production same-game parlays, or present research opinions as validated edges. Production model changes that alter predictive behavior require a separate evidence-based promotion proposal and my explicit approval.\n## 11 (excerpt). Add tests for every substantive change (regression, data integrity, leakage prevention, statistical evaluation, production isolation). Passing software tests do not establish predictive accuracy. Never fabricate test results, review findings or statistical improvements.\n## 3 (excerpt). Do not repeatedly retry statistically unsuccessful methods merely to obtain a favorable result. Document negative findings and move on.\n",
-  "reviews": [],
-  "state": "implementing",
+  "reviews": [
+    {
+      "at": "2026-11-27T18:31:09Z",
+      "commands_run": [
+        "pytest: 521 passed",
+        "re-read corrected_selection.json Holm/selection"
+      ],
+      "cycle": 0,
+      "evidence_checked": [
+        "git log/diff 54e6f31..HEAD",
+        "pre-registration diff",
+        "look log",
+        "corrected.py",
+        "a4_addendum.py",
+        "cli.py/prospective_plan diffs",
+        "corrected_selection.json",
+        "write-up",
+        "tests",
+        "task record"
+      ],
+      "findings": [
+        {
+          "correction": "Optional: skip a4 if a manifest with the same run_id exists.",
+          "explanation": "append_a4 after every predict run; same as-of rerun could duplicate a4 records (no dedupe); latest pre-kickoff record per key limits impact.",
+          "id": "F1",
+          "location": "nflbet/research_prospective/cli.py:30",
+          "severity": "low",
+          "verification": "append_a4 twice same as-of on tmp store; count does not double"
+        }
+      ],
+      "not_checked": [
+        "corrected.py not re-run (would add a look)",
+        "bootstrap CIs not recomputed",
+        "stage-3 quoted figures vs validate.json",
+        "power numbers",
+        "raw data freshness"
+      ],
+      "resolved": [],
+      "summary": "Pre-registration e88f06f precedes single scoring look; identical 14,300-line row set; paired game-clustered differences; Holm verified; 2024/2025-26 refused in code; a4 and e selected exploratory only; confirmation prospective (C3) with new a4 fingerprint; originals and existing prospective records unchanged; 521 passed.",
+      "verdict": "PASS"
+    }
+  ],
+  "state": "passed",
   "title": "Corrected Stage 3 selection methodology (comparable metrics; prospective confirmation)"
 }
