@@ -23,8 +23,7 @@ imported by production (tests enforce this). Reproduce: `sh scripts/run_py.sh -m
   market-implied-probability baseline and no profit/EV claim is possible. r7 can only be compared on the 18 lines of
   11/26 (below). Precipitation is not in the data; neither are gusts vs sustained wind, forecasts (recorded weather
   is a proxy for a forecast, so forecast error is not modelled), routes, pressure or coverage (FTN is 2026-only).
-  Weather coverage: 2018-2025 `temp/wind` is present for roughly 36-100% of games by season (2022 107 of 272, 2026 45
-  of 272); the "unknown" bucket (about 10% of player-games) is not used by M2.
+  Weather coverage: `temp/wind` is recorded for only part of some seasons (e.g. 2022: 107 games, 2023: 158, 2026: 45 of 272); the "unknown" bucket (about 10% of player-games) is not used by M2.
 
 ## (A) Historical weather effects (estimated on 2018-2023; 2024 shown as replication)
 Mean of outcome / the player's trailing-six mean (ratio), by bucket, with the difference vs mild outdoors and
@@ -66,7 +65,7 @@ Adverse weather (windy or cold rows), M2 vs M1: tune -0.00039 [-0.00120, +0.0004
 [-0.00330, +0.00191] (n 2,520), final -0.00353 [-0.00582, -0.00130] (n 2,748). Windy rows only: tune -0.0012
 [-0.0031, +0.0006] (3,636), validate -0.0025 [-0.0091, +0.0039] (960), final -0.0078 [-0.0123, -0.0029] (1,140).
 The final-stage adverse-weather gain is the only place a feature clears zero, but it is a subset not named in the
-accept rule, it did not clear zero in tune or validate, and the games are few (~190 windy QB games). Status: **not
+accept rule, it did not clear zero in tune or validate, and the games are few (~190 windy player-games). Status: **not
 accepted; a candidate for prospective re-test**, i.e. the data are consistent with a real windy-game shift but this
 run does not demonstrate it by the pre-set rule. No model improvement is demonstrated.
 
