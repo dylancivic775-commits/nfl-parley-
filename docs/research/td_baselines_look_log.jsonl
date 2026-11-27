@@ -1,1 +1,2 @@
 {"stage": "dev", "utc": "2026-11-27T18:23:06Z", "git_head": "c2361a7", "dev_seasons": [2021, 2022], "n_available": 6382, "dev_brier": {"MB1": 0.16393737919437476, "MB2": 0.15769814827999512, "MB3": 0.1545436851756404}, "best_market_baseline": "MB3", "dev_brier_full": 0.15484346664369814}
+{"stage": "eval", "utc": "2026-11-27T18:23:26Z", "git_head": "3d6e719", "best_market_baseline": "MB3", "status": "exploratory_exposed", "rows": {"2023": 3185, "2024": 3282}}
