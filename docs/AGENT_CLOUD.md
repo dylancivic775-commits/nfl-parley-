@@ -1,3 +1,5 @@
+> **Disabled (INFRA-AGENTQ).** The Actions agent below no longer runs automatically and needs the owner's separate approval to enable. The supported flow is local: see `docs/AGENT_QUEUE.md`.
+
 # Cloud agent: submit tasks from your phone
 
 The implementer / independent-reviewer agent runs in **GitHub Actions** whenever you label an issue `agent-task`.

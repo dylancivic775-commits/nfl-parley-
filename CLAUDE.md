@@ -60,3 +60,10 @@ State: `.claude/review/` (see its README). Driver: `scripts/review_workflow.py`.
   (`scripts/guard_commands.py`) still blocks MoneyLine and Odds API pulls (`rundown` without `--no-pull`/`--dry-run`, `ingest-odds`,
   `pull-history`, `autopilot`), pushes or merges to `main`,
   force-pushes and printing secrets, even when you approve them.
+
+## Agent task queue (INFRA-AGENTQ)
+When the user says "process the agent queue" (see `docs/AGENT_QUEUE.md`): run `sh scripts/run_py.sh scripts/agent_queue.py list`;
+for each owner issue `claim N`, `register N`, then run the implementer / independent-reviewer workflow above, then
+`publish N` and `status`. Use `resume` after a crash. Never run it unprompted, on a schedule or in a loop. Do not use
+`ANTHROPIC_API_KEY` (the script aborts if set). The Actions agent stays disabled (`AGENT_ACTIONS_ENABLED` unset)
+without the owner's separate approval. Results are in `results/tasks/ISSUE-N.json`; status in `docs/PROJECT_STATUS.md`.

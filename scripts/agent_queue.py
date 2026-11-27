@@ -235,7 +235,7 @@ def cmd_publish(n: int, done: bool):
             f"{res['review_cycle']}). Branch `{res['branch']}` @ `{res['commit'][:10]}`. Open findings: "
             f"{', '.join(f['id'] + '/' + f['severity'] for f in open_f) or 'none'}. Result: `{res['links']['result']}`. "
             f"Not merged; labelled {label}.")
-    blob = json.dumps(res) + body
+    blob = json.dumps(res) + body + json.dumps(t)      # the whole task record is published in the repo too
     if secret_hit(blob):
         raise SystemExit("secret-like value found in the result; nothing was written or posted")
     p = result_path(n)
