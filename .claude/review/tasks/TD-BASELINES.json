@@ -1,0 +1,14 @@
+{
+  "base": "1b96f557c0fba0d09eba4bd1f5a642de7e862258",
+  "branch": "research/td-baselines",
+  "created": "2026-11-27T18:20:35Z",
+  "cycle": 0,
+  "findings": [],
+  "handoffs": [],
+  "hook_blocks": {},
+  "id": "TD-BASELINES",
+  "requirements": "MASTER AUTHORIZATION (user request, verbatim excerpt; this task = section 7)\n\n## 7. Improve the research touchdown model\nPreserve the accepted Stage 4 model.\nIts reported improvement is encouraging, but most of the gain came from market-implied team scoring expectations.\nCreate stronger comparison baselines that also incorporate available pregame spreads and totals.\nInvestigate whether the player-specific features provide measurable incremental predictive information.\nEvaluate:\n- Calibration.\n- Brier score.\n- Log loss.\n- Uncertainty intervals.\n- Position-specific performance.\n- Role-change performance.\n- Injury-availability adjustments.\n- Goal-line opportunity allocation.\nKeep the touchdown model research-only unless separately authorized for production following adequate validation.\nDo not claim a betting advantage without supporting market-price evidence.\n\n## 1 (excerpt). Additional spending authorization is $0.00. Use free historical data and free computing resources.\n## 10 (excerpt). The frozen r7 production model remains protected. Do not promote failed research methods or the unvalidated simulator, enable production same-game parlays, or present research opinions as validated edges. Production model changes that alter predictive behavior require a separate evidence-based promotion proposal and my explicit approval.\n## 11 (excerpt). Add tests for every substantive change (regression, data integrity, leakage prevention, statistical evaluation, production isolation). Passing software tests do not establish predictive accuracy. Never fabricate test results, review findings or statistical improvements.\n## 3 (excerpt). Do not repeatedly retry statistically unsuccessful methods merely to obtain a favorable result. Document negative findings and move on.\n",
+  "reviews": [],
+  "state": "implementing",
+  "title": "TD model: market-aware baselines and incremental value of player features"
+}
