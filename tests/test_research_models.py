@@ -33,7 +33,8 @@ def _imports(path: Path):
 
 
 def test_production_never_imports_research_models():
-    files = [f for f in (ROOT / "nflbet").rglob("*.py") if "research_models" not in f.parts]
+    files = [f for f in (ROOT / "nflbet").rglob("*.py")
+             if "research_models" not in f.parts and "research_td" not in f.parts]  # research_td builds on it
     files += list(ROOT.glob("*.py")) + list((ROOT / "dashboard").rglob("*.py")) + list((ROOT / "scripts").glob("*.py"))
     assert files
     for f in files:

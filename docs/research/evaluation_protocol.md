@@ -93,3 +93,17 @@ Written and committed before any validation or holdout scoring. Look log: `docs/
 * **Multiple comparisons.** The number of candidates/configs scored on each partition is in the look log and write-up.
 * **Power.** Minimum detectable Brier difference (80% power, 5% two-sided) is computed from the tuning-period
   cluster-bootstrap SE scaled by sqrt(G_dev / G_target) and written below *before* validation is scored.
+
+#### Stage 4: frozen candidate, comparators and power (written after the 2018-2022 tuning, before 2023 was scored)
+* Frozen candidate (`docs/research/stage4_results/frozen_candidate.json`): window 16 team games, shrink 1 game-equivalent,
+  team model = market-implied team total only (`mkt`), no teammate redistribution, widening r = 4 (2 when a same-position
+  teammate holding >= 10% of team opportunities is Out/Doubtful). 96 configs were scored on the 2021-22 walk-forward.
+  2021-22 team-TD Poisson deviance: const 0.902, trail 0.847, mkt 0.789, both 0.789 (so the market line adds most
+  and trailing rates add nothing once it is present).
+* Best dev baseline = B3 share-only (Brier 0.1580 vs B2 0.1610, B1 0.1690; candidate 0.1548, dev-selected so optimistic).
+  The accept-rule comparator for anytime TD is therefore **B3**. For QB passing TD the dev-best comparator is the
+  share-only baseline (`Q_share_only`) for both 1+ and 2+.
+* Power (anytime TD, available players, paired Brier difference vs B3): dev cluster-bootstrap SE 0.000446 on 543 games.
+  Scaled to a 272-game season (2023, 2024): SE ~0.00063, minimum detectable difference at 80% power / 5% two-sided
+  ~0.0018 Brier (about 1.1% of the 0.155 Brier). Expect ~3,100 available player-games per season. A real
+  difference smaller than ~0.002 cannot be resolved in one season; "not demonstrated" then means under-powered.

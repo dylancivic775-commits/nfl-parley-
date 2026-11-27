@@ -1,0 +1,21 @@
+{
+  "cfg": {
+    "W": 16,
+    "c": 1.0,
+    "team": "mkt",
+    "redist": 0,
+    "r_base": "4.0",
+    "r_role": "2.0"
+  },
+  "best_baseline": "B3_share_only",
+  "power": {
+    "dev_se_brier_diff": 0.00044561729803192573,
+    "dev_clusters": 543,
+    "games_2023": 272,
+    "games_2024": 272,
+    "mdd_brier_2023": 0.0017639392846977432,
+    "mdd_brier_2024": 0.0017639392846977432
+  },
+  "n_configs_dev": 96,
+  "dev_best_brier": 0.15484346664369814
+}
