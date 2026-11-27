@@ -1,0 +1,14 @@
+{
+  "base": "5c2948958ea5cb076ecb07623ae32762b6f24b34",
+  "branch": "status/2026-11-27",
+  "created": "2026-11-27T18:51:42Z",
+  "cycle": 0,
+  "findings": [],
+  "handoffs": [],
+  "hook_blocks": {},
+  "id": "STATUS-1127",
+  "requirements": "MASTER AUTHORIZATION (user request, verbatim excerpt; this task = section 12)\n\n## 12. Central project status and reporting\nCreate or update a central project status document that ChatGPT and Claude can both reference through GitHub.\nIt should contain:\n- Current production version.\n- Research branches and commits.\n- Open and completed tasks.\n- Independent review status.\n- Test results.\n- Data coverage.\n- Research acceptance decisions.\n- Failed experiments.\n- Remaining blockers.\n- Financial restrictions.\n- Agent workflow status.\n- Next authorized tasks.\nKeep this document current as work progresses.\nPublish concise summaries rather than requiring me to manually transfer entire development transcripts.\n",
+  "reviews": [],
+  "state": "implementing",
+  "title": "Update central project status (final state 2026-11-27)"
+}
