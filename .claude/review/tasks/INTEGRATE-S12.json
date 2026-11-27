@@ -1,0 +1,53 @@
+{
+  "base": "5fa815cb458b492c3415db4991adbb37a264afec",
+  "branch": "integrate/stage1-2",
+  "created": "2026-11-27T18:11:30Z",
+  "cycle": 0,
+  "findings": [],
+  "handoffs": [
+    {
+      "at": "2026-11-27T18:11:31Z",
+      "cycle": 0,
+      "diffstat": ".claude/review/log.jsonl                |  1 +\n .claude/review/tasks/INTEGRATE-S12.json | 14 ++++++++++++++\n review_requests/INTEGRATE-S12.md        | 11 +++++++++++\n 3 files changed, 26 insertions(+)",
+      "head": "ca6097bb8aa5bf3b303d296278c2fd232e2f8618",
+      "text": "## Requirements addressed\nSection 2: verified refs/ancestry; integration branch = stage2 head (fast-forward over main), stages 3-5 excluded.\n## Changed files\nNone beyond research branches already reviewed (STAGE1-LOG PASS, STAGE2-DATA PASS, POSTGAME-1126 PASS, SGP-TRACK-1 PASS, MANUAL-SGP-1126 PASS).\n## Commands\nsh scripts/run_py.sh -m pytest -q -p no:cacheprovider\ngit diff --name-only origin/main HEAD\n## Results\n442 passed. Additions only; no production module, config, frozen_versions.json, gate or workflow changed.\n## Known issues\nPOSTGAME-1126 F1 resolved by STAGE1-LOG. STAGE2 weather coverage partial (226/892). Production code does not import nflbet/sgp_track or nflbet/research_data (isolation tests).\n",
+      "worktree_diff_sha": "01e95856d4de35e1"
+    }
+  ],
+  "hook_blocks": {},
+  "id": "INTEGRATE-S12",
+  "requirements": "MASTER AUTHORIZATION (user request, verbatim excerpt; this task = section 2 integration of stages 1-2)\n\n## 2. Repository and integration authorization\nAudit the current state of both NFL repositories, their branches, existing pull requests, dependencies and repository instructions.\nReview the completed research branches: research/stage1-log-integrity \u2014 914f7b9; research/stage2-data-infra \u2014 5fa815c; research/stage3-stat-foundations \u2014 17cae41; research/stage4-td-model \u2014 e7ed9a1; research/stage5-sim-lab \u2014 11cc149. These are reported commit references. Verify them against the actual repositories.\nYou are authorized to: Create and update branches. Create GitHub issues and pull requests. Resolve integration conflicts. Implement necessary corrections. Run automated tests and independent reviews. Merge validated log integrity and data infrastructure improvements following successful integration review. Integrate research-only components into an appropriate isolated research environment. Merge validated agent workflow infrastructure that satisfies the financial and security restrictions.\nBecause the research branches are cumulative, inspect their ancestry before integration. Do not blindly merge all five branches individually.\nDo not merge failed or unvalidated research methods into active production execution paths.\nPreserve research findings, including negative results.\n\nCoordinator verification: all five refs match origin. Ancestry is linear: main 547c490 -> research/manual-parlay-2026-11-26 -> research/sgp-track -> research/postgame-1126 -> stage1 914f7b9 -> stage2 5fa815c -> stage3 -> stage4 -> stage5. This integration branch = origin/research/stage2-data-infra (fast-forward over main; no conflicts). It therefore also contains the already-reviewed manual-parlay case study, sgp_track research package and POSTGAME-1126 study (all research-only, each independently reviewed PASS). Stages 3-5 are NOT included (they remain on research/stage5-sim-lab as the isolated research line). Diff vs main: 42 files, +3822, additions only, all under docs/, tests/, review_requests/, research/, .claude/review/, nflbet/sgp_track/, nflbet/research_data/. Full suite here: 442 passed.\n",
+  "reviews": [
+    {
+      "at": "2026-11-27T18:12:43Z",
+      "commands_run": [
+        "git diff --stat origin/main",
+        "grep production imports",
+        "grep secrets",
+        "pytest: 442 passed"
+      ],
+      "cycle": 0,
+      "evidence_checked": [
+        "INTEGRATE-S12.json",
+        "requirements",
+        "git diff origin/main",
+        "research_data network usage",
+        "research csv sizes",
+        "research docs (existence/keyword)"
+      ],
+      "findings": [],
+      "not_checked": [
+        "prior reviews' substance",
+        "weather fetch not run",
+        "weather coverage numbers",
+        "stages 3-5",
+        "review state files tamper check"
+      ],
+      "resolved": [],
+      "summary": "Additions-only research/docs integration; no production, config, frozen, workflow change; no production imports of research packages; no paid API or secrets; small research CSVs only; negatives preserved; 442 passed.",
+      "verdict": "PASS"
+    }
+  ],
+  "state": "passed",
+  "title": "Integrate stages 1-2 (log integrity + data infra) into main"
+}

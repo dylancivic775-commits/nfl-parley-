@@ -1,0 +1,51 @@
+{
+  "base": "e8de39c4536b64bd4833b9d2646cb37c247bf56a",
+  "branch": "research/stage1-log-integrity",
+  "created": "2026-11-27T16:29:41Z",
+  "cycle": 0,
+  "findings": [],
+  "handoffs": [
+    {
+      "at": "2026-11-27T16:31:21Z",
+      "cycle": 0,
+      "diffstat": ".claude/review/log.jsonl             |  1 +\n .claude/review/tasks/STAGE1-LOG.json | 14 ++++++\n docs/research/sgp_track_results.md   | 29 ++++++++++++\n nflbet/sgp_track/__main__.py         |  7 ++-\n nflbet/sgp_track/summary.py          | 85 +++++++++++++++++++++++++++++++++++\n review_requests/STAGE1-LOG.md        | 13 ++++++\n tests/test_sgp_summary.py            | 87 ++++++++++++++++++++++++++++++++++++\n 7 files changed, 235 insertions(+), 1 deletion(-)",
+      "head": "18d5f048c85a5c781a34984beb8697587e551d95",
+      "text": "## Requirements addressed\n- Categories: nflbet/sgp_track/summary.py `categorize` gives verified_pregame / unverified_time / live for every wager (live = excluded file; unverified = built_time_unknown flag, missing built_at, or built_at not before kickoff).\n- Pregame aggregates use verified_pregame only (`verified_pregame_summary`); `summarize` reports categories separately, no combined total. Finding F1 (POSTGAME-1126): fixed; verify with tests/test_sgp_summary.py. Note analysis.py reads only data/raw and has no wager aggregate, so it is unchanged; the wager aggregate lives in summary.py.\n- `python -m nflbet.sgp_track summary` prints counts, stake, return by category.\n- Reconciliation table in docs/research/sgp_track_results.md: 7 wagers, 29 legs, $35 staked, obs #1 = 7 legs all match.\n- Tests: tests/test_sgp_summary.py (flagged excluded, live never included, reconciliation counts, CLI, duplicate id, boundary).\n## Changed files\nnflbet/sgp_track/summary.py (new), nflbet/sgp_track/__main__.py, tests/test_sgp_summary.py (new), docs/research/sgp_track_results.md. No production modules, config or frozen_versions.json touched.\n## Commands\n- sh scripts/run_py.sh -m nflbet.sgp_track summary\n- sh scripts/run_py.sh -m pytest -q -p no:cacheprovider\n## Results\n412 passed. Summary: verified_pregame 3 wagers/6 legs, stake 15, return 8.12, net -6.88; unverified_time 3/18, 15, 35.61, +20.61; live 1/5, 5, 0, -5.\n## Known issues\n- Discrepancy flagged, not fixed: wager 3 return screenshot $8.13 vs log-derived $8.12 (1.625 x 5 = 8.125); total 43.74 vs 43.73. Log has no payout column.\n- Live row has empty settled_at. Wager 7 is cross-game, uses earlier kickoff. Wager 6 time (7:53 PM) comes from a screenshot read.\n- Returns are derived from quoted odds, not stored payouts. No edge or improvement is claimed. The smoke test (nflquant) is not part of this repo's workflow and was not run.\n",
+      "worktree_diff_sha": "37b74bf2319c3b8d"
+    }
+  ],
+  "hook_blocks": {},
+  "id": "STAGE1-LOG",
+  "requirements": "NEXT DEVELOPMENT PHASE \u2014 DATA INFRASTRUCTURE AND PREDICTIVE CAPABILITY EXPANSION (user request, verbatim; this task = item 1)\n\nThe November 26 postgame study is complete. Preserve its findings, including all rejected features. Do not modify the frozen r7 production model.\n\n1. Resolve outstanding research issues\n* Fix the reviewer finding concerning wagers with unverified placement timestamps.\n* Exclude those wagers from verified pregame performance calculations.\n* Preserve live and unverified wagers in separate research categories.\n* Add regression tests.\n* Reconcile all wager and leg counts against the original screenshots.\n* Obtain independent review.\n\n8. Development workflow: separate research branches; independently reviewable stages; preserve frozen production versions; maintain all production gates; preserve Streamlit compatibility; keep paper trading enabled; keep production SGPs disabled; no subjective analyst overrides; no merge without explicit authorization; no paid API credits; do not fabricate results.\n",
+  "reviews": [
+    {
+      "at": "2026-11-27T16:32:45Z",
+      "commands_run": [
+        "pytest: 412 passed",
+        "python -m nflbet.sgp_track summary"
+      ],
+      "cycle": 0,
+      "evidence_checked": [
+        "task record",
+        "git diff 4defcb3",
+        "summary.py",
+        "__main__.py",
+        "tests/test_sgp_summary.py",
+        "sgp_track_results.md",
+        "POSTGAME-1126.wagers.md",
+        "grep for other log readers"
+      ],
+      "findings": [],
+      "not_checked": [
+        "screenshots themselves",
+        "wager 6 category rests on screenshot-read time",
+        "returns derived from odds not stored payouts"
+      ],
+      "resolved": [],
+      "summary": "summary.py categorizes verified_pregame/unverified_time/live; pregame aggregates verified-only; 412 pass; reconciliation matches (7 wagers, 29 legs, $35); no production changes.",
+      "verdict": "PASS"
+    }
+  ],
+  "state": "passed",
+  "title": "Log integrity: exclude unverified/live wagers from pregame aggregates"
+}
