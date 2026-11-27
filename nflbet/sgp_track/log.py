@@ -15,6 +15,12 @@ LEGACY_CSV = ROOT / "research" / "manual_parlays" / "manual_parlays.csv"
 FIELDS = ["parlay_id", "game", "kickoff", "built_at", "legs_json", "quoted_decimal_odds", "stake",
           "pregame_info", "pregame_info_ts", "reasoning", "flags", "parlay_result", "settled_at", "source_ref"]
 LEG_RESULTS = {"win", "loss", "void", "pending"}
+# Where a leg came from. Rule: a production verdict wins if production evaluated the leg (qualified / opinion /
+# blocked); else research-suggested if the coordinator's research proposed it; else never-evaluated if the market is
+# not modelled by production; else manual (production evaluated it, did not recommend it, user chose it anyway).
+SOURCES = {"manual", "research-suggested", "production-qualified", "production-opinion", "production-blocked",
+           "never-evaluated"}
+DEFAULT_EXCLUDED = ROOT / "research" / "sgp_track" / "sgp_log_excluded_live.csv"
 
 
 class LogError(ValueError):
@@ -87,10 +93,14 @@ def add(path: Path, *, parlay_id: str, game: str, kickoff: str, built_at: str | 
         flags.append("leg_prices_unknown")
     norm = [{"leg": i + 1, "player": l["player"], "market": l["market"], "line": l["line"],
              "side": l.get("side", "over"), "price": l.get("price") or None,
-             "result": l.get("result", "pending"), "actual": l.get("actual")} for i, l in enumerate(legs)]
+             "result": l.get("result", "pending"), "actual": l.get("actual"),
+             "source": l.get("source") or "unknown", "model_view": l.get("model_view") or "unknown"}
+            for i, l in enumerate(legs)]
     for l in norm:
         if l["result"] not in LEG_RESULTS:
             raise LogError(f"bad leg result {l['result']}")
+        if l["source"] != "unknown" and l["source"] not in SOURCES:
+            raise LogError(f"bad leg source {l['source']}")
     res = parlay_result([l["result"] for l in norm])
     row = {"parlay_id": parlay_id, "game": game, "kickoff": kickoff, "built_at": built_at or "",
            "legs_json": json.dumps(norm), "quoted_decimal_odds": quoted_decimal_odds or "", "stake": stake or "",
@@ -100,6 +110,65 @@ def add(path: Path, *, parlay_id: str, game: str, kickoff: str, built_at: str | 
     rows.append(row)
     _write(path, rows)
     return row
+
+
+def add_excluded(path: Path, *, reason: str, **kw) -> dict:
+    """Record a wager that the prospective rule REJECTS (e.g. built after kickoff) in a SEPARATE file.
+
+    The rule in add() is untouched: the same call is attempted first and must fail with LogError; only then is the row
+    written to `path` (never to the prospective log) with flag EXCLUDED_NOT_PROSPECTIVE. If add() would have accepted
+    the entry, this raises, so the excluded file cannot be used to bypass the rule."""
+    import tempfile
+    with tempfile.TemporaryDirectory() as td:
+        try:
+            add(Path(td) / "probe.csv", **kw)
+        except LogError as e:
+            why = str(e)
+        else:
+            raise LogError("entry is prospective-valid; add it to the main log, not the excluded file")
+    if not (kw.get("built_at") and "not before kickoff" in why):
+        raise LogError(f"only after-kickoff entries may be excluded here: {why}")
+    legs = [dict(l) for l in kw["legs"]]
+    odds = kw.get("quoted_decimal_odds")
+    flags = ["EXCLUDED_NOT_PROSPECTIVE", "live_bet"]
+    if any(l.get("price") in (None, "") for l in legs):
+        flags.append("leg_prices_unknown")
+    norm = [{"leg": i + 1, "player": l["player"], "market": l["market"], "line": l["line"],
+             "side": l.get("side", "over"), "price": l.get("price") or None, "result": l.get("result", "pending"),
+             "actual": l.get("actual"), "source": l.get("source") or "unknown",
+             "model_view": l.get("model_view") or "unknown"} for i, l in enumerate(legs)]
+    row = {"parlay_id": kw["parlay_id"], "game": kw["game"], "kickoff": kw["kickoff"], "built_at": kw["built_at"],
+           "legs_json": json.dumps(norm), "quoted_decimal_odds": odds or "", "stake": kw.get("stake") or "",
+           "pregame_info": kw.get("pregame_info", ""), "pregame_info_ts": kw.get("pregame_info_ts", ""),
+           "reasoning": f"EXCLUDED ({why}). " + kw.get("reasoning", ""), "flags": ";".join(flags),
+           "parlay_result": parlay_result([l["result"] for l in norm]), "settled_at": "",
+           "source_ref": kw.get("source_ref", "")}
+    rows = _read(path)
+    if any(r["parlay_id"] == row["parlay_id"] for r in rows):
+        raise LogError(f"duplicate parlay_id {row['parlay_id']}")
+    rows.append(row)
+    _write(path, rows)
+    return row
+
+
+def tag_legs(path: Path, parlay_id: str, tags: dict[int, dict]) -> dict:
+    """Attach metadata (source, model_view) to legs of an existing row. Never touches result/price/line/odds."""
+    rows = _read(path)
+    for r in rows:
+        if r["parlay_id"] == parlay_id:
+            legs = json.loads(r["legs_json"])
+            for n, t in tags.items():
+                if not 1 <= n <= len(legs):
+                    raise LogError(f"no leg {n}")
+                if set(t) - {"source", "model_view"}:
+                    raise LogError("only source/model_view may be tagged")
+                if t.get("source") and t["source"] not in SOURCES:
+                    raise LogError(f"bad leg source {t['source']}")
+                legs[n - 1].update(t)
+            r["legs_json"] = json.dumps(legs)
+            _write(path, rows)
+            return r
+    raise LogError(f"unknown parlay_id {parlay_id}")
 
 
 def settle(path: Path, parlay_id: str, results: dict[int, str], actuals: dict[int, str] | None = None,
