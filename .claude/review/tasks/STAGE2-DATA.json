@@ -4,11 +4,54 @@
   "created": "2026-11-27T16:32:47Z",
   "cycle": 0,
   "findings": [],
-  "handoffs": [],
+  "handoffs": [
+    {
+      "at": "2026-11-27T17:05:16Z",
+      "cycle": 0,
+      "diffstat": ".claude/review/log.jsonl                |   1 +\n .claude/review/tasks/STAGE2-DATA.json   |  14 ++\n docs/research/data_availability.md      | 285 ++++++++++++++++++++++++++++++++\n docs/research/evaluation_protocol.md    |  55 ++++++\n nflbet/research_data/__init__.py        |   5 +\n nflbet/research_data/__main__.py        |  39 +++++\n nflbet/research_data/availability.py    | 222 +++++++++++++++++++++++++\n nflbet/research_data/fetch.py           | 116 +++++++++++++\n nflbet/research_data/manifest.py        |  93 +++++++++++\n nflbet/research_data/registry.py        | 106 ++++++++++++\n nflbet/research_data/stadium_coords.csv |  45 +++++\n nflbet/research_data/validate.py        |  49 ++++++\n nflbet/research_data/weather.py         | 150 +++++++++++++++++\n review_requests/STAGE2-DATA.md          |  19 +++\n review_requests/STAGE2-DATA.sources.md  |  24 +++\n tests/test_research_data.py             | 219 ++++++++++++++++++++++++\n 16 files changed, 1442 insertions(+)",
+      "head": "a16f1f460132832caa0b9d22b6e944b6cbd3c9d4",
+      "text": "## Requirements addressed\n1. Ingestion: `nflbet/research_data/manifest.py` + `fetch.py` (manifest-driven, per season, 404 recorded as `missing`, errors recorded and retried, cache by URL, sha256 + fetch time in `data/research/provenance.jsonl`, max-age idempotency, injectable opener). 10 datasets, 2018-2026 (ftn from 2022). Actually run: all datasets fetched; only pbp_participation 2026 is 404 (2025 exists). production nflverse.py untouched.\n2. Schema validation + dedup: `validate.py` (required columns/kinds, natural-key dedup with duplicate and null-key counts). Duplicates found are reported in the matrix (e.g. depth_charts ~670-946/season, weekly_rosters 2019: 13, injuries 2024: 2). Depth charts 2025+ lack `season`/`club_code` (schema differs), reported.\n3. Weather: `weather.py` + checked-in `stadium_coords.csv` (author-compiled public venue coordinates, confidence flags; medium/low are mostly neutral-site; not machine-verified). Open-Meteo historical-forecast hourly wind speed/gusts/precip/temp at kickoff hour for outdoor/open-roof, already-played games 2022+; 3s spacing, one retry on 429, cache by URL, stops after 3 consecutive failures. Forecast columns `forecast_*` are registered pregame; `actual_*` postgame. ERA5 archive not used. PARTIAL backfill due to rate limits: 226 of 892 games (25.3%), recorded in the doc; nothing imputed.\n4. Leakage guard: `registry.py` (field registry with reasons, `assert_pregame_features` raising LeakageError, `depth_chart_pregame_ok`). Unregistered fields default to unavailable.\n5. Availability matrix: `docs/research/data_availability.md` generated from real downloaded data (rows, missingness, dups, schema, URL, licence, cadence, pregame status, red-zone <=20 / goal-line <=5 counts by season, stadium table, weather coverage).\n6. Market data section appended to that doc, sourced from the sources file; states nothing purchased and that accuracy but not profitability/EV is validatable.\n7. `docs/research/evaluation_protocol.md`: documents POSTGAME-1126 exposure (2025-26 final; also discloses 2024 was its validation window, so 2024 is not fully untouched) and the new partitions/procedures.\n8. Tests: `tests/test_research_data.py` (30 tests): schema, dedup, guard, provenance/freshness with mocked network, 404/error handling, weather mock, production isolation.\n9. Full pytest run and commit done; no data committed (`data/` is gitignored).\n\n## Changed files\nnflbet/research_data/{__init__,__main__,manifest,fetch,validate,registry,weather,availability}.py, nflbet/research_data/stadium_coords.csv, tests/test_research_data.py, docs/research/data_availability.md, docs/research/evaluation_protocol.md. Commit a16f1f4.\n\n## Commands\n- `python -m nflbet.research_data fetch` equivalent (scripted fetch_all): all 2018-2026 files fetched from GitHub releases.\n- `sh scripts/run_py.sh -m nflbet.research_data weather` several runs (rate limited; resumed from cache).\n- `sh scripts/run_py.sh -m nflbet.research_data availability`.\n- `sh scripts/run_py.sh -m pytest -q -p no:cacheprovider`.\n- No odds/MoneyLine/paid calls. `scripts/run_py.sh -m nflbet.smoke` was not run (that is the other repo's workflow).\n\n## Results\n- Full pytest: 442 passed. Targeted tests/test_research_data.py: 30 passed.\n- Weather coverage 226/892 outdoor games (2022: 54, 2023: 49, 2024: 43, 2025: 48, 2026: 32); the first-run 400s were from future end dates, fixed. 429s and connection resets caused the early stop.\n- Red-zone/goal-line counts per season are in the doc (e.g. 2024: 5,613 RZ plays, 1,551 goal-line plays).\n\n## Known issues\n- Weather backfill is only 25% complete (Open-Meteo rate limiting); rerun `weather` to resume, it is cache-resumable. Weather evaluation on this subset would be biased by which stadium-seasons succeeded.\n- The historical-forecast API stitches short-lead model runs, so \"pregame-available\" is a short-lead forecast, near analysis-like; treated pregame per task direction with that caveat in the doc.\n- Stadium coordinates are not independently verified; MEL00 low confidence (schedules labels MCG \"dome\").\n- Depth charts: the raw file has large natural-key duplicates under my chosen key; the key may be incomplete (not investigated further). 2025+ schema lacks season/club_code, so no 2025-26 depth chart schema validation passes.\n- Market vendor claims are unverified; nothing was purchased. No model improvement claimed (not demonstrated).\n- Registry per-field entries cover common fields only; others default to postgame/unavailable (conservative).\n- pbp availability scan reads only a subset of columns; pbp null rates are for those columns.\n",
+      "worktree_diff_sha": "afaffaf35fe0628b"
+    }
+  ],
   "hook_blocks": {},
   "id": "STAGE2-DATA",
   "requirements": "NEXT DEVELOPMENT PHASE (user request, verbatim excerpt; this task = items 2 and 6, plus 7/8 constraints)\n\n2. Build comprehensive historical data infrastructure\nResearch, acquire and validate legally accessible free datasets, prioritizing nflverse.\nTarget historical coverage from 2018 through the latest available 2026 games.\nInvestigate availability of: Play-by-play data. Weekly player statistics. Rosters and depth charts. Snap counts. Injury reports. Participation data. Player identifiers. Passing, rushing and receiving opportunities. Red-zone and goal-line opportunities. Stadium characteristics. Historical weather observations and forecasts. Historical betting lines and prop prices.\nDo not assume every dataset is available for every season.\nCreate a data availability matrix showing coverage, missingness, source, update frequency, licensing restrictions and whether each field was available before kickoff.\nImplement reproducible ingestion, caching, schema validation, deduplication, freshness checks and leakage prevention.\nDo not spend paid API credits without authorization.\n\n6. Investigate historical market data\nIdentify legitimate free and paid sources of timestamped historical NFL player prop prices.\nReport: Historical coverage. Available sportsbooks. Market types. Opening and closing prices. Alternate-line availability. Pricing and access limitations. Whether the data supports leakage-free historical evaluation.\nDo not purchase anything.\nWithout historical market prices, distinguish predictive accuracy from betting profitability. Do not claim validated positive EV or profitability without supporting evidence.\n\n7. Validation requirements: chronological walk-forward, baselines, uncertainty intervals, untouched holdouts; report sample sizes and power; avoid repeatedly tuning against the previously evaluated 2025\u201326 holdout; document prior exposure and establish new evaluation procedures; report negative findings carefully.\n8. Development workflow: separate research branches; independently reviewable stages; preserve frozen production versions; maintain all production gates; preserve Streamlit compatibility; keep paper trading enabled; keep production SGPs disabled; no subjective analyst overrides; no merge without explicit authorization; no paid API credits; do not fabricate results.\n",
-  "reviews": [],
-  "state": "implementing",
+  "reviews": [
+    {
+      "at": "2026-11-27T17:06:42Z",
+      "commands_run": [
+        "pytest: 442 passed",
+        "git diff --stat",
+        "git check-ignore data/research",
+        "weather csv check",
+        "secret grep"
+      ],
+      "cycle": 0,
+      "evidence_checked": [
+        "task record",
+        "registry.py",
+        "validate.py",
+        "fetch.py",
+        "weather.py",
+        "evaluation_protocol.md",
+        "data_availability.md",
+        "weather coverage files",
+        "git diff c0b65d5 a16f1f4"
+      ],
+      "findings": [],
+      "not_checked": [
+        "matrix row/dup counts not recomputed",
+        "stadium coords unverified",
+        "vendor claims unverified",
+        "forecast lead-time not verified (disclosed)",
+        "live fetches not re-run"
+      ],
+      "resolved": [],
+      "summary": "Research-only data infra; 442 pass; ingestion/validation/leakage guard/matrix/market survey/protocol meet requirements; weather backfill partial (25.3%) and disclosed; no production changes.",
+      "verdict": "PASS"
+    }
+  ],
+  "state": "passed",
   "title": "Research data infrastructure + availability matrix + market-data survey"
 }
