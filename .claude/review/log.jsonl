@@ -42,3 +42,5 @@
 {"at": "2026-11-27T18:11:49Z", "event": "start", "task": "PROSPECTIVE-1", "title": "Prospective, append-only, hash-chained research prediction log from 2026-11-27"}
 {"at": "2026-11-27T18:19:41Z", "cycle": 0, "event": "handoff", "head": "625a16b94884bbbc57733bdee8d9b50c4e44f607", "task": "PROSPECTIVE-1"}
 {"at": "2026-11-27T18:20:35Z", "event": "start", "task": "TD-BASELINES", "title": "TD model: market-aware baselines and incremental value of player features"}
+{"at": "2026-11-27T18:27:48Z", "cycle": 0, "event": "handoff", "head": "69a00acb288d792db016f6faac8e3fccfcd28983", "task": "TD-BASELINES"}
+{"at": "2026-11-27T18:31:11Z", "cycle": 0, "event": "review", "open_findings": [], "state": "passed", "task": "TD-BASELINES", "verdict": "PASS"}
