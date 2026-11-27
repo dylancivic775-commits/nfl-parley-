@@ -39,8 +39,16 @@ Paper analysis only. Nothing here is a validated pick or a proven edge.
 |---|---|---|---|---|---|---|
 | DEMO-1 | Demo: break-even and EV helpers | passed | PASS | 1 | 0 | no |
 | DEMO-2 | break_even/expected_value helper (controlled defect, live hook run) | passed | PASS | 1 | 0 | no |
-| INFRA-AGENTQ | GitHub task queue, local runner, results format, project status (no paid execution) | implementing | - | 0 | 0 | no |
+| INFRA-AGENTQ | GitHub task queue, local runner, results format, project status (no paid execution) | passed | PASS | 1 | 0 | no |
+| INTEGRATE-S12 | Integrate stages 1-2 (log integrity + data infra) into main | passed | PASS | 0 | 0 | no |
+| ISSUE-29 | [agent] Correct CLAUDE.md scheduling rule for the dispatch-only agent workflow | passed | PASS | 0 | 0 | 2026-11-27T18:27:08Z |
+| MANUAL-SGP-1126 | Record user-built CHI@DET SGP as research case study | passed | PASS | 0 | 0 | no |
+| POSTGAME-1126 | Postgame 11/26 case study + weather/workload/distribution/joint research | passed | PASS | 0 | 1 | no |
 | R7-PIN-EV | Pin Nov-23 prop params, EV breakdown in rundown, freeze r7 | passed | PASS | 0 | 0 | no |
+| SGP-TRACK-1 | Separate research track for game-script alt-line parlays | passed | PASS | 1 | 0 | no |
+| STAGE1-LOG | Log integrity: exclude unverified/live wagers from pregame aggregates | passed | PASS | 0 | 0 | no |
+| STAGE2-DATA | Research data infrastructure + availability matrix + market-data survey | passed | PASS | 0 | 0 | no |
+| WEATHER-2 | Resumable rate-limit-aware weather backfill + nflverse dataset audit | passed | PASS | 0 | 0 | no |
 
-Result files in `results/tasks/`: 0. Counts by state: implementing=1, passed=3
+Result files in `results/tasks/`: 1. Counts by state: passed=12
 <!-- GENERATED:END -->

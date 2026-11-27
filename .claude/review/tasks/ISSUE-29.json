@@ -4,11 +4,47 @@
   "created": "2026-11-27T18:24:38Z",
   "cycle": 0,
   "findings": [],
-  "handoffs": [],
+  "handoffs": [
+    {
+      "at": "2026-11-27T18:25:46Z",
+      "cycle": 0,
+      "diffstat": ".claude/review/log.jsonl           |  1 +\n .claude/review/tasks/ISSUE-29.json | 14 ++++++++++++++\n CLAUDE.md                          |  5 +++--\n review_requests/ISSUE-29.md        | 29 +++++++++++++++++++++++++++++\n 4 files changed, 47 insertions(+), 2 deletions(-)",
+      "head": "f53a9bd552d964ef7062de1c04c704933665c9d7",
+      "text": "## Requirements addressed\n- Scheduling bullet in CLAUDE.md now says agent-task.yml has no `issues` trigger, runs only on manual workflow_dispatch, only if repo variable AGENT_ACTIONS_ENABLED is 'true' (not set), and points to docs/AGENT_QUEUE.md.\n- No other CLAUDE.md content changed (diff: 3 insertions, 2 deletions, all in that bullet).\n- Full pytest passes.\n\n## Changed files\n- CLAUDE.md\n\n## Commands\n- git add CLAUDE.md; git commit\n- sh scripts/run_py.sh -m pytest -q -p no:cacheprovider\n\n## Results\n- 494 passed, 1 warning (pandas date-format UserWarning in weather.py, unrelated).\n\n## Known issues\n- I did not verify the workflow file itself. I relied on the issue text for the claim that agent-task.yml has no issues trigger.\n- docs/AGENT_CLOUD.md may still describe the old label trigger. It is out of scope (CLAUDE.md only).\n",
+      "worktree_diff_sha": "7b334f98607d5fd7"
+    }
+  ],
   "hook_blocks": {},
   "id": "ISSUE-29",
   "requirements": "# [agent] Correct CLAUDE.md scheduling rule for the dispatch-only agent workflow\n\n### Goal\n\n`CLAUDE.md` still says `agent-task.yml` \"runs only when the repository owner labels their own issue `agent-task`\". After INFRA-AGENTQ, that workflow has no `issues` trigger. It runs only on manual `workflow_dispatch`, and only if the repository variable `AGENT_ACTIONS_ENABLED` is `'true'`, which is not set. Correct the standing-restrictions line so the instructions match the code.\n\n### Acceptance criteria\n\n- [ ] The CLAUDE.md \"Scheduling\" bullet states that agent-task.yml is manual-dispatch only and gated by the unset `AGENT_ACTIONS_ENABLED` variable, and points to docs/AGENT_QUEUE.md.\n- [ ] No other CLAUDE.md content changes.\n- [ ] Full pytest passes.\n\n### Scope / files\n\nCLAUDE.md only.\n\n### Restrictions\n\n- Cost: $0. No paid API calls, no MoneyLine/Odds credits, no purchases.\n- No production change: do not touch nflbet model code, config, frozen versions, the 12-pt gate, the lineup gate or role check, or market-gap alerts.\n- No real bets; nothing is presented as validated.\n\n### Priority\n\nlow (end-to-end queue test, non-destructive)\n\n<!-- agent-task-key: 1523340baf29 -->\n\n(GitHub issue #29, opened by the repository owner)\n",
-  "reviews": [],
-  "state": "implementing",
+  "reviews": [
+    {
+      "at": "2026-11-27T18:27:08Z",
+      "commands_run": [
+        "git diff",
+        "grep AGENT_ACTIONS_ENABLED",
+        "grep triggers",
+        "pytest: 494 passed"
+      ],
+      "cycle": 0,
+      "evidence_checked": [
+        "ISSUE-29.json",
+        "git diff 40cc9ba -- CLAUDE.md",
+        "agent-task.yml on:/if:",
+        "workflow trigger grep",
+        "docs/AGENT_QUEUE.md exists"
+      ],
+      "findings": [],
+      "not_checked": [
+        "repo variable state on GitHub",
+        "AGENT_QUEUE.md content",
+        "docs/AGENT_CLOUD.md (out of scope)"
+      ],
+      "resolved": [],
+      "summary": "CLAUDE.md Scheduling bullet matches agent-task.yml (workflow_dispatch only; job gated on vars.AGENT_ACTIONS_ENABLED == 'true'); points to docs/AGENT_QUEUE.md; single hunk; 494 passed.",
+      "verdict": "PASS"
+    }
+  ],
+  "state": "passed",
   "title": "[agent] Correct CLAUDE.md scheduling rule for the dispatch-only agent workflow"
 }
