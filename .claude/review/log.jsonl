@@ -36,3 +36,4 @@
 {"at": "2026-11-27T17:30:48Z", "event": "start", "task": "STAGE4-TD", "title": "Research-only anytime-TD probability model"}
 {"at": "2026-11-27T17:40:32Z", "cycle": 0, "event": "handoff", "head": "c130663f1e4fed7817cb0616435743f6b774e658", "task": "STAGE4-TD"}
 {"at": "2026-11-27T17:42:28Z", "cycle": 0, "event": "review", "open_findings": [], "state": "passed", "task": "STAGE4-TD", "verdict": "PASS"}
+{"at": "2026-11-27T17:42:30Z", "event": "start", "task": "STAGE5-SIM", "title": "Research simulation lab: possession-level game sim with player allocation"}
