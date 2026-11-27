@@ -61,3 +61,32 @@ independent information. Fisher CIs assume independent games.
 ## Not done / not established
 No price data, so no EV, break-even or edge comparison. No game-script (spread, total, weather) conditioning. No injury
 status other than 'Out'. No claim that any approach beats the market.
+
+## Wager categories and reconciliation (STAGE1-LOG)
+Every wager has one category (`nflbet/sgp_track/summary.py`; `python -m nflbet.sgp_track summary`):
+`verified_pregame` (built time known, before kickoff), `unverified_time` (`built_time_unknown`), `live` (excluded file).
+Pregame performance uses `verified_pregame` only; the others are reported separately and never combined.
+This resolves reviewer finding F1 (POSTGAME-1126). Nothing here shows any edge; n is tiny.
+
+Reconciliation against `review_requests/POSTGAME-1126.wagers.md` (screenshots):
+| # | Wager | Legs (screenshot / log) | Stake | Return (screenshot / log) | Result | Category |
+|---|---|---|---|---|---|---|
+| 1 | PHI@DAL +248 | 5 / 5 | 5 / 5 | 0 / 0 | loss | live |
+| 2 | CHI@DET +612 (obs. #1) | 7 / 7 | 5 / 5 | 35.61 / 35.61 | win | unverified_time |
+| 3 | KC@BUF EJ anytime TD -160 | 1 / 1 | 5 / 5 | 8.13 / 8.12 | win | verified_pregame |
+| 4 | PHI@DAL +288 | 3 / 3 | 5 / 5 | 0 / 0 | loss | unverified_time |
+| 5 | KC@BUF +274 | 8 / 8 | 5 / 5 | 0 / 0 | loss | unverified_time |
+| 6 | KC@BUF +248 | 2 / 2 | 5 / 5 | 0 / 0 | loss | verified_pregame |
+| 7 | SGP+ +421 | 3 / 3 (2 + 1) | 5 / 5 | 0 / 0 | loss | verified_pregame |
+| Total | 7 wagers | 29 / 29 | 35 / 35 | 43.74 / 43.73 | 2 W, 5 L | 3 / 3 / 1 |
+
+Per category (stake / return / net): verified_pregame 15.00 / 8.12 / -6.88 (3 wagers, 6 legs, 1 W 2 L);
+unverified_time 15.00 / 35.61 / +20.61 (3 wagers, 18 legs, 1 W 2 L); live 5.00 / 0.00 / -5.00 (1 wager, 5 legs).
+
+Discrepancies (flagged, not fixed):
+1. Wager 3 return: screenshot $8.13, log-derived $8.12. The log stores decimal odds 1.625 (stake x odds = 8.125); the
+   screenshot payout is rounded up by the book. Total 43.74 vs 43.73 follows. Cosmetic; the log has no payout column.
+2. The live row has an empty `settled_at` although its result (loss) is recorded.
+3. Wager 7 is a cross-game ticket (KC@BUF + PHI@DAL); the log uses the earlier kickoff (16:30), so its "before kickoff"
+   test is against that game only.
+4. Wager 6's category rests on the screenshot-read 7:53 PM ET time; wagers 2, 4, 5 have no readable time at all.

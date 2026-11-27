@@ -1,4 +1,4 @@
-"""CLI: python -m nflbet.sgp_track {add,settle,seed,list,analyze}. Local files only; no network."""
+"""CLI: python -m nflbet.sgp_track {add,settle,seed,list,analyze,summary}. Local files only; no network."""
 import argparse
 import json
 import sys
@@ -38,6 +38,8 @@ def main(argv=None) -> int:
     sub.add_parser("seed")
     sub.add_parser("list")
     sub.add_parser("analyze")
+    m = sub.add_parser("summary", help="counts, stake and return by wager category")
+    m.add_argument("--excluded-log", type=Path, default=log.DEFAULT_EXCLUDED)
     ns = p.parse_args(argv)
     try:
         if ns.cmd == "add":
@@ -59,6 +61,9 @@ def main(argv=None) -> int:
         elif ns.cmd == "analyze":
             from . import analysis
             print(analysis.run_all()); return 0
+        elif ns.cmd == "summary":
+            from . import summary
+            print(summary.format_summary(summary.load_all(ns.log, ns.excluded_log))); return 0
         else:
             for row in log._read(ns.log):
                 print(row["parlay_id"], row["parlay_result"], row["flags"])
