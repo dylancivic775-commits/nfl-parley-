@@ -10,8 +10,10 @@
       "id": "F2",
       "location": "docs/pregame/2026-11-27_DEN-at-PIT_pregame.md:21",
       "raised_cycle": 0,
+      "resolved_at": "2026-11-27T19:10:35Z",
+      "resolved_cycle": 1,
       "severity": "low",
-      "status": "open",
+      "status": "resolved",
       "verification": "(passing_yards>=175).sum() == 15"
     }
   ],
@@ -65,8 +67,33 @@
       "resolved": [],
       "summary": "F1 fixed (0.88 reproduces); new low finding F2: 175+ yards count is 15 of 24, not 16. (F1 of REPORT-DENPIT verified fixed.)",
       "verdict": "CHANGES REQUIRED"
+    },
+    {
+      "at": "2026-11-27T19:10:35Z",
+      "commands_run": [
+        "git diff",
+        "pandas recompute all figures"
+      ],
+      "cycle": 1,
+      "evidence_checked": [
+        "git diff 6fc0bd6 e86e51e -- docs/",
+        "stats_player_week files",
+        "predictions.jsonl",
+        "report"
+      ],
+      "findings": [],
+      "not_checked": [
+        "web facts",
+        "review state files",
+        "pytest (docs-only)"
+      ],
+      "resolved": [
+        "F2"
+      ],
+      "summary": "F2 fixed (single-line change); every Rudolph and watchlist number re-checked and reproduces from data/raw and predictions.jsonl.",
+      "verdict": "PASS"
     }
   ],
-  "state": "awaiting_review",
+  "state": "passed",
   "title": "Apply REPORT-DENPIT F1 correction"
 }
