@@ -1,0 +1,14 @@
+{
+  "base": "d987cf22b129d931c17b90af7bc1b82852a3b0f9",
+  "branch": "infra/agent-queue",
+  "created": "2026-11-27T18:28:47Z",
+  "cycle": 0,
+  "findings": [],
+  "handoffs": [],
+  "hook_blocks": {},
+  "id": "INTEGRATE-AGENTQ",
+  "requirements": "MASTER AUTHORIZATION (user request, verbatim excerpts; this task = record the section-4 end-to-end test, keep docs honest, then integration review of the agent workflow infrastructure for merge)\n\n## 2 (excerpt). You are authorized to: ... Merge validated agent workflow infrastructure that satisfies the financial and security restrictions.\n## 4 (excerpt). Perform an end-to-end, non-destructive test demonstrating: Task creation. Task retrieval. Implementation. Independent review. Result publication. Result retrieval. Document any remaining manual steps honestly. Do not claim that ChatGPT can automatically execute, monitor or receive tasks unless that functionality has actually been configured and tested. Never expose authentication tokens, API keys, credentials or secrets in repository files, logs, issues or reports.\n## 12 (excerpt). Create or update a central project status document that ChatGPT and Claude can both reference through GitHub ... Keep this document current as work progresses.\n",
+  "reviews": [],
+  "state": "implementing",
+  "title": "Record queue end-to-end test; honest docs; integrate agent workflow infra"
+}
