@@ -120,3 +120,87 @@ a4 -0.00155 [-0.00230, -0.00081]; b -0.00067 [-0.00163, +0.00027]; c -0.00021 [-
 d1 +0.00001 [-0.00004, +0.00006]; d2 +0.00005 [-0.00001, +0.00011]; e -0.00179 [-0.00224, -0.00133].
 Calibration (ECE) of the shrinkage candidates worsens: a1 0.0154, a2 0.0183, a3 0.0145, a4 0.0092, b 0.0089, e 0.0052, c 0.0050, d1 0.0044.
 80% coverage: M1 0.798; e 0.796 (90%: 0.886 vs M1 0.925). QB tail p/observed: M1 0.0267/0.0352; d1 0.0298; d2 0.0300; e 0.0286.
+
+Corrections to the numbers above found while finishing: the exposed stage has 435 games (the label-free count of 439 did not apply the week-12 cut), which changes the exposed MDD by
+about 0.5%; nothing else in section 1 changed. Development exploration (a k sweep, a quantile-regression smoke run, the diagnosis) was done interactively on 2018-2022 only and is not in the look log;
+the look log (`stage3_look_log.jsonl`) records every stage run: tune x1, diagnose, power, validate x1, holdout x1, exposed x1.
+
+## 2. Part B - results (after the rule above was applied)
+
+### 2.1 Validation 2023 (272 games, 2,860 player-games, 17,160 lines; M1 Brier 0.17993, log loss 0.53730, ECE 0.0074)
+Paired dBrier vs M1, all lines (negative = better), 95% game-cluster bootstrap CI, with the Bonferroni-adjusted (9 candidates, 99.44%) CI.
+| Candidate | dBrier [95% CI] | dBrier [99.44% CI] | dLogLoss | ECE | 80% cov | Rule |
+|---|---|---|---|---|---|---|
+| a1 EB-MoM market | +0.00070 [-0.00087, +0.00222] | [-0.00135, +0.00284] | +0.00081 | 0.0153 | 0.799 | fail R1 R2 R3 R4 |
+| a2 EB-MoM tier | +0.00073 [-0.00159, +0.00284] | [-0.00244, +0.00387] | +0.00185 | 0.0162 | 0.808 | fail R1 R2 R3 R4 |
+| a3 EB-MSE market | -0.00033 [-0.00153, +0.00082] | [-0.00188, +0.00132] | -0.00156 | 0.0139 | 0.802 | fail R1 R3 |
+| a4 EB-MSE tier | -0.00192 [-0.00328, -0.00068] | [-0.00385, -0.00005] | -0.00519 | 0.0051 | 0.809 | pass |
+| b workload x efficiency | -0.00193 [-0.00375, -0.00018] | [-0.00458, +0.00051] | -0.00409 | 0.0082 | 0.818 | pass |
+| c new starter (all lines) | -0.00050 [-0.00090, -0.00010] | [-0.00107, +0.00004] | -0.00121 | 0.0078 | 0.804 | pass (scope below) |
+| c new starter (flagged rows, 176 player-games, 1,056 lines) | -0.00820 [-0.01418, -0.00210] | - | -0.01960 | - | - | pass |
+| d1 exit mixture | +0.00003 [-0.00003, +0.00010] | [-0.00006, +0.00012] | +0.00005 | 0.0088 | 0.803 | fail R1 R2 R4 |
+| d2 exit mixture + injury | +0.00004 [-0.00003, +0.00012] | [-0.00006, +0.00016] | +0.00007 | 0.0088 | 0.805 | fail R1 R2 R4 |
+| e quantile regression | -0.00179 [-0.00258, -0.00104] | [-0.00294, -0.00063] | -0.00609 | 0.0093 | 0.804 | pass |
+Baselines on validation: M0 blind Brier 0.19081 (ECE 0.0379); M0b league rate 0.17992 (ECE 0.0067), identical to M1 within 0.00001.
+By alt-line group (all lines, validation): the improvements of a4, b and e are in mid and high thresholds (e: low -0.00068, mid -0.00245, high -0.00303, tail -0.00088);
+shrinkage a1/a3 make the low lines worse (a1 low +0.00312 [+0.00130, +0.00481], a3 low +0.00176 [+0.00039, +0.00304]) and the near-zero tail event worse (a1 +0.00139, a3 +0.00098); a2 tail +0.00082.
+
+**Pre-registration defect, disclosed.** Four candidates passed R1-R5 (a4, b, c on flagged rows, e). The tie-break "lowest validation dBrier" compares scopes that are not comparable:
+c's flagged-row figure (-0.00820, 176 player-games) is about four times larger than the all-line figures of the other three
+(-0.00179 to -0.00193) only because it is measured on a small subset. Applied literally, the rule froze **c_new_starter**, and that
+is what was sent to 2024; I did not substitute a different candidate after seeing validation, because that would be a post-hoc choice. On the all-line scale the best
+were b (-0.00193), a4 (-0.00192) and e (-0.00179), none of which was scored on 2024; 2024 stays sealed for them.
+
+### 2.2 Primary holdout 2024 (one look, c only; 272 games, 2,898 player-games, 17,388 lines)
+M1 Brier 0.18058, log loss 0.53859, ECE 0.0064; M0 blind 0.19354; M0b 0.18056.
+c vs M1, all lines: dBrier +0.00005 [-0.00029, +0.00038], dLogLoss +0.00015 [-0.00059, +0.00091].
+c vs M1, flagged rows (199 player-games, 1,194 lines; WR/TE 930 lines, RB 240, QB 24): **dBrier +0.00066 [-0.00431, +0.00572]**, dLogLoss +0.00219 [-0.00911, +0.01343].
+RB flagged lines (the source of the validation gain, -0.02783 in 2023): +0.00493 [-0.01828, +0.02812].
+Decision: **not demonstrated; c is not promoted.** The 2023 flagged-row gain did not replicate (the 2024 flagged-row CI is +/-0.005 wide, MDD about 0.007, so
+a gain of the 2023 size or smaller is neither confirmed nor excluded). The validation winner was also subject to winner's curse: it was the maximum over four passers on a 176-game subset.
+Note c reuses POSTGAME M3's incumbent-Out idea, which was rejected there.
+
+### 2.3 Exposed secondary 2025 and 2026 weeks 1-11 (435 games, 4,651 player-games, 27,906 lines; not used for any decision)
+M1 Brier 0.17710, log loss 0.53053, ECE 0.0081. dBrier vs M1, all lines [95% CI]:
+a1 +0.00143 [+0.00008, +0.00279]; a2 +0.00247 [+0.00077, +0.00411] (both worse); a3 -0.00003 [-0.00099, +0.00094]; a4 -0.00089 [-0.00181, +0.00001];
+b -0.00030 [-0.00160, +0.00092]; c -0.00018 [-0.00052, +0.00016] (flagged rows, 1,794 lines: -0.00279 [-0.00811, +0.00234]);
+d1 +0.00001 [-0.00006, +0.00009]; d2 +0.00003 [-0.00005, +0.00010]; **e -0.00170 [-0.00235, -0.00104]** (Brier 0.17540, log loss 0.52471; low -0.00053, mid -0.00182, high -0.00318; QB -0.00287, WR/TE -0.00122, RB -0.00199).
+Disagreements with validation, reported not retuned: a4 (-0.00192 in 2023) shrinks to -0.00089 with a CI touching 0; b (-0.00193) shrinks to -0.00030 with a CI spanning 0.
+Only e is consistent (CI excludes 0 in tune, validation and exposed). ECE of all shrinkage / workload / quantile candidates is worse than M1 (e 0.0119, a4 0.0141, b 0.0146 vs M1 0.0081); e's 90% interval covers 0.891 (target 0.90) vs M1 0.923, 80% 0.808 vs 0.802.
+
+### 2.4 Near-zero QB games (the documented underestimation)
+M1 predicted vs observed probability of y <= 0.2*mu (QB pass yds; events / lines): tune 2020-22 0.0267 vs 0.0352 (52/1,479); validation 2023 0.0307 vs 0.0442 (22/498);
+holdout 2024 0.0331 vs 0.0539 (27/501; M1 only scored); exposed 0.0373 vs 0.0547 (44/805). The underestimation reproduces in every window (predicted is 62-76% of observed), but with 22-52 events per window each single
+estimate is imprecise.
+Diagnosis (2018-2022, section 1.7): about 97% of near-zero games are early-exit games (attempts under half the trailing mean), the exit rate is non-stationary (3.5% to 7.3% by season), pre-game injury listing and roof add no
+detectable signal, forecast weather could not be tested (93 QB rows with a forecast), and roughly 65% of exits were followed by a missed week or season end.
+The explicit-exit mixture d1 moves the predicted tail probability in the right direction but not far enough: validation 0.0325 (M1 0.0307, observed 0.0442), exposed 0.0463 (M1 0.0373, observed 0.0547).
+Its QB-tail dBrier is -0.00005 [-0.00011, +0.00002] in validation and -0.00021 [-0.00051, +0.00004] on exposed data; across all markets' tail events exposed -0.00011 [-0.00018, -0.00004] (d1) and -0.00011 [-0.00019, -0.00003] (d2).
+Its all-line dBrier is +0.00003 (validation) and +0.00001 (exposed): no overall effect, and it fails R1, R2 and R4. **Verdict: the QB tail underestimation is real and is an early-exit phenomenon; the recency-weighted exit mixture is a
+plausible but unconfirmed partial remedy; not demonstrated.** Quantile regression e makes the QB tail worse (0.0257 validation, 0.0295 exposed). Predicting who exits (pre-game) is not possible with the data tested.
+
+### 2.5 Summary of findings
+| Candidate | Verdict |
+|---|---|
+| a1 / a2 EB-MoM shrinkage | **negative**: method-of-moments k (5-7 games market prior, up to the 200 cap for tier priors) over-shrinks; worse than M1 on exposed data, worse ECE, worse low-line and tail Brier |
+| a3 EB-MSE market | not demonstrated (all-line CI spans 0 in validation and exposed); low lines and tail worse |
+| a4 EB-MSE tier | passed validation; did not hold up on exposed data (CI touches 0); not holdout-tested; not promoted |
+| b workload x efficiency | passed validation; Bonferroni CI spans 0; exposed gain not distinguishable from 0; not holdout-tested; not promoted. Selected efficiency pseudo-count k0 was the largest on the grid for QB (320 in tune), i.e. per-player efficiency carries little persistent signal |
+| c new-starter pool | frozen by rule, **failed the one-shot 2024 holdout (not demonstrated)**; n = 176 / 199 / 299 flagged player-games (validation / holdout / exposed); QB flagged 8 / 4 / 10, too few to test |
+| d1 / d2 exit mixture | no overall effect; small movement of the QB tail toward observed; not demonstrated |
+| e quantile regression | best and most consistent (tune, validation, exposed all CI < 0, about -0.0017 to -0.0018 dBrier, -0.006 dLogLoss), but not advanced by the frozen rule, never scored on 2024; **no promotion**; research hypothesis for the next stage |
+Nothing is promoted and no model improvement is demonstrated by the pre-registered procedure. Count of candidate-scorings: 9 on validation, 1 on the holdout, 9 on the exposed data (not selection).
+
+### 2.6 Limitations and unverified items
+- Accuracy against lines built from each player's own trailing mean (`floor(k*mu)+0.5`), not against sportsbook lines or prices (none owned). M0b (a constant per k) matches M1, so these Brier gains are over a league-rate constant;
+  whether e's gain survives against real market lines (which already regress to the mean) is untested. No profit, EV or "edge" claim.
+- Row set is players who appeared in the box score and cleared the usage floors; scratches/DNPs are not rows (a book would void those legs). Season-level walk-forward (the pool does not update inside a season; trailing features do).
+- The evaluation rows overlap the POSTGAME-1126 rows (same floors; the M1 estimator reproduces its probabilities in a test), and 2023-24 had been used by POSTGAME for the M2-M4 features; (c) overlaps one of them.
+- Weather: not assessed (no usable forecast coverage); the injury file for 2025+ has no timestamps (last row of the file is used as the final report).
+- Quantile regression (e) under-covers the 90% interval (0.886-0.891); its linear form and left/right tail knots are an approximation; QB near-zero events get worse.
+- The tie-break defect (2.1), candidates a3/a4/d1 designed after the development look, and the multiplicity of 9 are disclosed above; a 2024 look for e, b or a4 was not made.
+- A one-line guard in `mom_shrinkage` (degenerate synthetic input) was added after validation; it cannot change any real-data run (the denominator is positive).
+
+### 2.7 What a next stage could do
+Pre-register e (and, if wanted, d1 for the QB tail) with the all-line scope, test on prospective 2026 week 12+ predictions logged before kickoff and, when historical prop prices exist, against market-implied probabilities.
+Nothing in this stage changes a production gate, config, model or frozen version, and nothing here should be presented as a validated pick.
