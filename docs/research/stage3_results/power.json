@@ -1,0 +1,144 @@
+{
+ "counts": {
+  "validate": {
+   "QB pass yds": {
+    "player_games": 498,
+    "games": 268,
+    "new_starter_player_games": 8
+   },
+   "WR/TE rec yds": {
+    "player_games": 1626,
+    "games": 272,
+    "new_starter_player_games": 115
+   },
+   "RB rush yds": {
+    "player_games": 736,
+    "games": 271,
+    "new_starter_player_games": 53
+   },
+   "ALL": {
+    "player_games": 2860,
+    "games": 272,
+    "new_starter_player_games": 176
+   }
+  },
+  "holdout": {
+   "QB pass yds": {
+    "player_games": 501,
+    "games": 268,
+    "new_starter_player_games": 4
+   },
+   "WR/TE rec yds": {
+    "player_games": 1682,
+    "games": 272,
+    "new_starter_player_games": 155
+   },
+   "RB rush yds": {
+    "player_games": 715,
+    "games": 272,
+    "new_starter_player_games": 40
+   },
+   "ALL": {
+    "player_games": 2898,
+    "games": 272,
+    "new_starter_player_games": 199
+   }
+  },
+  "exposed": {
+   "QB pass yds": {
+    "player_games": 805,
+    "games": 430,
+    "new_starter_player_games": 10
+   },
+   "WR/TE rec yds": {
+    "player_games": 2659,
+    "games": 435,
+    "new_starter_player_games": 200
+   },
+   "RB rush yds": {
+    "player_games": 1187,
+    "games": 434,
+    "new_starter_player_games": 89
+   },
+   "ALL": {
+    "player_games": 4651,
+    "games": 439,
+    "new_starter_player_games": 299
+   }
+  }
+ },
+ "power": [
+  {
+   "candidate": "a1_eb_mom_market",
+   "tune_dBrier_se": 0.0005206788008441859,
+   "tune_clusters": 799,
+   "mdd_validate": 0.002500143649043655,
+   "mdd_holdout": 0.002500143649043655,
+   "mdd_exposed": 0.0019679640210010646
+  },
+  {
+   "candidate": "a2_eb_mom_tier",
+   "tune_dBrier_se": 0.0006787621740172391,
+   "tune_clusters": 799,
+   "mdd_validate": 0.003259212658224001,
+   "mdd_holdout": 0.003259212658224001,
+   "mdd_exposed": 0.0025654578890415103
+  },
+  {
+   "candidate": "a3_eb_mse_market",
+   "tune_dBrier_se": 0.0003732396163153849,
+   "tune_clusters": 799,
+   "mdd_validate": 0.0017921848456082003,
+   "mdd_holdout": 0.0017921848456082003,
+   "mdd_exposed": 0.00141070105971287
+  },
+  {
+   "candidate": "a4_eb_mse_tier",
+   "tune_dBrier_se": 0.0003748301799287552,
+   "tune_clusters": 799,
+   "mdd_validate": 0.0017998222556773644,
+   "mdd_holdout": 0.0017998222556773644,
+   "mdd_exposed": 0.00141671277357399
+  },
+  {
+   "candidate": "b_workload_eff",
+   "tune_dBrier_se": 0.0004901545255445038,
+   "tune_clusters": 799,
+   "mdd_validate": 0.0023535752216207804,
+   "mdd_holdout": 0.0023535752216207804,
+   "mdd_exposed": 0.0018525940933998022
+  },
+  {
+   "candidate": "c_new_starter",
+   "tune_dBrier_se": 0.0017623101243228793,
+   "tune_clusters": 408,
+   "mdd_validate": 0.00751730571552091,
+   "mdd_holdout": 0.007069553872338795,
+   "mdd_exposed": 0.005767438236234806
+  },
+  {
+   "candidate": "d1_exit_mix",
+   "tune_dBrier_se": 2.4012919605774014e-05,
+   "tune_clusters": 799,
+   "mdd_validate": 0.00011530284764817527,
+   "mdd_holdout": 0.00011530284764817527,
+   "mdd_exposed": 9.075952726851257e-05
+  },
+  {
+   "candidate": "d2_exit_mix_inj",
+   "tune_dBrier_se": 2.916368777598112e-05,
+   "tune_clusters": 799,
+   "mdd_validate": 0.0001400352936543517,
+   "mdd_holdout": 0.0001400352936543517,
+   "mdd_exposed": 0.00011022743420662979
+  },
+  {
+   "candidate": "e_quantile_reg",
+   "tune_dBrier_se": 0.00023343183766480979,
+   "tune_clusters": 799,
+   "mdd_validate": 0.0011208697674574828,
+   "mdd_holdout": 0.0011208697674574828,
+   "mdd_exposed": 0.0008822818542558231
+  }
+ ]
+}

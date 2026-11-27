@@ -1,0 +1,92 @@
+{
+ "n_rows": 2313,
+ "tail_events": 71,
+ "exit_games": 133,
+ "share_tail_in_exit_games": 0.971830985915493,
+ "p_tail_given_exit": 0.518796992481203,
+ "p_tail_given_not_exit": 0.0009174311926605505,
+ "tail_with_attempts_ge_half_expected": 2,
+ "by_season": [
+  {
+   "season": 2018,
+   "n": 368,
+   "tail": 4,
+   "exit": 13,
+   "tail_rate": 0.0109,
+   "exit_rate": 0.0353
+  },
+  {
+   "season": 2019,
+   "n": 466,
+   "tail": 15,
+   "exit": 24,
+   "tail_rate": 0.0322,
+   "exit_rate": 0.0515
+  },
+  {
+   "season": 2020,
+   "n": 495,
+   "tail": 18,
+   "exit": 36,
+   "tail_rate": 0.0364,
+   "exit_rate": 0.0727
+  },
+  {
+   "season": 2021,
+   "n": 494,
+   "tail": 17,
+   "exit": 32,
+   "tail_rate": 0.0344,
+   "exit_rate": 0.0648
+  },
+  {
+   "season": 2022,
+   "n": 490,
+   "tail": 17,
+   "exit": 28,
+   "tail_rate": 0.0347,
+   "exit_rate": 0.0571
+  }
+ ],
+ "exit_by_pregame_listing": [
+  {
+   "listed": false,
+   "n": 2248,
+   "exits": 128,
+   "rate": 0.0569
+  },
+  {
+   "listed": true,
+   "n": 65,
+   "exits": 5,
+   "rate": 0.0769
+  }
+ ],
+ "exit_games_followed_by_missed_week": {
+  "n": 133,
+  "missed_next_week": 52,
+  "no_later_game_that_season": 35
+ },
+ "exit_by_roof": [
+  {
+   "indoor": false,
+   "n": 1642,
+   "exits": 94,
+   "rate": 0.0572
+  },
+  {
+   "indoor": true,
+   "n": 671,
+   "exits": 39,
+   "rate": 0.0581
+  }
+ ],
+ "forecast_wind_coverage": {
+  "qb_rows_with_forecast": 93,
+  "of": 2313,
+  "windy_rows": 6,
+  "windy_exits": 0,
+  "nonwindy_exits": 6,
+  "nonwindy_rows": 87
+ }
+}
