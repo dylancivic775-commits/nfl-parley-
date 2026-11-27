@@ -31,3 +31,4 @@
 {"at": "2026-11-27T18:11:30Z", "event": "start", "task": "INTEGRATE-S12", "title": "Integrate stages 1-2 (log integrity + data infra) into main"}
 {"at": "2026-11-27T18:11:31Z", "cycle": 0, "event": "handoff", "head": "ca6097bb8aa5bf3b303d296278c2fd232e2f8618", "task": "INTEGRATE-S12"}
 {"at": "2026-11-27T18:12:43Z", "cycle": 0, "event": "review", "open_findings": [], "state": "passed", "task": "INTEGRATE-S12", "verdict": "PASS"}
+{"at": "2026-11-27T18:13:42Z", "event": "start", "task": "WEATHER-2", "title": "Resumable rate-limit-aware weather backfill + nflverse dataset audit"}

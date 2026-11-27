@@ -1,0 +1,14 @@
+{
+  "base": "e26ddd70d59eb88dc16fd72480c8520fff646378",
+  "branch": "research/weather-backfill",
+  "created": "2026-11-27T18:13:42Z",
+  "cycle": 0,
+  "findings": [],
+  "handoffs": [],
+  "hook_blocks": {},
+  "id": "WEATHER-2",
+  "requirements": "MASTER AUTHORIZATION (user request, verbatim excerpt; this task = section 6, under sections 1, 11)\n\n## 6. Complete free data infrastructure\nContinue the existing resumable weather backfill.\nThe previous report indicated that 226 of 892 outdoor games had weather data.\nImplement or improve:\n- Rate-limit-aware requests.\n- Persistent caching.\n- Retry backoff.\n- Resumable downloads.\n- Coverage monitoring.\n- Missing-data reporting.\n- Data provenance.\n- Timestamp validation.\n- Schema validation.\n- Leakage prevention.\nUse only legally accessible free sources.\nAudit the ten existing nflverse datasets and verify their historical coverage, completeness and availability before kickoff.\nDo not substitute postgame observations for pregame forecasts in predictive evaluations.\nIf a dataset cannot be obtained for free, document the limitation rather than purchasing it.\n\n## 1 (excerpt). Additional spending authorization is $0.00. Use free historical data and free computing resources. If a usage limit is reached, pause rather than incur additional charges.\n## 11 (excerpt). Add tests: regression, data integrity, leakage prevention, failure recovery. Never fabricate results.\n",
+  "reviews": [],
+  "state": "implementing",
+  "title": "Resumable rate-limit-aware weather backfill + nflverse dataset audit"
+}
