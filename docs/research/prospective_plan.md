@@ -120,3 +120,13 @@ Holm-corrected, 2023 (exposed / exploratory) comparison: **e_quantile_reg** (alr
 * Disclosure: on the corrected ladder-only 2023 basis e's per-game SD is 0.008526, above the 0.006909 bound used for C1 in section 5; C1's required games would be about 1.5 times larger (about 455 at the final look) on that basis.
   C1's pre-registered schedule is left unchanged; the discrepancy is noted, not retrofitted.
 * Nothing selected is promoted; no betting edge or profit is implied (no prices involved). "not demonstrated" is the default until a scheduled look supports a candidate.
+## Addendum (TD-BASELINES): prospective comparison of the TD model against market-aware baselines
+Added after the sections above, which are unchanged. Historical 2023/2024/2025-26 TD comparisons are exploratory and
+exposed (`docs/research/evaluation_protocol.md`, TD-BASELINES). The confirmatory test is prospective: for `td_anytime`
+records the same pregame inputs also define the baselines MB1, MB2, MB3 (market-implied team TD expectation x position
+league share, x trailing raw TD share, x trailing all-field carry/target share) as defined in the protocol entry.
+They would be logged as additional model entries next to the stage-4 model under their own frozen version fingerprint
+(a code change creates a new version; no existing version is altered by this addendum, which only registers intent). At
+the scheduled looks the paired Brier and log-loss differences (game-cluster CI) of the stage-4 model minus the
+best market-aware baseline are the pre-registered question, with the same decision language as the protocol entry. No
+price-based claim is possible until anytime-TD prices are recorded alongside predictions.

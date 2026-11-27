@@ -107,3 +107,13 @@ selections with outcomes known; it says nothing about calibration or edge.
 * Redistribution, role-change widening and the team-trailing component were tuned only on dev; their individual value is not demonstrated.
 * The QB-position anytime-TD rows (n ~ 57-59 per season) show no benefit.
 * The distance of the effect from the minimum detectable difference is small (see section 2).
+
+## Addendum (TD-BASELINES): caveat on the "accepted" label (original text above is unchanged)
+`docs/research/td_market_baselines.md` (exploratory, exposed, descriptive; pre-registered before scoring) compared the stage-4
+model with market-aware baselines that use the same market-implied team TD expectation. The best such baseline (MB3: team
+expectation times trailing all-field carry and target shares, no red-zone/goal-line features, chosen on dev) **matches**
+the stage-4 model on 2023 and 2024 (Brier FULL - MB3 +0.0001 [-0.0002, +0.0005] and -0.0000 [-0.0004, +0.0004]; log loss
++0.0006 [-0.0003, +0.0017] and +0.0002 [-0.0008, +0.0013]). The stage-4 accept rule was passed against B3, a baseline without
+market information, so the accepted gain is market information (the team scoring expectation from spread/total), not demonstrated
+player-specific red-zone/goal-line information. The "accepted" label means only what section 4 said ("research-only, no proven
+edge"); it must not be read as evidence for the red-zone/goal-line features. There is no TD price data, so no edge claim.

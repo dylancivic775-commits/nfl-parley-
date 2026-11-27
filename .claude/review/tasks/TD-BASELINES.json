@@ -1,0 +1,50 @@
+{
+  "base": "1b96f557c0fba0d09eba4bd1f5a642de7e862258",
+  "branch": "research/td-baselines",
+  "created": "2026-11-27T18:20:35Z",
+  "cycle": 0,
+  "findings": [],
+  "handoffs": [
+    {
+      "at": "2026-11-27T18:27:48Z",
+      "cycle": 0,
+      "diffstat": ".claude/review/log.jsonl                           |   1 +\n .claude/review/tasks/TD-BASELINES.json             |  14 +\n docs/research/evaluation_protocol.md               |  58 +++\n docs/research/prospective_plan.md                  |  11 +\n docs/research/stage4_td_model.md                   |  10 +\n docs/research/td_baselines_look_log.jsonl          |   2 +\n docs/research/td_baselines_results/dev_choice.json |  14 +\n .../td_baselines_results/eval_calibration_bins.csv | 291 ++++++++++++\n .../td_baselines_results/eval_contrasts.csv        | 505 +++++++++++++++++++++\n docs/research/td_baselines_results/eval_info.json  |  27 ++\n docs/research/td_baselines_results/eval_scores.csv | 289 ++++++++++++\n docs/research/td_market_baselines.md               | 114 +++++\n nflbet/research_td/baselines.py                    | 235 ++++++++++\n review_requests/TD-BASELINES.md                    |  23 +\n tests/test_research_td_baselines.py                | 164 +++++++\n 15 files changed, 1758 insertions(+)",
+      "head": "69a00acb288d792db016f6faac8e3fccfcd28983",
+      "text": "## Requirements addressed\n1. Pre-registration: TD-BASELINES section appended to docs/research/evaluation_protocol.md and addendum to prospective_plan.md (earlier text unchanged), committed (c2361a7) before any scoring. Defines MB1/MB2/MB3, ablations (A1 = MB3 by construction; A2 availability; A3 widening; A4: frozen candidate already has no redistribution so \"without\" = FULL and the variant WITH redistribution is run as A4+; A5 QB designed rush), metrics, subgroups; labelled exploratory/exposed.\n2. Run: walk-forward fit on strictly earlier seasons, eval 2023 and 2024 (each plus pooled), identical row frame for all models (asserted); dev (2021-22) used only to pick best market baseline (MB3). FULL reproduces stage-4 predict_season \"cand\" (asserted in run; Brier 0.1614/0.1699 equal stage-4 doc).\n3. Answer: red-zone/goal-line features add NO measurable information beyond market baselines (FULL - MB3 Brier +0.0001 [-0.0002,+0.0005] 2023, -0.0000 [-0.0004,+0.0004] 2024; log loss CIs span 0). Negative result, stated plainly.\n4. Best market baseline matches stage-4: caveat addendum appended to docs/research/stage4_td_model.md (original text not edited).\n5. No betting-advantage claim; no TD price data.\n6. Tests: tests/test_research_td_baselines.py (identical rows, ablation wiring, leakage, subgroup/stat helpers, isolation). Docs: docs/research/td_market_baselines.md.\n\n## Changed files\nnflbet/research_td/baselines.py (new); tests/test_research_td_baselines.py (new); docs/research/td_market_baselines.md (new); docs/research/td_baselines_results/* (new); docs/research/td_baselines_look_log.jsonl (new); docs/research/evaluation_protocol.md, prospective_plan.md, stage4_td_model.md (appended only). Untouched: run.py, models.py, data.py, stage4_results, production, config, frozen versions, gates.\n\n## Commands actually run\n- sh scripts/run_py.sh -m nflbet.research_td.baselines dev -> ok, best = MB3\n- sh scripts/run_py.sh -m nflbet.research_td.baselines eval -> ok (run once)\n- sh scripts/run_py.sh -m pytest -q -p no:cacheprovider -> 519 passed, 0 failed (after fixing my own new tests' synthetic-data issues; no existing test edited)\n\n## Results\nBrier 2023/2024: FULL 0.1614/0.1699, MB3 0.1612/0.1699, MB2 0.1655/0.1708, MB1 0.1710/0.1771. FULL beats MB1 and MB2 (CIs below 0 for MB1 both years; MB2 Brier 2024 spans 0), i.e. player-specific info matters, but all-field carry/target shares carry it equally. Ablations A3, A4+, A5 and A2 (available rows) no resolvable effect; A2 on all rows clearly worse (Out rule sanity check). No subgroup shows FULL reliably better than MB3 (QB n~58 inconsistent sign; role-change rows n=154). Details in docs/research/td_market_baselines.md.\n\n## Known issues\n- Exploratory/exposed; design made knowing stage-4 results; ~20 uncorrected intervals per period; non-significance is not equivalence (CIs about +/-0.0005, below stage-4 MDD 0.0018).\n- TD-share scale uses seasons <= 2022 (stage-4 convention, pre-registered): minor smoothing-constant leak for dev test seasons 2021-22 only; eval unaffected. Disclosed in the doc.\n- Best baseline chosen on dev where MB3 Brier 0.1545 vs FULL 0.1548.\n- Baselines designed by us; other market-aware constructions untested by design.\n- QB passing-TD, 2025-26 not scored. Nothing pushed or merged.\n",
+      "worktree_diff_sha": "3e1c43e9482473ee"
+    }
+  ],
+  "hook_blocks": {},
+  "id": "TD-BASELINES",
+  "requirements": "MASTER AUTHORIZATION (user request, verbatim excerpt; this task = section 7)\n\n## 7. Improve the research touchdown model\nPreserve the accepted Stage 4 model.\nIts reported improvement is encouraging, but most of the gain came from market-implied team scoring expectations.\nCreate stronger comparison baselines that also incorporate available pregame spreads and totals.\nInvestigate whether the player-specific features provide measurable incremental predictive information.\nEvaluate:\n- Calibration.\n- Brier score.\n- Log loss.\n- Uncertainty intervals.\n- Position-specific performance.\n- Role-change performance.\n- Injury-availability adjustments.\n- Goal-line opportunity allocation.\nKeep the touchdown model research-only unless separately authorized for production following adequate validation.\nDo not claim a betting advantage without supporting market-price evidence.\n\n## 1 (excerpt). Additional spending authorization is $0.00. Use free historical data and free computing resources.\n## 10 (excerpt). The frozen r7 production model remains protected. Do not promote failed research methods or the unvalidated simulator, enable production same-game parlays, or present research opinions as validated edges. Production model changes that alter predictive behavior require a separate evidence-based promotion proposal and my explicit approval.\n## 11 (excerpt). Add tests for every substantive change (regression, data integrity, leakage prevention, statistical evaluation, production isolation). Passing software tests do not establish predictive accuracy. Never fabricate test results, review findings or statistical improvements.\n## 3 (excerpt). Do not repeatedly retry statistically unsuccessful methods merely to obtain a favorable result. Document negative findings and move on.\n",
+  "reviews": [
+    {
+      "at": "2026-11-27T18:31:11Z",
+      "commands_run": [
+        "git log/diff",
+        "pytest: 519 passed",
+        "pandas check of contrasts/scores"
+      ],
+      "cycle": 0,
+      "evidence_checked": [
+        "td_market_baselines.md",
+        "evaluation_protocol/stage4/prospective_plan diffs",
+        "baselines.py",
+        "td_baselines_results",
+        "look log",
+        "git log/diff 13a53ab"
+      ],
+      "findings": [],
+      "not_checked": [
+        "eval not re-run (guarded once)",
+        "test file detail",
+        "bootstrap implementation"
+      ],
+      "resolved": [],
+      "summary": "Pre-registration c2361a7 precedes dev and eval looks; identical rows (3036/3085); ablations wired as registered; pregame features; scale leak dev-only and disclosed; FULL vs MB3 CIs include 0 for Brier and log loss, reported as not demonstrated, not equivalence; stage-4 addendum only; no betting claim; 519 passed.",
+      "verdict": "PASS"
+    }
+  ],
+  "state": "passed",
+  "title": "TD model: market-aware baselines and incremental value of player features"
+}

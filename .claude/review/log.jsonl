@@ -45,3 +45,6 @@
 {"at": "2026-11-27T18:20:35Z", "event": "start", "task": "STAGE3-FIX", "title": "Corrected Stage 3 selection methodology (comparable metrics; prospective confirmation)"}
 {"at": "2026-11-27T18:27:02Z", "cycle": 0, "event": "handoff", "head": "a1371919c206acfc222306b27b71ef77b0e29098", "task": "STAGE3-FIX"}
 {"at": "2026-11-27T18:31:09Z", "cycle": 0, "event": "review", "open_findings": ["F1"], "state": "passed", "task": "STAGE3-FIX", "verdict": "PASS"}
+{"at": "2026-11-27T18:20:35Z", "event": "start", "task": "TD-BASELINES", "title": "TD model: market-aware baselines and incremental value of player features"}
+{"at": "2026-11-27T18:27:48Z", "cycle": 0, "event": "handoff", "head": "69a00acb288d792db016f6faac8e3fccfcd28983", "task": "TD-BASELINES"}
+{"at": "2026-11-27T18:31:11Z", "cycle": 0, "event": "review", "open_findings": [], "state": "passed", "task": "TD-BASELINES", "verdict": "PASS"}
