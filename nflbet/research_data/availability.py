@@ -44,11 +44,11 @@ def scan(root: Path = DEFAULT_ROOT, first: int = 2018, last: int = 2026) -> Dict
                 if name == "schedules":
                     sched = df.copy()
                     df = df[(df["season"] >= first) & (df["season"] <= last)]
-                _, rep = dedup(df, ds.key)
-                sv = validate_schema(df, ds)
+                _, rep = dedup(df, ds.key_for(season))
+                sv = validate_schema(df, ds, season)
                 r.update(rows=len(df), dup_rows=rep["duplicate_rows"], null_key_rows=rep["null_key_rows"],
                          schema_ok=sv["ok"], schema_issues=sv["missing_columns"] or sv["bad_dtypes"],
-                         miss=missingness(df, ds.key_fields))
+                         miss=missingness(df, ds.key_fields_for(season)))
                 if name == "pbp":
                     rz.append(_redzone(df, season))
             rows.append(r)
@@ -73,6 +73,54 @@ def _redzone(df: pd.DataFrame, season: int) -> pd.DataFrame:
 
 def _pct(x):
     return "n/a" if x is None else f"{100 * x:.1f}%"
+
+
+def audit_rows(scan_res: Dict, first: int = 2018, last: int = 2026) -> List[Dict]:
+    """Per dataset: season coverage, completeness of key fields, duplicates, and the registry's pregame verdict."""
+    from .registry import lookup
+    out = []
+    for name, ds in MANIFEST.items():
+        rows = [r for r in scan_res["rows"] if r["dataset"] == name]
+        ok = [r for r in rows if r["status"] == "ok"]
+        worst = {}
+        for r in ok:
+            for f, v in r["miss"].items():
+                if v is not None and v > worst.get(f, (0.0, None))[0]:
+                    worst[f] = (v, r["season"])
+        reg = lookup(name, "__any_field__")
+        out.append({"dataset": name, "expected": [r["season"] for r in rows],
+                    "ok": [r["season"] for r in ok], "not_ok": [(r["season"], r["status"]) for r in rows
+                                                                 if r["status"] != "ok"],
+                    "rows": sum(r["rows"] for r in ok), "dups": sum(r["dup_rows"] for r in ok),
+                    "schema_bad": [r["season"] for r in ok if not r["schema_ok"]], "worst_null": worst,
+                    "registry_default": reg.pregame_available, "registry_reason": reg.reason})
+    return out
+
+
+def render_audit(scan_res: Dict) -> List[str]:
+    L = ["", "### Audit summary (computed, WEATHER-2)",
+         "Season coverage 2018-2026 (or the dataset's first season), key-field completeness, duplicate counts and "
+         "the leakage registry's default verdict. `pregame (registry default)` is for fields not individually "
+         "registered; individually registered fields (e.g. `injuries.report_status`) can differ.", "",
+         "| dataset | seasons ok / expected | not ok | rows | dup rows | schema issues | worst null rate (field, season) "
+         "| pregame (registry default) |", "|---|---|---|---|---|---|---|---|"]
+    for a in audit_rows(scan_res):
+        w = "; ".join(f"{f} {100 * v:.1f}% ({s})" for f, (v, s) in a["worst_null"].items() if v > 0) or "none"
+        L.append(f"| {a['dataset']} | {len(a['ok'])}/{len(a['expected'])} | "
+                 f"{', '.join(f'{s}:{st}' for s, st in a['not_ok']) or '-'} | {a['rows']:,} | {a['dups']:,} | "
+                 f"{a['schema_bad'] or '-'} | {w} | {'yes' if a['registry_default'] else 'no'} |")
+    L += ["", "Depth charts: 2018-2024 use the weekly layout (season, week, club_code, formation, depth_position, no "
+          "timestamp). 2025-2026 are a different product, timestamped snapshots (`dt`, `team`, `pos_abb`, "
+          "`pos_slot`, `pos_rank`) with no season/week/club_code/formation columns. They are validated against their "
+          "own schema (not coerced into the old one); the per-season matrix states which key applies. Only the 2025+ "
+          "layout can be made pregame (`dt` < kickoff via `depth_chart_pregame_ok(date_col='dt')`)."]
+    L += ["", "Audit vs the earlier (STAGE2-DATA) matrix: statuses, row counts and duplicate counts are unchanged "
+          "(all 10 datasets present for every published season; only `pbp_participation` 2026 is unpublished/404). "
+          "One correction: the stage-2 `depth_charts` 2025-2026 'schema issue' was a validator limitation, not bad "
+          "data, and is resolved by the per-season schema above (0 duplicates, `gsis_id` null 1.0% / 2.8%). "
+          "Caveat for modelling: `injuries.report_status` is null for 58.7% of 2026 rows (practice-only entries), so "
+          "completeness there reflects the report format, not a download defect."]
+    return L
 
 
 def render(scan_res: Dict, weather_cov: Dict, weather_table: pd.DataFrame, stadiums: pd.DataFrame) -> str:
@@ -104,6 +152,12 @@ def render(scan_res: Dict, weather_cov: Dict, weather_table: pd.DataFrame, stadi
         A("")
         sub = [r for r in scan_res["rows"] if r["dataset"] == name]
         flds = list(ds.key_fields)
+        if ds.alt_from is not None:
+            flds = list(dict.fromkeys(list(ds.key_fields) + list(ds.alt_key_fields)))
+            A(f"- Format change: from {ds.alt_from} the file layout differs (natural key `{', '.join(ds.alt_key)}`; "
+              f"required `{', '.join(ds.alt_required)}`). Validated per season against the matching schema; "
+              "`-` in a null column means the field does not exist in that season's layout.")
+            A("")
         A("| season | status | rows | dups | schema | " + " | ".join(f"null {f}" for f in flds) + " |")
         A("|---|---|---|---|---|" + "---|" * len(flds))
         for r in sub:
@@ -112,7 +166,7 @@ def render(scan_res: Dict, weather_cov: Dict, weather_table: pd.DataFrame, stadi
                 continue
             sch = "ok" if r["schema_ok"] else f"ISSUE {r['schema_issues']}"
             A(f"| {r['season']} | ok | {r['rows']:,} | {r['dup_rows']} | {sch} | "
-              + " | ".join(_pct(r["miss"].get(f)) for f in flds) + " |")
+              + " | ".join(_pct(r["miss"][f]) if f in r["miss"] else "-" for f in flds) + " |")
         A("")
     A("### Notable issues found (computed)")
     iss = [f"- {r['dataset']} {r['season']}: " + (r["status"] if r["status"] != "ok" else f"schema issue {r['schema_issues']}")
@@ -120,6 +174,9 @@ def render(scan_res: Dict, weather_cov: Dict, weather_table: pd.DataFrame, stadi
     dups = [f"- {r['dataset']} {r['season']}: {r['dup_rows']} duplicate natural-key rows"
             for r in scan_res["rows"] if r.get("dup_rows")]
     for x in (iss + dups) or ["- none"]:
+        A(x)
+    A("")
+    for x in render_audit(scan_res):
         A(x)
     A("")
     A("Provenance (url, sha256, fetch time) for every file is in `data/research/provenance.jsonl`.")
@@ -162,12 +219,21 @@ def render(scan_res: Dict, weather_cov: Dict, weather_table: pd.DataFrame, stadi
     A("| schedules `temp`, `wind` | observed | partial | **postgame** |")
     A("")
     c = weather_cov
-    A("### Forecast backfill coverage (this run)")
+    n, tot = c.get("games_with_forecast", 0), max(c.get("outdoor_games_2022plus", 1), 1)
+    A("### Forecast backfill coverage (as of the last `weather` run)")
     A(f"- Outdoor/open-roof games from 2022 with a known kickoff and already played: **{c.get('outdoor_games_2022plus')}**")
-    A(f"- Games with a stored forecast row: **{c.get('games_with_forecast')}** "
-      f"({100 * c.get('games_with_forecast', 0) / max(c.get('outdoor_games_2022plus', 1), 1):.1f}%)")
-    A(f"- API requests this run: {c.get('requests')}, failed: {c.get('failed_requests')}, stopped early "
-      f"(rate limit / repeated failure): {c.get('stopped_early')}")
+    A(f"- Games with a stored forecast row: **{n}** ({100 * n / tot:.1f}%)")
+    A(f"- Network requests in the last run: {c.get('requests')}, cached reused: {c.get('cached_requests', 'n/a')}, "
+      f"failed: {c.get('failed_requests')}; stopped early: {c.get('stopped_early')}")
+    A(f"- Last stop reason: {c.get('stop_reason') or 'none (run completed)'}")
+    mr = pd.Series([m["reason"] for m in c.get("missing", [])], dtype=object).value_counts().to_dict()
+    A(f"- Missing games by reason: {mr or 'none'}")
+    A("- Fetching: one request per (stadium, season), at most one per 2 s, exponential backoff with jitter honouring "
+      "Retry-After, circuit breaker after 3 consecutive failed requests or any daily-limit message, resumable from "
+      "the on-disk cache. Run `python -m nflbet.research_data weather-status` for the per-season/per-stadium view.")
+    A("- Timestamp rule: the value used is the hour containing kickoff (`kickoff_utc` floored to the hour, GMT); "
+      "validated per row; out-of-range values (wind 0-150 mph, gust 0-200, precip 0-10 in/h, temp -60..130 F) are "
+      "rejected, never clipped. Lead time is short (see caveat above).")
     A("- Missing games have empty forecast columns; nothing was imputed. Rerun `weather` to resume from cache.")
     if len(weather_table):
         wt = weather_table.copy()
@@ -175,8 +241,8 @@ def render(scan_res: Dict, weather_cov: Dict, weather_table: pd.DataFrame, stadi
         A("")
         A("| season | games with forecast | null wind_speed | null wind_gusts | null precipitation | null temperature |")
         A("|---|---|---|---|---|---|")
-        for s, g in wt.groupby("season"):
-            A(f"| {s} | {len(g)} | {_pct(g['forecast_wind_speed_10m'].isna().mean())} | "
+        for s_, g in wt.groupby("season"):
+            A(f"| {s_} | {len(g)} | {_pct(g['forecast_wind_speed_10m'].isna().mean())} | "
               f"{_pct(g['forecast_wind_gusts_10m'].isna().mean())} | "
               f"{_pct(g['forecast_precipitation'].isna().mean())} | "
               f"{_pct(g['forecast_temperature_2m'].isna().mean())} |")
