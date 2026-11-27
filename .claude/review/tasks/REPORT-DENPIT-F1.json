@@ -2,8 +2,19 @@
   "base": "6fc0bd629314a6c399ba67d17c3b2c55f1742e41",
   "branch": "reports/den-pit-20261127",
   "created": "2026-11-27T19:09:22Z",
-  "cycle": 0,
-  "findings": [],
+  "cycle": 1,
+  "findings": [
+    {
+      "correction": "Change to 15 of 24.",
+      "explanation": "'175+ yards in 16 of 24' does not reproduce; data give 15 (174-yard game just under).",
+      "id": "F2",
+      "location": "docs/pregame/2026-11-27_DEN-at-PIT_pregame.md:21",
+      "raised_cycle": 0,
+      "severity": "low",
+      "status": "open",
+      "verification": "(passing_yards>=175).sum() == 15"
+    }
+  ],
   "handoffs": [
     {
       "at": "2026-11-27T19:09:22Z",
@@ -12,12 +23,50 @@
       "head": "6fc0bd629314a6c399ba67d17c3b2c55f1742e41",
       "text": "## Requirements addressed\nF1 fixed.\n## Changed files\ndocs/pregame/2026-11-27_DEN-at-PIT_pregame.md (one figure)\n## Commands\nsed edit\n## Results\nLine 20 now reads 0.88 INT/g (21 in 24 games).\n## Known issues\nNone new.\n## Finding responses\nF1: fixed to 0.88 (21/24).\n",
       "worktree_diff_sha": "e948f270273002e5"
+    },
+    {
+      "at": "2026-11-27T19:10:03Z",
+      "cycle": 1,
+      "diffstat": ".claude/review/log.jsonl                      |  3 ++\n .claude/review/tasks/REPORT-DENPIT-F1.json    | 64 +++++++++++++++++++++++++++\n docs/pregame/2026-11-27_DEN-at-PIT_pregame.md |  2 +-\n review_requests/REPORT-DENPIT-F1.md           | 59 ++++++++++++++++++++++++\n 4 files changed, 127 insertions(+), 1 deletion(-)",
+      "head": "e86e51ebd6f46df23c53df6efe9f4e76d3e40f16",
+      "text": "## Requirements addressed\nF2 fixed.\n## Changed files\ndocs/pregame/2026-11-27_DEN-at-PIT_pregame.md\n## Commands\nsed edit\n## Results\n175+ yards now 15 of 24.\n## Known issues\nNone.\n## Finding responses\nF2: fixed to 15 of 24.\n",
+      "worktree_diff_sha": "ea244465ae5a9093"
     }
   ],
   "hook_blocks": {},
   "id": "REPORT-DENPIT-F1",
   "requirements": "User request (verbatim):\n\nRun a comprehensive pregame betting analysis for Denver Broncos @ Pittsburgh Steelers on November 27, 2026, at 3 PM ET.\nPrioritize this analysis ahead of pending development tasks because kickoff is approaching.\n1. Verify all current information\n* Confirm starting quarterbacks, official inactives, injuries and depth charts.\n* Aaron Rodgers has been released, and Mason Rudolph is starting.\n* Verify current offensive line availability and defensive injuries.\n* Check weather, precipitation, wind and field conditions.\n* Verify data timestamps and market freshness.\n2. Account for the quarterback change\nConduct a separate analysis of Mason Rudolph's historical performances as a starter.\nInvestigate passing efficiency, attempts, completion percentage, yards per attempt, sacks, interceptions, mobility, receiver target distribution, running back targets and offensive scoring.\nDo not treat Rodgers-era offensive production as directly transferable to Rudolph.\nQuantify uncertainty from the quarterback transition. Do not assign arbitrary numerical penalties or bonuses based on locker-room controversy.\nEvaluate conservative, neutral and aggressive offensive scenarios separately as research.\n3. Run the frozen r7 production model\n* Preserve all existing qualification gates.\n* Report champion and challenger predictions.\n* Identify qualifying, blocked and unqualified selections.\n* Explain every major block.\n* Do not override any gate based on analyst opinion.\n* Do not use the failed simulator or unvalidated research models for production probabilities.\n4. Conduct independent matchup research\nAnalyze both teams' offensive and defensive performance, including:\n* Recent form and strength of opponents.\n* Passing and rushing defense.\n* Pressure, sacks and offensive line matchups.\n* Receiver and cornerback matchups.\n* Expected rushing and passing volume.\n* Red-zone efficiency.\n* Expected pace and game script.\n* Injuries and personnel changes.\nSeparate verified statistics from analyst assumptions.\n5. Evaluate available markets\nEvaluate moneyline, spread, game total, team totals, passing yards, rushing yards, receiving yards, receptions and touchdowns.\nPrioritize investigating Denver's offense and Pittsburgh's defensive matchups, but do not automatically exclude all Pittsburgh offensive markets.\nFor each eligible selection, provide:\n* Exact sportsbook line and odds.\n* Model probability.\n* Market-implied probability.\n* Break-even probability.\n* Market fair probability when available.\n* Expected value when defensibly calculable.\n* Historical model reliability.\n* Data freshness.\n* Quarterback-change sensitivity.\n* Qualification status.\n6. Final output\nProvide up to five qualifying individual selections, ranked by evidence quality and robustness.\nIf fewer than five qualify, show fewer. If none qualify, explicitly report NO BET.\nInclude a separate research-only watchlist and explain why those selections cannot be qualified.\nCompare the quantitative model with independent football analysis without allowing subjective opinions to override production gates.\nKeep same-game parlays disabled.\nPublish the complete pregame report to GitHub so ChatGPT can independently retrieve and review it.\nFinancial restrictions: $0 additional spending. Do not consume MoneyLine or Odds API credits without my separate explicit authorization. Use available cached data and verified free sources, or ask me for current FanDuel screenshots if necessary. Do not place any wagers.\n\n\nCoordinator note: this follow-up covers only the correction of REPORT-DENPIT finding F1 (Rudolph INT/g 0.92 -> 0.88), made after that task passed.\n",
-  "reviews": [],
+  "reviews": [
+    {
+      "at": "2026-11-27T19:10:03Z",
+      "commands_run": [
+        "git diff",
+        "pandas recompute 175+/225+ counts"
+      ],
+      "cycle": 0,
+      "evidence_checked": [
+        "git diff 1f147fb 6fc0bd6",
+        "stats recompute"
+      ],
+      "findings": [
+        {
+          "correction": "Change to 15 of 24.",
+          "explanation": "'175+ yards in 16 of 24' does not reproduce; data give 15 (174-yard game just under).",
+          "id": "F2",
+          "location": "docs/pregame/2026-11-27_DEN-at-PIT_pregame.md:21",
+          "severity": "low",
+          "verification": "(passing_yards>=175).sum() == 15"
+        }
+      ],
+      "not_checked": [
+        "web facts",
+        "review state contents"
+      ],
+      "resolved": [],
+      "summary": "F1 fixed (0.88 reproduces); new low finding F2: 175+ yards count is 15 of 24, not 16. (F1 of REPORT-DENPIT verified fixed.)",
+      "verdict": "CHANGES REQUIRED"
+    }
+  ],
   "state": "awaiting_review",
   "title": "Apply REPORT-DENPIT F1 correction"
 }
