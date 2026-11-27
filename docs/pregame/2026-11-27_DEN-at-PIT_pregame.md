@@ -18,7 +18,7 @@ r7 prices player and game markets only from MoneyLine pulls. A pull for this gam
 
 ## 3. QB change: Mason Rudolph as a starter (free nflverse, games with 15+ attempts, 2019–2025)
 - **24 games** (PIT 2019–21, 2023, 2025; TEN 2024): 29.5 att/g, **64.3% completions, 6.76 YPA, 200 pass yds/g**, 1.25 pass TD/g, 0.88 INT/g (21 in 24 games).
-- At least 1 passing TD in 21 of 24 games. 175+ yards in 16 of 24, 225+ in 10 of 24.
+- At least 1 passing TD in 21 of 24 games. 175+ yards in 15 of 24, 225+ in 10 of 24.
 - Little mobility: rushing is mostly under 20 yards a game.
 - **Uncertainty:**
   - small sample, spread over 7 seasons, 2 teams and many coordinators;
