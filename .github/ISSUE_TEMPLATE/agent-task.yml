@@ -1,0 +1,51 @@
+name: Agent task
+description: A structured task for the local implementer / independent-reviewer queue (processed only when the owner starts it locally).
+title: "[agent] "
+labels: ["agent-task"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Nothing runs automatically. The owner opens Claude Code locally and says "process the agent queue".
+        Only issues opened by the repository owner are processed. Do not paste secrets.
+  - type: textarea
+    id: goal
+    attributes:
+      label: Goal
+      description: What should change and why, in plain words.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: Checkable statements; the independent reviewer verifies each one.
+      placeholder: "- [ ] ..."
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: Scope / files
+      description: Files or areas to touch, and anything explicitly out of scope.
+    validations:
+      required: true
+  - type: textarea
+    id: restrictions
+    attributes:
+      label: Restrictions
+      value: |
+        - Cost: $0. No paid API calls, no MoneyLine/Odds credits, no purchases.
+        - No production change: do not touch nflbet model code, config, frozen versions, the 12-pt gate, the lineup gate or role check, or market-gap alerts.
+        - No real bets; nothing is presented as validated. Zero recommendations is a valid result.
+        - No merging to main; no pushes by the agent; no secrets or large datasets committed.
+    validations:
+      required: true
+  - type: dropdown
+    id: priority
+    attributes:
+      label: Priority
+      options: [low, normal, high]
+      default: 1
+    validations:
+      required: true
