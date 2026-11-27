@@ -1,0 +1,14 @@
+{
+  "base": "1b96f557c0fba0d09eba4bd1f5a642de7e862258",
+  "branch": "research/sim-correction",
+  "created": "2026-11-27T18:20:35Z",
+  "cycle": 0,
+  "findings": [],
+  "handoffs": [],
+  "hook_blocks": {},
+  "id": "SIM-FIX",
+  "requirements": "MASTER AUTHORIZATION (user request, verbatim excerpt; this task = section 8)\n\n## 8. Correct the football simulation lab\nThe Stage 5 simulator failed its player-stat realism checks.\nInvestigate the underlying causes before introducing additional complexity.\nAddress:\n- QB passing-yard overestimation.\n- RB rushing-yard overestimation.\n- Early exits and backup substitutions.\n- Player availability uncertainty.\n- Down-and-distance decisions.\n- Overtime.\n- Possession transitions.\n- Player opportunity allocation.\n- Realistic score-margin variance.\n- Extreme low-output games.\n- Consistency between team and player statistics.\nDo not apply arbitrary correction factors solely to match historical averages.\nUse historical data to estimate simulator parameters and validate them against appropriate baselines.\nPre-register realism acceptance criteria.\nThe simulator must reproduce realistic distributions, not merely average statistics.\nDo not use the simulator for production probabilities or parlay pricing while its realism checks remain unsuccessful.\n\n## 1 (excerpt). Additional spending authorization is $0.00. Use free historical data and free computing resources.\n## 10 (excerpt). The frozen r7 production model remains protected. Do not promote failed research methods or the unvalidated simulator, enable production same-game parlays, or present research opinions as validated edges. Production model changes that alter predictive behavior require a separate evidence-based promotion proposal and my explicit approval.\n## 11 (excerpt). Add tests for every substantive change (regression, data integrity, leakage prevention, statistical evaluation, production isolation). Passing software tests do not establish predictive accuracy. Never fabricate test results, review findings or statistical improvements.\n## 3 (excerpt). Do not repeatedly retry statistically unsuccessful methods merely to obtain a favorable result. Document negative findings and move on.\n",
+  "reviews": [],
+  "state": "implementing",
+  "title": "Simulator root-cause analysis and correction (realism)"
+}
