@@ -3,7 +3,28 @@
   "branch": "research/prospective",
   "created": "2026-11-27T18:11:49Z",
   "cycle": 0,
-  "findings": [],
+  "findings": [
+    {
+      "correction": "Load per season before 2027.",
+      "explanation": "Settlement loads actuals only for the first season in a batch.",
+      "id": "F1",
+      "location": "nflbet/research_prospective/settle.py load_actuals(seasons[0])",
+      "raised_cycle": 0,
+      "severity": "low",
+      "status": "open",
+      "verification": "two-season settle test"
+    },
+    {
+      "correction": "Note git commit timestamps as anchor in the plan.",
+      "explanation": "Self-contained chain; a full recomputed rewrite would verify; external anchor is git history; created_at is machine clock.",
+      "id": "F2",
+      "location": "research/prospective/predictions.jsonl",
+      "raised_cycle": 0,
+      "severity": "low",
+      "status": "open",
+      "verification": "documentation"
+    }
+  ],
   "handoffs": [
     {
       "at": "2026-11-27T18:19:41Z",
@@ -17,7 +38,53 @@
   "hook_blocks": {},
   "id": "PROSPECTIVE-1",
   "requirements": "MASTER AUTHORIZATION (user request, verbatim excerpt; this task = section 9, under sections 1, 10, 11)\n\n## 9. Establish prospective validation infrastructure\nHistorical evaluation periods have already been exposed through repeated research.\nEstablish a prospective research dataset beginning with games from November 27, 2026 onward where genuinely timestamped pregame information is available.\nRecord:\n- Prediction creation timestamp.\n- Model version and configuration.\n- Available pregame information.\n- Predicted outcome distributions.\n- Prediction uncertainty.\n- Available market snapshots obtained without additional spending.\n- Qualification and blocking decisions.\n- Actual outcomes after settlement.\n- Data freshness and completeness.\nMake original prediction records immutable or auditable.\nNever retroactively alter a prediction after observing its outcome.\nEstablish evaluation schedules and minimum sample-size requirements before examining results.\nDo not treat individual winning or losing wagers as evidence of model superiority.\n\n## 1 (excerpt). Additional spending authorization is $0.00. Do not consume existing paid odds API credits without separate authorization. Use free historical data and free computing resources.\n## 10 (excerpt). The frozen r7 production model remains protected. Do not weaken qualification gates, override blocked selections, enable production same-game parlays, promote failed research methods or the unvalidated simulator, or present research opinions as validated edges. Keep paper trading enabled.\n## 11 (excerpt). Add tests: regression, data integrity, leakage prevention, statistical evaluation, failure recovery, production isolation. Passing software tests do not establish predictive accuracy. Never fabricate results.\n",
-  "reviews": [],
-  "state": "awaiting_review",
+  "reviews": [
+    {
+      "at": "2026-11-27T18:23:12Z",
+      "commands_run": [
+        "verify OK",
+        "created_at<kickoff script: 0 late",
+        "pytest: 511 passed",
+        "power.py reproduces table",
+        "grep paid APIs: none"
+      ],
+      "cycle": 0,
+      "evidence_checked": [
+        "prospective_plan.md",
+        "research_prospective modules",
+        "predictions.jsonl and manifests",
+        "games.csv kickoffs",
+        "git log/diff cd64b0f"
+      ],
+      "findings": [
+        {
+          "correction": "Load per season before 2027.",
+          "explanation": "Settlement loads actuals only for the first season in a batch.",
+          "id": "F1",
+          "location": "nflbet/research_prospective/settle.py load_actuals(seasons[0])",
+          "severity": "low",
+          "verification": "two-season settle test"
+        },
+        {
+          "correction": "Note git commit timestamps as anchor in the plan.",
+          "explanation": "Self-contained chain; a full recomputed rewrite would verify; external anchor is git history; created_at is machine clock.",
+          "id": "F2",
+          "location": "research/prospective/predictions.jsonl",
+          "severity": "low",
+          "verification": "documentation"
+        }
+      ],
+      "not_checked": [
+        "predict not re-run",
+        "historical SEs not re-derived",
+        "stage3/4 internals",
+        "evaluation script not yet written"
+      ],
+      "resolved": [],
+      "summary": "Chain verifies (315 predictions); all created_at strictly before recomputed kickoffs; plan committed before predictions; power table reproduces; settle append-only; isolation and $0 compliance; 511 passed.",
+      "verdict": "PASS"
+    }
+  ],
+  "state": "passed",
   "title": "Prospective, append-only, hash-chained research prediction log from 2026-11-27"
 }
