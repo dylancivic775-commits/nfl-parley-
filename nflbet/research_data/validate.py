@@ -9,12 +9,13 @@ from pandas.api import types as pt
 from .manifest import Dataset
 
 
-def validate_schema(df: pd.DataFrame, ds: Dataset) -> Dict:
+def validate_schema(df: pd.DataFrame, ds: Dataset, season=None) -> Dict:
     """Return {missing_columns, bad_dtypes, ok}. kind: str|num|any. 'num' accepts numeric dtype or strings that
     fully parse as numbers (csv gz readers sometimes yield object)."""
-    missing = [c for c in ds.required if c not in df.columns]
+    required = ds.required_for(season)
+    missing = [c for c in required if c not in df.columns]
     bad = {}
-    for c, kind in ds.required.items():
+    for c, kind in required.items():
         if c in missing or kind == "any":
             continue
         s = df[c]
