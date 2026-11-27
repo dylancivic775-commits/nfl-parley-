@@ -22,6 +22,23 @@ class Dataset:
     required: Dict[str, str] = field(default_factory=dict)   # column -> kind: str|num|any
     key_fields: Tuple[str, ...] = ()   # fields whose missingness is reported
     pregame: str = ""             # short note for the availability matrix
+    # Format change: from ``alt_from`` season on, the file has a different layout (e.g. depth_charts 2025+).
+    alt_from: Optional[int] = None
+    alt_key: Tuple[str, ...] = ()
+    alt_required: Dict[str, str] = field(default_factory=dict)
+    alt_key_fields: Tuple[str, ...] = ()
+
+    def _alt(self, season) -> bool:
+        return self.alt_from is not None and season is not None and season >= self.alt_from
+
+    def key_for(self, season=None) -> Tuple[str, ...]:
+        return self.alt_key if self._alt(season) else self.key
+
+    def required_for(self, season=None) -> Dict[str, str]:
+        return self.alt_required if self._alt(season) else self.required
+
+    def key_fields_for(self, season=None) -> Tuple[str, ...]:
+        return self.alt_key_fields if self._alt(season) else self.key_fields
 
     def url_for(self, season: Optional[int] = None) -> str:
         return self.url.format(season=season)
@@ -55,7 +72,15 @@ MANIFEST: Dict[str, Dataset] = {d.name: d for d in [
             key=("season", "week", "club_code", "gsis_id", "depth_position", "formation"),
             required={"season": "num", "club_code": "str", "gsis_id": "str"},
             key_fields=("gsis_id", "depth_team", "depth_position"),
-            pregame="pregame only if dated before kickoff (dt column); schema differs 2025+"),
+            pregame="2018-2024: weekly chart, no timestamp (pregame status unverifiable). 2025+: timestamped "
+                    "snapshots (dt), pregame only if dt < kickoff",
+            # 2025+ is genuinely a different product: ESPN-style depth snapshots (dt, team, pos_abb, pos_slot,
+            # pos_rank), with no season/week/club_code/formation columns. Validated against its own schema.
+            alt_from=2025,
+            alt_key=("dt", "team", "pos_abb", "pos_slot", "pos_rank", "gsis_id"),
+            alt_required={"dt": "str", "team": "str", "player_name": "str", "gsis_id": "str", "pos_abb": "str",
+                          "pos_slot": "num", "pos_rank": "num"},
+            alt_key_fields=("gsis_id", "dt", "pos_abb")),
     Dataset("snap_counts", f"{BASE}/snap_counts/snap_counts_{{season}}.csv",
             key=("game_id", "pfr_player_id"),
             required={"game_id": "str", "pfr_player_id": "str", "offense_snaps": "num", "season": "num",

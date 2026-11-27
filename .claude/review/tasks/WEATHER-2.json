@@ -1,0 +1,52 @@
+{
+  "base": "e26ddd70d59eb88dc16fd72480c8520fff646378",
+  "branch": "research/weather-backfill",
+  "created": "2026-11-27T18:13:42Z",
+  "cycle": 0,
+  "findings": [],
+  "handoffs": [
+    {
+      "at": "2026-11-27T18:19:51Z",
+      "cycle": 0,
+      "diffstat": ".claude/review/log.jsonl             |   1 +\n .claude/review/tasks/WEATHER-2.json  |  14 ++\n docs/research/data_availability.md   |  61 +++++--\n nflbet/research_data/__main__.py     |  19 +-\n nflbet/research_data/availability.py |  88 ++++++++--\n nflbet/research_data/fetch.py        | 183 ++++++++++++++++++++\n nflbet/research_data/manifest.py     |  27 ++-\n nflbet/research_data/registry.py     |   9 +-\n nflbet/research_data/validate.py     |   7 +-\n nflbet/research_data/weather.py      | 315 ++++++++++++++++++++++++++-------\n review_requests/WEATHER-2.md         |  23 +++\n tests/test_weather_fetch.py          | 325 +++++++++++++++++++++++++++++++++++\n 12 files changed, 971 insertions(+), 101 deletions(-)",
+      "head": "cd5070dce0f413f2ecf84c63c29a0ae6a12f9e8a",
+      "text": "## Requirements addressed\n1. Fetching discipline (nflbet/research_data/fetch.py, weather.py): TokenBucket (default 1 req / 2 s = 30/min, capacity 1); backoff_delay (exponential, equal jitter, cap 120 s) with Retry-After as a floor; CircuitBreaker (3 consecutive failed requests, immediate on a daily-limit message, or Retry-After > 300 s) that stops cleanly and records stop_reason in coverage json and a `weather_run` provenance record; per-request cache keyed by URL (stadium lat/lon + date range) with provenance (redacted URL, time, status, sha256, attempts, http_status, stadium_id, season, start/end); resume = cached successes reused (even after the breaker opens), failures retried. Only the historical-forecast API is used; archive-api is never requested.\n2. Timestamps: table now records kickoff_utc and forecast_hour_utc; validate_weather_table asserts hour == kickoff floored to the hour, rejects null/out-of-range (wind 0-150, gust 0-200, precip 0-10 in/h, temp -60..130 F), duplicate ids, missing columns; payload must be GMT (utc_offset_seconds==0) with an hourly block. Short lead time documented in weather.py docstring and data_availability.md.\n3. Leakage: registry keeps forecast_* pregame; actual_/observed_/obs_/era5_/archive_/reanalysis_ prefixes are postgame; new identifier/timestamp columns registered pregame. Tests prove observed fields cannot pass assert_pregame_features.\n4. `python -m nflbet.research_data weather-status [--json]`: coverage by season and stadium, missing games with reasons, last run and last stop reason. data_availability.md weather section updated with real numbers.\n5. Backfill run for real: PAUSED. Final coverage 226/892 outdoor games (25.3%): 2022 54/198, 2023 49/199, 2024 43/187, 2025 48/193, 2026 32/115. Open-Meteo answered HTTP 429 \"Daily API request limit exceeded. Please try again tomorrow.\" on the first new request; the breaker tripped at once (no retries) and the run stopped. Not retried further to avoid hammering. Resume in a later session with `python -m nflbet.research_data weather`.\n6. nflverse audit: 10 datasets scanned (season coverage, key-field null rates, duplicates, schema, registry pregame default); \"Audit summary\" added to the doc. Matrix confirmed unchanged except depth_charts. depth_charts 2025-26 is genuinely a different product (timestamped snapshots: dt, team, pos_abb, pos_slot, pos_rank; no season/week/club_code/formation). Manifest now has per-season alt schema/key (alt_from=2025); validation is per season, documented in the doc; 0 dups, gsis_id null 1.0%/2.8%. Previous \"schema issue\" for 2025-26 is gone. Only pbp_participation 2026 is missing (404).\n7. Tests: tests/test_weather_fetch.py (34 tests, mocked network, fake clock): limiter, backoff, Retry-After, breaker, daily limit, resume, provenance/redaction, timestamp, schema rejection, leakage, status.\n\n## Changed files\nnflbet/research_data/{fetch,weather,registry,manifest,validate,availability,__main__}.py; tests/test_weather_fetch.py (new); docs/research/data_availability.md (regenerated). Untracked data (data/research/*) updated but not committed. No production code, config, frozen versions or gates touched.\n\n## Commands\n- sh scripts/run_py.sh -m pytest -q -p no:cacheprovider : 476 passed, 0 failed\n- sh scripts/run_py.sh -m nflbet.research_data weather --min-interval 2 (x3): 1st had a bug (cached ranges skipped after breaker; fixed + test), then 226/892, stopped on daily_limit each time (1 network request per run, 3 requests total to Open-Meteo this session)\n- sh scripts/run_py.sh -m nflbet.research_data weather-status : output as above\n- sh scripts/run_py.sh -m nflbet.research_data availability : doc regenerated\n- sh scripts/run_py.sh -m nflquant.smoke : not applicable here (module nflquant does not exist in this repo; error ModuleNotFoundError)\n\n## Results\nCoverage 226/892 (25.3%), unchanged from before; no new data because of the daily limit. All 226 stored rows pass the new validation (no rejects). Missing: 657 not_attempted_run_stopped, 9 request_failed. No model or prediction improvement is claimed.\n\n## Known issues\n- Backfill incomplete (see above); needs another session after the daily limit resets. The limit may be shared by IP, not caused only by us.\n- Lead time of the historical-forecast API is short (stitched early model-run hours); values are pregame in timestamp terms but optimistic as a day-ahead proxy.\n- Station coordinates remain author-compiled (unchanged).\n- backoff base is tied to min-interval (2 x interval) so tests with sleep=0 do not wait.\n- Existing tests were not modified.\n",
+      "worktree_diff_sha": "526676e4283932b9"
+    }
+  ],
+  "hook_blocks": {},
+  "id": "WEATHER-2",
+  "requirements": "MASTER AUTHORIZATION (user request, verbatim excerpt; this task = section 6, under sections 1, 11)\n\n## 6. Complete free data infrastructure\nContinue the existing resumable weather backfill.\nThe previous report indicated that 226 of 892 outdoor games had weather data.\nImplement or improve:\n- Rate-limit-aware requests.\n- Persistent caching.\n- Retry backoff.\n- Resumable downloads.\n- Coverage monitoring.\n- Missing-data reporting.\n- Data provenance.\n- Timestamp validation.\n- Schema validation.\n- Leakage prevention.\nUse only legally accessible free sources.\nAudit the ten existing nflverse datasets and verify their historical coverage, completeness and availability before kickoff.\nDo not substitute postgame observations for pregame forecasts in predictive evaluations.\nIf a dataset cannot be obtained for free, document the limitation rather than purchasing it.\n\n## 1 (excerpt). Additional spending authorization is $0.00. Use free historical data and free computing resources. If a usage limit is reached, pause rather than incur additional charges.\n## 11 (excerpt). Add tests: regression, data integrity, leakage prevention, failure recovery. Never fabricate results.\n",
+  "reviews": [
+    {
+      "at": "2026-11-27T18:23:11Z",
+      "commands_run": [
+        "pytest: 476 passed",
+        "weather-status (text and json)",
+        "git status --ignored"
+      ],
+      "cycle": 0,
+      "evidence_checked": [
+        "WEATHER-2.json",
+        "git diff 571ce7e",
+        "fetch.py",
+        "weather.py",
+        "registry.py/manifest.py diffs",
+        "depth_charts headers",
+        "provenance secrets grep"
+      ],
+      "findings": [],
+      "not_checked": [
+        "live Open-Meteo behaviour",
+        "full test file line-by-line",
+        "other nine datasets beyond depth_charts",
+        "stadium coordinates"
+      ],
+      "resolved": [],
+      "summary": "Limiter/backoff/breaker/cache/resume implemented and tested; coverage 226/892 verified via weather-status; paused on Open-Meteo daily limit as required; timestamp+schema validation; observed weather blocked as pregame; depth_charts 2025+ format change genuine and documented; 476 passed; no data/production changes.",
+      "verdict": "PASS"
+    }
+  ],
+  "state": "passed",
+  "title": "Resumable rate-limit-aware weather backfill + nflverse dataset audit"
+}
