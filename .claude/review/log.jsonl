@@ -48,3 +48,11 @@
 {"at": "2026-11-27T18:51:42Z", "event": "start", "task": "STATUS-1127", "title": "Update central project status (final state 2026-11-27)"}
 {"at": "2026-11-27T18:55:11Z", "cycle": 0, "event": "handoff", "head": "f24473538e7449383da9fe4f1c35c8b6a21af79b", "task": "STATUS-1127"}
 {"at": "2026-11-27T18:56:29Z", "cycle": 0, "event": "review", "open_findings": [], "state": "passed", "task": "STATUS-1127", "verdict": "PASS"}
+{"at": "2026-11-27T19:08:05Z", "event": "start", "task": "REPORT-DENPIT", "title": "DEN@PIT pregame report (paper only)"}
+{"at": "2026-11-27T19:08:05Z", "cycle": 0, "event": "handoff", "head": "79e40173e85a86294f58d0c3cbedcee66291e7f2", "task": "REPORT-DENPIT"}
+{"at": "2026-11-27T19:09:06Z", "cycle": 0, "event": "review", "open_findings": ["F1"], "state": "passed", "task": "REPORT-DENPIT", "verdict": "PASS"}
+{"at": "2026-11-27T19:09:22Z", "event": "start", "task": "REPORT-DENPIT-F1", "title": "Apply REPORT-DENPIT F1 correction"}
+{"at": "2026-11-27T19:09:22Z", "cycle": 0, "event": "handoff", "head": "6fc0bd629314a6c399ba67d17c3b2c55f1742e41", "task": "REPORT-DENPIT-F1"}
+{"at": "2026-11-27T19:10:03Z", "cycle": 1, "event": "review", "open_findings": ["F2"], "state": "changes_required", "task": "REPORT-DENPIT-F1", "verdict": "CHANGES REQUIRED"}
+{"at": "2026-11-27T19:10:03Z", "cycle": 1, "event": "handoff", "head": "e86e51ebd6f46df23c53df6efe9f4e76d3e40f16", "task": "REPORT-DENPIT-F1"}
+{"at": "2026-11-27T19:10:35Z", "cycle": 1, "event": "review", "open_findings": [], "state": "passed", "task": "REPORT-DENPIT-F1", "verdict": "PASS"}
