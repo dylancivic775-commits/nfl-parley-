@@ -101,8 +101,8 @@ Earlier: stage3 `17cae41`, stage4 `e7ed9a1`, stage5 `11cc149`.
 | SGP-TRACK-1 | Separate research track for game-script alt-line parlays | passed | PASS | 1 | 0 | no |
 | STAGE1-LOG | Log integrity: exclude unverified/live wagers from pregame aggregates | passed | PASS | 0 | 0 | no |
 | STAGE2-DATA | Research data infrastructure + availability matrix + market-data survey | passed | PASS | 0 | 0 | no |
-| STATUS-1127 | Update central project status (final state 2026-11-27) | implementing | - | 0 | 0 | no |
+| STATUS-1127 | Update central project status (final state 2026-11-27) | passed | PASS | 0 | 0 | no |
 | WEATHER-2 | Resumable rate-limit-aware weather backfill + nflverse dataset audit | passed | PASS | 0 | 0 | no |
 
-Result files in `results/tasks/`: 1. Counts by state: implementing=1, passed=13
+Result files in `results/tasks/`: 1. Counts by state: passed=14
 <!-- GENERATED:END -->

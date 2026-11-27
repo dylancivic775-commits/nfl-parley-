@@ -4,11 +4,49 @@
   "created": "2026-11-27T18:51:42Z",
   "cycle": 0,
   "findings": [],
-  "handoffs": [],
+  "handoffs": [
+    {
+      "at": "2026-11-27T18:55:11Z",
+      "cycle": 0,
+      "diffstat": ".claude/review/log.jsonl              |  1 +\n .claude/review/tasks/STATUS-1127.json | 14 ++++++\n docs/PROJECT_STATUS.md                | 90 ++++++++++++++++++++++++++---------\n review_requests/STATUS-1127.facts.md  | 17 +++++++\n review_requests/STATUS-1127.md        | 19 ++++++++\n 5 files changed, 119 insertions(+), 22 deletions(-)",
+      "head": "f24473538e7449383da9fe4f1c35c8b6a21af79b",
+      "text": "## Requirements addressed\nAll 12 headings in section 12 are covered in the MANUAL block of docs/PROJECT_STATUS.md (production version; research branches and commits; open and completed tasks; independent review status; test results; data coverage; research acceptance decisions; failed experiments; remaining blockers; financial restrictions; agent workflow status; next authorized tasks), using only the coordinator facts file. Generated block regenerated.\n## Changed files\ndocs/PROJECT_STATUS.md (docs only).\n## Commands\n- sh scripts/run_py.sh -m pytest -q -p no:cacheprovider\n- python3 -c \"import sys;sys.path.insert(0,'scripts');import agent_queue as q;q.cmd_status()\"\n- git add / git commit\n## Results\n- pytest: 494 passed, 1 warning (before the docs edit; docs-only change).\n- status regenerated: \"wrote docs/PROJECT_STATUS.md\"; generated table unchanged.\n## Known issues\n- Commits for research/prospective and research/sim-correction were not in the facts, so shown as \"-\".\n- \"Open: none in queue\" is my reading of the generated table (all 13 passed), not a fact from the facts file.\n- research/integration 594 passed is copied from the facts, not re-run.\n- First status attempt hung on a stray stdin-reading cat in my own command; nothing was changed by it.\n",
+      "worktree_diff_sha": "662631201d4cf150"
+    }
+  ],
   "hook_blocks": {},
   "id": "STATUS-1127",
   "requirements": "MASTER AUTHORIZATION (user request, verbatim excerpt; this task = section 12)\n\n## 12. Central project status and reporting\nCreate or update a central project status document that ChatGPT and Claude can both reference through GitHub.\nIt should contain:\n- Current production version.\n- Research branches and commits.\n- Open and completed tasks.\n- Independent review status.\n- Test results.\n- Data coverage.\n- Research acceptance decisions.\n- Failed experiments.\n- Remaining blockers.\n- Financial restrictions.\n- Agent workflow status.\n- Next authorized tasks.\nKeep this document current as work progresses.\nPublish concise summaries rather than requiring me to manually transfer entire development transcripts.\n",
-  "reviews": [],
-  "state": "implementing",
+  "reviews": [
+    {
+      "at": "2026-11-27T18:56:29Z",
+      "commands_run": [
+        "git diff --stat",
+        "git branch --contains for 9 SHAs",
+        "merge-base --is-ancestor",
+        "pytest: 494 passed"
+      ],
+      "cycle": 0,
+      "evidence_checked": [
+        "STATUS-1127.md",
+        "STATUS-1127.facts.md",
+        "docs/PROJECT_STATUS.md",
+        "git diff 13f54e6",
+        "frozen_versions.json",
+        "branch/ancestry checks"
+      ],
+      "findings": [],
+      "not_checked": [
+        "PR numbers via GitHub API",
+        "594 count on research/integration",
+        "research task records not on this branch",
+        "numeric values copied from facts"
+      ],
+      "resolved": [],
+      "summary": "MANUAL section covers all 12 headings; claims match facts file; SHAs verified against git (merges are ancestors of origin/main; research commits on origin branches); no overclaims or secrets; docs only; 494 passed.",
+      "verdict": "PASS"
+    }
+  ],
+  "state": "passed",
   "title": "Update central project status (final state 2026-11-27)"
 }
