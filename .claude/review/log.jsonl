@@ -25,3 +25,4 @@
 {"at": "2026-11-27T16:29:41Z", "event": "start", "task": "STAGE1-LOG", "title": "Log integrity: exclude unverified/live wagers from pregame aggregates"}
 {"at": "2026-11-27T16:31:21Z", "cycle": 0, "event": "handoff", "head": "18d5f048c85a5c781a34984beb8697587e551d95", "task": "STAGE1-LOG"}
 {"at": "2026-11-27T16:32:45Z", "cycle": 0, "event": "review", "open_findings": [], "state": "passed", "task": "STAGE1-LOG", "verdict": "PASS"}
+{"at": "2026-11-27T16:32:47Z", "event": "start", "task": "STAGE2-DATA", "title": "Research data infrastructure + availability matrix + market-data survey"}

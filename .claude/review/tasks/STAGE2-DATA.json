@@ -1,0 +1,14 @@
+{
+  "base": "914f7b9b2b0b2b389f05cdf749ae2b914ddc4c49",
+  "branch": "research/stage2-data-infra",
+  "created": "2026-11-27T16:32:47Z",
+  "cycle": 0,
+  "findings": [],
+  "handoffs": [],
+  "hook_blocks": {},
+  "id": "STAGE2-DATA",
+  "requirements": "NEXT DEVELOPMENT PHASE (user request, verbatim excerpt; this task = items 2 and 6, plus 7/8 constraints)\n\n2. Build comprehensive historical data infrastructure\nResearch, acquire and validate legally accessible free datasets, prioritizing nflverse.\nTarget historical coverage from 2018 through the latest available 2026 games.\nInvestigate availability of: Play-by-play data. Weekly player statistics. Rosters and depth charts. Snap counts. Injury reports. Participation data. Player identifiers. Passing, rushing and receiving opportunities. Red-zone and goal-line opportunities. Stadium characteristics. Historical weather observations and forecasts. Historical betting lines and prop prices.\nDo not assume every dataset is available for every season.\nCreate a data availability matrix showing coverage, missingness, source, update frequency, licensing restrictions and whether each field was available before kickoff.\nImplement reproducible ingestion, caching, schema validation, deduplication, freshness checks and leakage prevention.\nDo not spend paid API credits without authorization.\n\n6. Investigate historical market data\nIdentify legitimate free and paid sources of timestamped historical NFL player prop prices.\nReport: Historical coverage. Available sportsbooks. Market types. Opening and closing prices. Alternate-line availability. Pricing and access limitations. Whether the data supports leakage-free historical evaluation.\nDo not purchase anything.\nWithout historical market prices, distinguish predictive accuracy from betting profitability. Do not claim validated positive EV or profitability without supporting evidence.\n\n7. Validation requirements: chronological walk-forward, baselines, uncertainty intervals, untouched holdouts; report sample sizes and power; avoid repeatedly tuning against the previously evaluated 2025\u201326 holdout; document prior exposure and establish new evaluation procedures; report negative findings carefully.\n8. Development workflow: separate research branches; independently reviewable stages; preserve frozen production versions; maintain all production gates; preserve Streamlit compatibility; keep paper trading enabled; keep production SGPs disabled; no subjective analyst overrides; no merge without explicit authorization; no paid API credits; do not fabricate results.\n",
+  "reviews": [],
+  "state": "implementing",
+  "title": "Research data infrastructure + availability matrix + market-data survey"
+}
