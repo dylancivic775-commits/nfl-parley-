@@ -53,3 +53,4 @@
 {"at": "2026-11-30T06:12:06Z", "cycle": 1, "event": "review", "open_findings": ["F1", "F2"], "state": "changes_required", "task": "REPORT-CARTB", "verdict": "CHANGES REQUIRED"}
 {"at": "2026-11-30T06:12:43Z", "cycle": 1, "event": "handoff", "head": "2a08084baf828a377dc0678e95c22278a553c413", "task": "REPORT-CARTB"}
 {"at": "2026-11-30T06:13:19Z", "cycle": 1, "event": "review", "open_findings": [], "state": "passed", "task": "REPORT-CARTB", "verdict": "PASS"}
+{"at": "2026-11-30T14:23:11Z", "event": "start", "task": "RESEARCH-CARTB-R2", "title": "CAR@TB research corrections: prior-only roles, temporal uncertainty, in-game states, nested validation, baselines, Otton role (research only)"}

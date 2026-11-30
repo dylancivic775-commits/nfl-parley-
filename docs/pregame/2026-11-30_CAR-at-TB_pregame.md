@@ -1,5 +1,7 @@
 # Panthers @ Buccaneers, Monday Night Football, 2026-11-30: pregame research report
 
+> **Superseded in part:** see `2026-11-30_CAR-at-TB_corrections.md`. After methodology corrections, Otton Under 24.5 is ~52% (below break-even); recommendation is no bet.
+
 **Status:** research only. Opinion, no proven edge. No wagers placed, no paid data or API credits used, no production model,
 config or frozen version changed. Same-game parlays stay disabled. Prices are from FanDuel screenshots supplied by the owner
 (12:55 PM ET, 11/29); they will have moved.
