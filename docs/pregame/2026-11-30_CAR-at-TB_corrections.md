@@ -5,8 +5,10 @@ gate or frozen-version change. Same-game parlays stay disabled. This supersedes 
 `docs/pregame/2026-11-30_CAR-at-TB_pregame.md`.
 
 ## Bottom line
-- **No bet on Cade Otton Under 24.5.** After the corrections, the validated model puts it at **52.2%**, below the 53.1%
-  break-even at −113. Across reasonable alternative models it ranges from 46.4% to 58.4%. The earlier 72.6% came from a
+- **No bet on Cade Otton Under 24.5.** After the corrections, the workload model with an in-sample lean correction (not
+  validated out of sample) puts it at **52.2%**, below the 53.1% break-even at −113. The correction's own 95% CI
+  (−6.5 to −0.6 points, applied to the uncorrected 55.8%) implies roughly 49–55% (0.558−0.065=0.493; 0.558−0.006=0.552).
+  The plausible alternative models range from 46.4% to 58.4%. The earlier 72.6% came from a
   recency baseline that does not validate better than a season average, plus a missing 0-target game.
 - **No other bet is newly supported.** No prop edge is demonstrated. There are no historical prop prices, so no comparison
   with the market is possible. Same-game parlays remain unsupported.
@@ -20,7 +22,7 @@ gate or frozen-version change. Same-game parlays stay disabled. This supersedes 
 | 1. Prior-only (pregame) role assignment, plus the corrected log with week 8 = 0 yards | 72.8% | **No** (+0.2) |
 | 4. Nested selection of opponent adjustment: K chosen on 2024 is 0 for receiving yards | included above | Small |
 | 5. Baseline chosen by validation: workload (targets × shrunk yards/target) beats recency for receiving yards | **55.8%** | **Yes** (−17) |
-| 5b. Correction for the model's measured lean toward the Under on TE1 receiving yards | **52.2%** | **Yes** (−3.6) |
+| 5b. Workload model with an in-sample lean correction (TE1 receiving yards; not validated out of sample; CI-implied range about 49–55%) | **52.2%** | **Yes** (−3.6) |
 | 6. Workload with targets projected from historical persistence of share drops | 46.4% | Alternative |
 | Season-average baseline (simple baseline) | 58.4% | Alternative |
 | 3. Genuine halftime states (from play-by-play) | 51.3–59.6% across states | Moderate |
@@ -30,7 +32,9 @@ gate or frozen-version change. Same-game parlays stay disabled. This supersedes 
   of that team-season. Baselines use only earlier games (≥4).
 - **Marginal calibration re-run** (pool = all seasons before the test season):
   - **2025:** 60–90% band obs − pred = −0.7 pts (95% CI −2.7 to +1.2), n=5,054.
-  - **2026 (never used for any selection):** −1.2 pts (−4.1 to +1.7), n=2,537. Calibration still holds.
+  - **2026:** −1.2 pts (−4.1 to +1.7), n=2,537. Calibration still holds. 2026 was not used to select the opponent
+    adjustment K (selected on 2024 alone), but it was used in the choice of the workload baseline and in the TE1 lean
+    correction (see sections 5 and limitations), so it is not a clean holdout for those.
 - **Joint re-run (3 prop-pair types):**
   - **2025:** joint minus independence Brier −0.00035 (95% CI −0.00105 to +0.00043), 203 games.
   - **2026:** −0.00031 (−0.0012 to +0.0006), 101 games.
@@ -43,7 +47,7 @@ gate or frozen-version change. Same-game parlays stay disabled. This supersedes 
 | Original: resample the 10 logs at random, then apply recency weights | 43–84% | Destroys chronology; also double-counts baseline error, which is already inside the historical ratios |
 | Moving-block bootstrap (blocks of 3 keep local order) | 37–95% | Preserves recent-run structure; shows how unstable a recency baseline is on 10 games |
 | Pool-only bootstrap on the validated workload model | 53–59% | Sampling error of the historical pool only; the ratios were built from prior-only baselines, so workload-forecast error is already in them |
-| Model choice (season / recency / workload / persistence) | 46–73% | The dominant uncertainty |
+| Model choice (season / recency / workload / persistence) | 46–73% | The dominant uncertainty. 73% is the rejected recency baseline; the plausible range is 46–58% |
 | Empirical calibration error, TE1 workload model, P(Under) 0.50–0.70, 2024–26 | −3.5 pts (95% CI −6.5 to −0.6) | The model over-predicts Unders for TE1s; applied as a correction |
 
 ## 3. Genuine in-game score states (halftime margin from 2018–2025 play-by-play)
@@ -53,6 +57,9 @@ gate or frozen-version change. Same-game parlays stay disabled. This supersedes 
 | Within 6 | 49% | 55.1% |
 | CAR leads by 1+ | 39% | 53.3% |
 | CAR leads by 7+ | 20% | 51.3% |
+
+The states overlap ("CAR leads by 7+" is inside "CAR leads by 1+", and "within 6" includes games where CAR leads by 1–6),
+so the weights sum to more than 100%. Each probability is conditional on its own state and is shown uncorrected.
 
 The old "TB_lead7" label was a final-margin filter and has been replaced by these halftime states. After the TE1 lean
 correction (−3.5), every state except "TB leads by 7+" falls below break-even.
@@ -83,6 +90,9 @@ The original report's K=0.5 for receiving yards does not survive nested selectio
 
 - **Market probabilities:** no free historical prop prices exist, so the model cannot be compared with the market for props.
   For game lines, the analog model did not beat the market (earlier holdout).
+- **Selection caveat:** the workload baseline was chosen using 2024–26 results, including 2026. On 2026 alone its
+  advantage is not significant (−0.00334, 95% CI −0.00702 to +0.00016). The shrinkage constants (30 prior targets at
+  7.5 yards per target) were fixed in advance and not tuned.
 - **Takeaways:** recency weighting is no better than a season average; heavier recency is worse; game-script weighting adds
   nothing; workload projections are the best tested baseline for receiving yards.
 
@@ -117,11 +127,16 @@ The original report's K=0.5 for receiving yards does not survive nested selectio
 ## Remaining limitations
 - **Missing zero-stat games:** nflverse weekly stats omit player-games with no stats. About 10% of WR/TE games with ≥50%
   snaps in 2024–25 have no stats row (an upper bound, because name-matching noise is included). The pool and validation
-  carry this bias; it was corrected only for Otton's own log.
+  carry this bias; it was corrected only for Otton's own log. The direction of the net bias is ambiguous and
+  unquantified: missing zero outcomes in the historical pool push predictions toward Overs, while missing zeros in prior
+  games inflate baselines and push toward Unders.
 - **No historical prop prices,** so no test of profitability or of model-versus-market accuracy.
 - 2024 and 2025 were viewed in earlier research. 2026 is the cleanest holdout but small (~100 games).
-- The TE1 lean correction is estimated from 2024–26 and applied to the same family (n=2,045 events). Its 95% CI is
-  −0.6 to −6.5 points.
+- The TE1 lean correction is estimated from 2024–26 (including 2026) and applied to the same family (n=2,045 events),
+  so it is in-sample. Its 95% CI is −0.6 to −6.5 points, implying about 49–55% for Otton. The choice of the workload
+  baseline also used 2024–26 data; only the opponent-adjustment K was selected on 2024 alone.
+- In `nested.py` / `nested_report.py` the league-mean opponent ratio is shifted by row rather than by week, a tiny
+  same-week look-ahead. It does not affect the K selection.
 - No 2026 route-participation data, so Otton's role is inferred from snaps and targets.
 - Weather and final inactives are unverified; Jalen McMillan's status matters for TB targets.
 
