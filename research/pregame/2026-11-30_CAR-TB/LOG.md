@@ -1,0 +1,12 @@
+# CAR @ TB MNF 2026-11-30 research log
+- [x] Matchup verified: games.csv 2026_12_CAR_TB, Mon 20:15 ET, TB home, grass, outdoors. FD: TB -3 (-120)/CAR +3 (+100), ML TB -178/CAR +150, total 43.5 O-115/U-105 (screenshots 12:55 PM 11/29).
+- [ ] team metrics (pbp) - [ ] injuries/weather - [ ] players - [ ] analog/game model - [ ] props - [ ] backtest - [ ] adversarial - [ ] report
+- [x] Team metrics (pbp through wk10; wk11 missing in pbp): TB D #1 EPA/play (-0.164), pass D #2, rush D #3; TB O #28 (pass #30). CAR O #11, CAR D #15 but RZ TD% allowed #31, sack rate #32 (lowest).
+- [x] TB QB split: Mayfield wks partial w7 (11 att) & w8 (3 att) -> FD "last5 avg 142" is misleading; full Mayfield games avg 209.
+- [x] Injuries (official Sat): CAR OUT LB Okereke, OLB P.Jones; T.McMillan cleared; Young full (foot). TB OUT S Winfield, CB Morrison, CB Hayes; Jalen McMillan Q (limited). Sources: panthers.com, yahoo, yardbarker.
+- [!] Weather: open-meteo blocked by proxy; no dated forecast found. Must re-check before kickoff.
+- [x] Prop method walk-forward 2025: calibrated (0.6-0.9 band obs-pred 0.0, 95% +-2.5pt; 15k events). Game script adds ~nothing to Brier.
+- [x] Opponent adj test 2025: K=0.5 best for pass/rec yds; K=0.25 receptions; rushing best K=0 (full credit worst). Applied.
+- [x] Priced 50 FD lines (props_priced_oppadj.csv). Largest model-vs-market gaps: Otton U24.5, Coker U44.5, Waller O28.5, Egbuka U38.5, McMillan 5+ rec. None survive 5th-pct bound.
+- [ ] joint validation
+- [x] Joint validation 2025 (3 pair types, ~420 games): joint Brier == independence; pair-level bias +-5pt. Joint NOT validated -> no SGP approval.
