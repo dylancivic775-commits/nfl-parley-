@@ -23,3 +23,6 @@ Needs the local `data/` (symlink or folder) with `data/raw` and `data/research/r
 - `coverage.py`: coverage document generator.
 
 Docs: `docs/v2/AUDIT.md`, `docs/v2/DATA_COVERAGE.md`.
+
+## Evaluation caveat (baselines)
+Outcomes are conditional on the player having played. That matches FanDuel prop settlement, where props on a player who does not play are void, so it is the correct target for prop pricing. However, role rank is computed among players who played that week (a same-week availability look-ahead in pool construction), so this is not a fully pregame-available evaluation. did_not_play rows are never scored (void). `results/baselines.md` includes a sensitivity with roles assigned from the full team-week roster.

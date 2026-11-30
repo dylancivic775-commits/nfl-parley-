@@ -91,3 +91,18 @@ def test_build_pool_includes_zero_stat_games_and_excludes_dnp():
     rows.append(dict(gsis_id="p", game_id="g8", week=8, team="AAA", season=2024, position="WR", status="played_with_stats", targets=6.0, receptions=3.0, receiving_yards=48.0))
     pool = F.build_pool(pd.DataFrame(rows).reindex(columns=list(df.columns))); w1 = pool[pool.role == "WR1"].set_index("week")
     assert w1.loc[8, "b_season_receiving_yards"] == pytest.approx(48.0 * 5 / 6)   # zero game included, DNP excluded
+
+
+def test_roster_rank_counts_dnp_holder_as_slot_change():
+    rows = _team([(1, 9), (2, 8), (3, 7)], "A") + _team([(1, 2), (2, 2), (3, 2)], "B")
+    for r in rows: r["status"] = "played_with_stats"
+    rows.append(dict(gsis_id="A", game_id="g4A", week=4, team="AAA", season=2024, position="WR", status="did_not_play", targets=np.nan))
+    rows.append(dict(gsis_id="B", game_id="g4B", week=4, team="AAA", season=2024, position="WR", status="played_with_stats", targets=3.0))
+    df = pd.DataFrame(rows)
+    for c in D.STATC:
+        if c not in df: df[c] = np.nan
+    played = F.role_slots(df, False); roster = F.role_slots(df, True)
+    w1p = played[(played.role == "WR1") & (played.week == 4)].gsis_id.iloc[0]
+    w1r = roster[(roster.role == "WR1") & (roster.week == 4)]
+    assert w1r.gsis_id.iloc[0] == "A" and w1r.status.iloc[0] == "did_not_play"   # roster holder DNP -> void, not scored
+    assert w1p == "B"   # played-only ranking has only B in week 4

@@ -58,14 +58,47 @@ def role_rank(df, pos, key, ties="first"):
     return x
 
 
-def build_pool(A, include_statuses=PLAYED):
+def role_slots(A, roster_rank=False):
+    """(season, week, team, role) -> gsis_id of the role holder.  Default: rank among players who PLAYED that week (prototype
+    behaviour; same-week availability look-ahead).  roster_rank=True: rank by prior cumulative workload among ALL rows for the
+    team-week (played, did_not_play and unknown; unknown/DNP contribute 0 workload), so the holder may turn out not to play."""
+    out = []
+    for role, (pos, key, rank, stats) in ROLES.items():
+        x = A if roster_rank else A[A.status.isin(PLAYED)]
+        x = x[x.position == pos].copy()
+        x[key] = x[key].fillna(0)
+        x = role_rank(x, pos, key)
+        y = x[x.rk == rank][["season", "week", "team", "gsis_id", "status"]].assign(role=role)
+        out.append(y)
+    return pd.concat(out, ignore_index=True)
+
+
+def role_slot_changes(A):
+    """Sensitivity: how many role slots change when roles are assigned from the full team-week roster instead of players who played."""
+    a = role_slots(A, False); b = role_slots(A, True)
+    m = a.merge(b, on=["season", "week", "team", "role"], how="outer", suffixes=("_played", "_roster"))
+    m["same"] = m.gsis_id_played == m.gsis_id_roster
+    res = {}
+    for role, g in m.groupby("role"):
+        res[role] = {"slots": int(len(g)), "changed": int((~g.same).sum()), "roster_holder_did_not_play": int((~g.status_roster.isin(PLAYED) & g.status_roster.notna()).sum())}
+    res["all"] = {k: int(sum(v[k] for v in res.values())) for k in ("slots", "changed", "roster_holder_did_not_play")}
+    return res
+
+
+def build_pool(A, include_statuses=PLAYED, roster_rank=False):
     """Role rows with prior-only baselines (rec84/rec70/season/last3 per stat, workload for receiving_yards) and
     outcome ratios r_<m>_<stat> = actual / baseline (baseline above FLOOR).  A = corrected player-game table.
     Zero-stat games are included both in the baselines and as outcomes."""
     st = A[A.status.isin(include_statuses)].copy()
     out = []
     for role, (pos, key, rank, stats) in ROLES.items():
-        x = role_rank(st, pos, key)
+        if roster_rank:
+            # rank among every listed row (DNP/unknown contribute 0 workload); only holders who PLAYED become outcomes (DNP props are void)
+            xa = A[A.position == pos].copy(); xa[key] = xa[key].fillna(0)
+            xa = role_rank(xa, pos, key)
+            x = xa[xa.status.isin(include_statuses)]
+        else:
+            x = role_rank(st, pos, key)
         y = x[x.rk == rank].copy()
         if y.empty:
             continue

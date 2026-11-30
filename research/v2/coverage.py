@@ -89,7 +89,7 @@ def build(A, quality_json=None):
           "- did_not_play from depth charts means only 'listed and did not play' (inactive/healthy scratch/unused backup), not necessarily injured.",
           "- Snap-count players are mapped to gsis_id via pfr_id (players.csv); name+team is the fallback; unmapped skill rows are listed in `quality.json` build_meta.",
           "- participation `route`, formation and pressure fields have limited coverage (table above); FTN charting only from 2022.",
-          "- Role rank in `features.py` ranks among players who played that week (matching the scratch prototype); this uses knowledge of who played, a mild availability lookahead. A roster-based pregame rank is not built yet.",
+          "- Role rank in `features.py` ranks among players who played that week (matching the scratch prototype); this uses knowledge of who played, a mild availability lookahead. A roster-based ranking sensitivity (all listed rows incl. did_not_play) is reported in `research/v2/results/baselines.md`; outcomes are conditional on having played (void-if-DNP settlement) and did_not_play rows are never scored.",
           "- Injury statuses are joined by (season, week, gsis_id); report_status is blank for many listed players (practice-only entries).", ""]
     return "\n".join(L)
 
