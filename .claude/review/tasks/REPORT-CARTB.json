@@ -1,0 +1,132 @@
+{
+  "base": "b194496cd4e09c9044212ec89d37fc2e9e0c2a3f",
+  "branch": "reports/car-tb-20261130",
+  "created": "2026-11-30T06:07:20Z",
+  "cycle": 1,
+  "findings": [
+    {
+      "correction": "Add interval, 5th-pct EV and 3/9 record beside headline; reword to 'passes scenario and shrinkage tests but fails bootstrap lower bound'; show +37% only with its interval.",
+      "explanation": "'Only selection that passes every test' and +37% EV contradict bootstrap 90% interval 0.44-0.86 (ev_p90lo -0.163), LOG 'None survive 5th-pct bound', and raw under record 3/9 (season mean 24.3, median 26; 72.6% driven by recency baseline 17.9).",
+      "id": "F1",
+      "location": "docs/pregame/2026-11-30_CAR-at-TB_pregame.md s1, s7-8",
+      "raised_cycle": 0,
+      "resolved_at": "2026-11-30T06:13:19Z",
+      "resolved_cycle": 1,
+      "severity": "medium",
+      "status": "resolved",
+      "verification": "grep Otton in report shows interval, 3/9 and bootstrap failure; 'passes every test' removed/qualified."
+    },
+    {
+      "correction": "Add sentence on K tuned on 2025 (not independent holdout), the 260 cap and the filter.",
+      "explanation": "Opponent-adjustment K tuned on 2025 and calibration reported on 2025; .head(260) cap per role-stat and 0.03-0.97 filter undisclosed.",
+      "id": "F2",
+      "location": "docs/pregame/2026-11-30_CAR-at-TB_pregame.md s10",
+      "raised_cycle": 0,
+      "resolved_at": "2026-11-30T06:13:19Z",
+      "resolved_cycle": 1,
+      "severity": "low",
+      "status": "resolved",
+      "verification": "s10 caveats mention all three."
+    }
+  ],
+  "handoffs": [
+    {
+      "at": "2026-11-30T06:10:01Z",
+      "cycle": 0,
+      "diffstat": ".claude/review/log.jsonl                           |   1 +\n docs/pregame/2026-11-30_CAR-at-TB_pregame.md       | 157 +++++++++++++++++++++\n research/pregame/2026-11-30_CAR-TB/LOG.md          |  12 ++\n research/pregame/2026-11-30_CAR-TB/README.md       |  22 +++\n research/pregame/2026-11-30_CAR-TB/game.json       |  18 +++\n research/pregame/2026-11-30_CAR-TB/implied.py      |   8 ++\n research/pregame/2026-11-30_CAR-TB/jointval.py     |  21 +++\n research/pregame/2026-11-30_CAR-TB/nfl_tam.py      |  17 +++\n research/pregame/2026-11-30_CAR-TB/nfl_val.py      |  56 ++++++++\n research/pregame/2026-11-30_CAR-TB/oppadj.py       |  36 +++++\n research/pregame/2026-11-30_CAR-TB/price.py        |  64 +++++++++\n research/pregame/2026-11-30_CAR-TB/price2.py       |  34 +++++\n research/pregame/2026-11-30_CAR-TB/propmodel.py    |  45 ++++++\n .../pregame/2026-11-30_CAR-TB/props_priced.csv     |  44 ++++++\n .../2026-11-30_CAR-TB/props_priced_oppadj.csv      |  51 +++++++\n research/pregame/2026-11-30_CAR-TB/stress.csv      |   8 ++\n research/pregame/2026-11-30_CAR-TB/stress.py       |  21 +++\n research/pregame/2026-11-30_CAR-TB/tam.py          |  44 ++++++\n research/pregame/2026-11-30_CAR-TB/team.py         |  42 ++++++\n .../pregame/2026-11-30_CAR-TB/validate_props.py    |  29 ++++\n 20 files changed, 730 insertions(+)",
+      "head": "137e004b18a8a2bd25bb940364d300170b00f75c",
+      "text": "## Requirements addressed\n- Report copied verbatim from the coordinator draft to docs/pregame/2026-11-30_CAR-at-TB_pregame.md (content not edited).\n- research/pregame/2026-11-30_CAR-TB/ holds team.py, propmodel.py, validate_props.py, oppadj.py, jointval.py, price.py, price2.py, stress.py, implied.py, LOG.md, deps tam.py, nfl_val.py, nfl_tam.py, small outputs props_priced_oppadj.csv, props_priced.csv, stress.csv, game.json, plus README.md (run order, research-only). No parquet files committed.\n- Hard-coded scratchpad sys.path and /home/user/nfl-parley-/data/raw paths replaced: sys.path uses the script dir; data path = <repo root>/data/raw computed from __file__ (nfl_val.py defines HERE/ROOT/DATA, propmodel imports DATA); scripts chdir to their own folder so relative file opens work.\n- Nothing outside docs/pregame/, the research folder and review state changed. No production code, config or frozen_versions touched. No network calls.\n\n## Changed files\ndocs/pregame/2026-11-30_CAR-at-TB_pregame.md; research/pregame/2026-11-30_CAR-TB/* (as above). Path edits only in nfl_val.py, nfl_tam.py, propmodel.py, team.py, price.py, price2.py, stress.py (one-line headers/path replacements).\n\n## Commands actually run\n- sh scripts/run_py.sh research/pregame/2026-11-30_CAR-TB/price2.py : first try failed (relative open of price.py before chdir), fixed with a chdir header; rerun rc=0 in ~3 s.\n- sh scripts/run_py.sh research/pregame/2026-11-30_CAR-TB/stress.py : rc=0.\n- sh scripts/run_py.sh -m pytest -q -p no:cacheprovider : see result below.\n- git add/commit.\n\n## Test and experiment results\n- Regenerated props_priced_oppadj.csv, stress.csv, props_priced.csv, game.json were byte-identical to the committed copies (diff empty), so bootstrap columns did not differ.\n- Key numbers reproduced: game block (TB win 0.601, TB pts 23.25, CAR 20.25, market no-vig TB ML 0.615); Otton U24.5 model 0.726, worst scenario 0.619 (season-average baseline); Waller O28.5 0.618; Coker U44.5 0.659; Egbuka U38.5 0.610; McMillan 5+ 0.585. All match the report.\n- pytest: 494 passed, 1 warning in 48.83s\n\n## Known failures, limitations and unverified claims\n- validate_props.py, oppadj.py, jointval.py were NOT rerun (skipped for time); their reported validation numbers are as supplied by the coordinator and unverified here. Running them would write parquet files into the research folder (not committed; __pycache__ is ignored).\n- I did not review the report's analytical content, only packaged it and re-ran pricing/stress.\n- No model improvement or validated edge is claimed.\n",
+      "worktree_diff_sha": "237aa61e2a918729"
+    },
+    {
+      "at": "2026-11-30T06:12:43Z",
+      "cycle": 1,
+      "diffstat": ".claude/review/log.jsonl                           |   3 +\n docs/pregame/2026-11-30_CAR-at-TB_pregame.md       | 166 +++++++++++++++++++++\n research/pregame/2026-11-30_CAR-TB/LOG.md          |  12 ++\n research/pregame/2026-11-30_CAR-TB/README.md       |  22 +++\n research/pregame/2026-11-30_CAR-TB/game.json       |  18 +++\n research/pregame/2026-11-30_CAR-TB/implied.py      |   8 +\n research/pregame/2026-11-30_CAR-TB/jointval.py     |  21 +++\n research/pregame/2026-11-30_CAR-TB/nfl_tam.py      |  17 +++\n research/pregame/2026-11-30_CAR-TB/nfl_val.py      |  56 +++++++\n research/pregame/2026-11-30_CAR-TB/oppadj.py       |  36 +++++\n research/pregame/2026-11-30_CAR-TB/price.py        |  64 ++++++++\n research/pregame/2026-11-30_CAR-TB/price2.py       |  34 +++++\n research/pregame/2026-11-30_CAR-TB/propmodel.py    |  45 ++++++\n .../pregame/2026-11-30_CAR-TB/props_priced.csv     |  44 ++++++\n .../2026-11-30_CAR-TB/props_priced_oppadj.csv      |  51 +++++++\n research/pregame/2026-11-30_CAR-TB/stress.csv      |   8 +\n research/pregame/2026-11-30_CAR-TB/stress.py       |  21 +++\n research/pregame/2026-11-30_CAR-TB/tam.py          |  44 ++++++\n research/pregame/2026-11-30_CAR-TB/team.py         |  42 ++++++\n .../pregame/2026-11-30_CAR-TB/validate_props.py    |  29 ++++\n 20 files changed, 741 insertions(+)",
+      "head": "2a08084baf828a377dc0678e95c22278a553c413",
+      "text": "## Requirements addressed\nCycle-1 corrections, report text only (docs/pregame/2026-11-30_CAR-at-TB_pregame.md); no analysis rerun, no code/data changes.\n\n## Changed files\ndocs/pregame/2026-11-30_CAR-at-TB_pregame.md (LOG.md already said \"None survive 5th-pct bound\", left unchanged).\n\n## Commands actually run\nPython text-replacement script (asserting each target string matched once), grep checks, git add/commit. Tests not rerun (docs-only change after the 494-pass run).\n\n## Test and experiment results\nNone new. Numbers added come from props_priced_oppadj.csv (p90, ev_p90lo, hits columns).\n\n## Known failures, limitations and unverified claims\nvalidate_props.py, oppadj.py, jointval.py still not rerun. The \"hit record\" column is the csv hits field, interpreted as games the listed side hit; Otton 3/9 per the reviewer.\n\n## Finding responses\n- F1: fixed. s1 now says Otton is the strongest price-gap only, with 72.6%/+37% shown beside the 44-86% interval, -16% 5th-pct EV and 3/9 record; wording \"passes the scenario and shrinkage tests but fails the bootstrap lower bound\"; \"no selection survives every test\"; no-bet case strong without a boost. s7-8 table gained interval, 5th-pct EV and record columns for all five candidates (Otton -16%, Waller -28%, Coker -33%, Egbuka -26%, McMillan -29%); \"Only selection that passes every test\" removed. Section 11 and 12 list the 3/9 record as a risk. Verify with grep \"every test\" and the s7-8 table.\n- F2: fixed. s10 caveats now state K was chosen on 2025 so 2025 is not an independent holdout for K, and that validate_props.py caps each role-stat at 260 random player-games (.head(260)) and drops events with p outside 0.03-0.97.\n",
+      "worktree_diff_sha": "ae5e2bf2b5d282b5"
+    }
+  ],
+  "hook_blocks": {},
+  "id": "REPORT-CARTB",
+  "requirements": "# REPORT-CARTB \u2014 user request (verbatim, 2026-11-29/30)\n\nAutonomous Overnight NFL Research Assignment\n\nConduct an extremely thorough, independent analysis of the Monday Night Football game on November 30, 2026, between the Carolina Panthers and Tampa Bay Buccaneers. Verify the matchup and kickoff time before beginning.\n\nYou are acting as a professional NFL statistical analyst, quantitative researcher, sports betting model developer, and independent risk analyst.\n\nObjective: Produce the most accurate, reliable, evidence-based pregame analysis possible by 8:00 AM Eastern Time. Prioritize accuracy and probability of success over potential payouts.\n\n[Phases 1-9 as written by the user: data collection; advanced matchup analysis (EPA, success rate, DVOA if available, efficiency, explosives, red zone, third down, pressure, coverage, blocking, pace); individual player analysis with floors/medians/ceilings and prediction intervals; predictive modeling using the existing repo model where appropriate, comparing market-based, empirical, opponent-adjusted, regression and Monte Carlo approaches, \"Do not treat simulation volume as evidence of model accuracy\"; sportsbook market analysis prioritizing FanDuel with estimated probability, implied, no-vig, fair odds, EV, minimum acceptable odds, uncertainty range, failure factors, \"Distinguish genuinely demonstrated predictive edges from promotional expected value\"; backtesting and validation with hit rates, sample sizes, Brier/calibration, profitability after vig, out-of-sample, sensitivity, no leakage/overfitting/cherry-picking, \"Do not claim a method is reliable if the available evidence is insufficient\"; independent adversarial review; scenario and stress testing (CAR early lead, TB early lead, low-scoring, high-scoring, absences, reduced workloads, weather, line changes); morning report with 14 sections: executive summary, expected score and range, team matchup, player projections, injury and weather, market comparison, most reliable candidates, independently supported +EV selections, markets to avoid, backtesting/validation results, uncertainties, invalidation conditions, pre-kickoff re-checks, sources and methodology.]\n\nRank candidates primarily by reliability and evidence quality, not payout.\nDo not force a betting recommendation. If no statistically credible edge exists, explicitly recommend no bet.\nDo not approve same-game parlays if the existing model lacks validated joint probability and correlation modeling.\n\nAutonomous Working Rules: continue meaningful research until exhausted or deadline; maintain checklist and progress log; save intermediate findings; challenge earlier conclusions; do not fabricate data or claim access to unavailable information; do not purchase data, spend paid API credits, or place wagers; do not modify production model parameters, merge branches, or weaken validation requirements; keep experimental findings separate from production-approved predictions; save the final report locally or in the designated research workspace so ChatGPT can independently review it through our shared GitHub workflow; document limitations.\n\n\"Your goal is not to justify making a bet. Your goal is to determine whether the evidence justifies one.\"\n\n## Coordinator scope for this task\nDeliverable: docs/pregame/2026-11-30_CAR-at-TB_pregame.md (draft supplied by the coordinator) plus the reproducible\nresearch scripts and small output CSVs under research/pregame/2026-11-30_CAR-TB/. Research only; no production code,\nconfig, frozen versions or gates touched.\n",
+  "reviews": [
+    {
+      "at": "2026-11-30T06:12:06Z",
+      "commands_run": [
+        "pytest: 494 passed",
+        "validate_props.py rc=0 matches s10"
+      ],
+      "cycle": 0,
+      "evidence_checked": [
+        "report",
+        "README/LOG",
+        "propmodel.py",
+        "validate_props.py",
+        "stress.py",
+        "price2.py",
+        "stress.csv",
+        "props_priced_oppadj.csv",
+        "stats_player_week_2026.csv",
+        "task json",
+        "git diff --stat"
+      ],
+      "findings": [
+        {
+          "correction": "Add interval, 5th-pct EV and 3/9 record beside headline; reword to 'passes scenario and shrinkage tests but fails bootstrap lower bound'; show +37% only with its interval.",
+          "explanation": "'Only selection that passes every test' and +37% EV contradict bootstrap 90% interval 0.44-0.86 (ev_p90lo -0.163), LOG 'None survive 5th-pct bound', and raw under record 3/9 (season mean 24.3, median 26; 72.6% driven by recency baseline 17.9).",
+          "id": "F1",
+          "location": "docs/pregame/2026-11-30_CAR-at-TB_pregame.md s1, s7-8",
+          "severity": "medium",
+          "verification": "grep Otton in report shows interval, 3/9 and bootstrap failure; 'passes every test' removed/qualified."
+        },
+        {
+          "correction": "Add sentence on K tuned on 2025 (not independent holdout), the 260 cap and the filter.",
+          "explanation": "Opponent-adjustment K tuned on 2025 and calibration reported on 2025; .head(260) cap per role-stat and 0.03-0.97 filter undisclosed.",
+          "id": "F2",
+          "location": "docs/pregame/2026-11-30_CAR-at-TB_pregame.md s10",
+          "severity": "low",
+          "verification": "s10 caveats mention all three."
+        }
+      ],
+      "not_checked": [
+        "oppadj.py",
+        "jointval.py",
+        "team.py",
+        "FD prices",
+        "news links"
+      ],
+      "resolved": [],
+      "summary": "Packaging sound, research only, pytest 494 passed, validate_props.py reproduces s10. Otton Under headline overstated vs bootstrap 90% interval (0.44-0.86, 5th-pct EV -16%) and raw 3/9 under record; K tuned on 2025 not disclosed.",
+      "verdict": "CHANGES REQUIRED"
+    },
+    {
+      "at": "2026-11-30T06:13:19Z",
+      "commands_run": [
+        "git log --oneline -5",
+        "git diff 137e004 2a08084 --stat",
+        "grep checks on report and CSV"
+      ],
+      "cycle": 1,
+      "evidence_checked": [
+        "task record",
+        "report lines 13-21, 93-100, 131-144",
+        "props_priced_oppadj.csv",
+        "git diff 137e004..2a08084 --stat"
+      ],
+      "findings": [],
+      "not_checked": [
+        "pytest not re-run (docs-only)",
+        "oppadj.py and jointval.py not re-run"
+      ],
+      "resolved": [
+        "F1",
+        "F2"
+      ],
+      "summary": "Cycle-1 correction docs-only (2a08084 vs 137e004). F1 and F2 fixed: Otton headline now shows 44-86% interval, -16% 5th-pct EV, 3/9 record, fails bootstrap bound; s10 discloses K tuned on 2025, 260 cap, 0.03-0.97 filter. No edge claimed.",
+      "verdict": "PASS"
+    }
+  ],
+  "state": "passed",
+  "title": "CAR@TB MNF 2026-11-30 pregame research report (research only)"
+}
