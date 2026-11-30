@@ -1,0 +1,336 @@
+{
+ "checks": [
+  {
+   "name": "unique (gsis_id, game_id)",
+   "passed": true,
+   "detail": "0 duplicates"
+  },
+  {
+   "name": "zero-filled rows have on-field/snap evidence",
+   "passed": true,
+   "detail": "0 zero-filled rows without evidence; 0 not all-zero"
+  },
+  {
+   "name": "did_not_play/unknown rows keep NaN stats",
+   "passed": true,
+   "detail": "0 rows with stats"
+  },
+  {
+   "name": "no played_zero_stats row contradicted by pbp targets",
+   "passed": true,
+   "detail": "0 contradictions"
+  },
+  {
+   "name": "receptions<=targets and completions<=attempts",
+   "passed": true,
+   "detail": "receptions>targets 0; completions>attempts 0"
+  },
+  {
+   "name": "game_id in games.csv, team in {home,away}, week/season agree",
+   "passed": true,
+   "detail": "missing game 0; team not in game 0; week/season mismatch 0"
+  },
+  {
+   "name": "no team plays two games in a week (games.csv)",
+   "passed": true,
+   "detail": "0 duplicates"
+  },
+  {
+   "name": "opponent present and differs from team",
+   "passed": true,
+   "detail": "0 bad rows"
+  },
+  {
+   "name": "stats vs pbp targets mismatch < 5% (and |diff|>1 < 1%)",
+   "passed": true,
+   "detail": "mismatch 0.0208, |diff|>1 0.0005, n=36737"
+  },
+  {
+   "name": "status counts per season (all seasons have played rows; statuses valid)",
+   "passed": true,
+   "detail": "{2018: {'played_with_stats': 5520, 'played_zero_stats': 772, 'did_not_play': 1783, 'unknown': 0}, 2019: {'played_with_stats': 5530, 'played_zero_stats': 705, 'did_not_play': 1929, 'unknown': 0}, 2020: {'played_with_stats': 5670, 'played_zero_stats': 847, 'did_not_play': 1870, 'unknown': 0}, 2021: {'played_with_stats': 5987, 'played_zero_stats': 904, 'did_not_play': 1903, 'unknown': 0}, 2022: {'played_with_stats': 5918, 'played_zero_stats': 896, 'did_not_play': 1851, 'unknown': 0}, 2023: {'played_with_stats': 5906, 'played_zero_stats': 945, 'did_not_play': 1680, 'unknown': 0}, 2024: {'played_with_stats': 5947, 'played_zero_stats': 889, 'did_not_play': 1675, 'unknown': 0}, 2025: {'played_with_stats': 6112, 'played_zero_stats': 775, 'did_not_play': 437, 'unknown': 0}, 2026: {'played_with_stats': 3806, 'played_zero_stats': 442, 'did_not_play': 207, 'unknown': 41}}"
+  }
+ ],
+ "status_counts": {
+  "2018": {
+   "played_with_stats": 5520,
+   "played_zero_stats": 772,
+   "did_not_play": 1783,
+   "unknown": 0
+  },
+  "2019": {
+   "played_with_stats": 5530,
+   "played_zero_stats": 705,
+   "did_not_play": 1929,
+   "unknown": 0
+  },
+  "2020": {
+   "played_with_stats": 5670,
+   "played_zero_stats": 847,
+   "did_not_play": 1870,
+   "unknown": 0
+  },
+  "2021": {
+   "played_with_stats": 5987,
+   "played_zero_stats": 904,
+   "did_not_play": 1903,
+   "unknown": 0
+  },
+  "2022": {
+   "played_with_stats": 5918,
+   "played_zero_stats": 896,
+   "did_not_play": 1851,
+   "unknown": 0
+  },
+  "2023": {
+   "played_with_stats": 5906,
+   "played_zero_stats": 945,
+   "did_not_play": 1680,
+   "unknown": 0
+  },
+  "2024": {
+   "played_with_stats": 5947,
+   "played_zero_stats": 889,
+   "did_not_play": 1675,
+   "unknown": 0
+  },
+  "2025": {
+   "played_with_stats": 6112,
+   "played_zero_stats": 775,
+   "did_not_play": 437,
+   "unknown": 0
+  },
+  "2026": {
+   "played_with_stats": 3806,
+   "played_zero_stats": 442,
+   "did_not_play": 207,
+   "unknown": 41
+  }
+ },
+ "target_mismatch": {
+  "n": 36737,
+  "mismatch_rate": 0.020769251708087213,
+  "gt1_rate": 0.0005444102675776465,
+  "pbp_minus_stats_total": 704.0,
+  "stats_gt_pbp_rows": 15,
+  "reception_mismatch_rate": 0.00038108718730435253,
+  "by_season": {
+   "2018": {
+    "n": 4095,
+    "mismatch_rate": 0.0217,
+    "gt1_rate": 0.0002,
+    "reception_mismatch_rate": 0.0
+   },
+   "2019": {
+    "n": 4077,
+    "mismatch_rate": 0.0196,
+    "gt1_rate": 0.0,
+    "reception_mismatch_rate": 0.0
+   },
+   "2020": {
+    "n": 4214,
+    "mismatch_rate": 0.0209,
+    "gt1_rate": 0.0,
+    "reception_mismatch_rate": 0.0
+   },
+   "2021": {
+    "n": 4397,
+    "mismatch_rate": 0.023,
+    "gt1_rate": 0.0007,
+    "reception_mismatch_rate": 0.0
+   },
+   "2022": {
+    "n": 4344,
+    "mismatch_rate": 0.0186,
+    "gt1_rate": 0.0007,
+    "reception_mismatch_rate": 0.0
+   },
+   "2023": {
+    "n": 4378,
+    "mismatch_rate": 0.0167,
+    "gt1_rate": 0.0,
+    "reception_mismatch_rate": 0.0
+   },
+   "2024": {
+    "n": 4248,
+    "mismatch_rate": 0.0212,
+    "gt1_rate": 0.0,
+    "reception_mismatch_rate": 0.0
+   },
+   "2025": {
+    "n": 4301,
+    "mismatch_rate": 0.0205,
+    "gt1_rate": 0.0005,
+    "reception_mismatch_rate": 0.0
+   },
+   "2026": {
+    "n": 2683,
+    "mismatch_rate": 0.0272,
+    "gt1_rate": 0.0041,
+    "reception_mismatch_rate": 0.0052
+   }
+  }
+ },
+ "diagnostics": {
+  "stats_rows_zero_snaps_with_snap_coverage": {
+   "2018": 188,
+   "2019": 194,
+   "2020": 196,
+   "2021": 197,
+   "2022": 198,
+   "2023": 178,
+   "2024": 207,
+   "2025": 277,
+   "2026": 169
+  },
+  "stats_rows_zero_onfield_with_participation_coverage": {
+   "2018": 214,
+   "2019": 220,
+   "2020": 220,
+   "2021": 229,
+   "2022": 215,
+   "2023": 194,
+   "2024": 248,
+   "2025": 326
+  },
+  "zero_stat_rows_recovered": {
+   "2018": 772,
+   "2019": 705,
+   "2020": 847,
+   "2021": 904,
+   "2022": 896,
+   "2023": 945,
+   "2024": 889,
+   "2025": 775,
+   "2026": 442
+  }
+ },
+ "build_meta": [
+  {
+   "season": 2018,
+   "stats_raw_teams_unresolved": [],
+   "stats_alias_rows": 549,
+   "stats_rows_no_game": 0,
+   "stats_dup_rows_dropped": 0,
+   "weekly_depth_chart": true,
+   "snap_skill_rows": 6101,
+   "snap_mapped_by_pfr": 6101,
+   "snap_unmapped_skill_rows": 0,
+   "pbp_receivers": 4128,
+   "pbp_receivers_missing_from_table_skill": 0,
+   "pbp_receivers_missing_from_table_other_pos": 33
+  },
+  {
+   "season": 2019,
+   "stats_raw_teams_unresolved": [],
+   "stats_alias_rows": 529,
+   "stats_rows_no_game": 0,
+   "stats_dup_rows_dropped": 0,
+   "weekly_depth_chart": true,
+   "snap_skill_rows": 6032,
+   "snap_mapped_by_pfr": 6021,
+   "snap_unmapped_skill_rows": 0,
+   "pbp_receivers": 4100,
+   "pbp_receivers_missing_from_table_skill": 0,
+   "pbp_receivers_missing_from_table_other_pos": 23
+  },
+  {
+   "season": 2020,
+   "stats_raw_teams_unresolved": [],
+   "stats_alias_rows": 0,
+   "stats_rows_no_game": 0,
+   "stats_dup_rows_dropped": 0,
+   "weekly_depth_chart": true,
+   "snap_skill_rows": 6314,
+   "snap_mapped_by_pfr": 6306,
+   "snap_unmapped_skill_rows": 1,
+   "pbp_receivers": 4228,
+   "pbp_receivers_missing_from_table_skill": 0,
+   "pbp_receivers_missing_from_table_other_pos": 14
+  },
+  {
+   "season": 2021,
+   "stats_raw_teams_unresolved": [],
+   "stats_alias_rows": 0,
+   "stats_rows_no_game": 0,
+   "stats_dup_rows_dropped": 0,
+   "weekly_depth_chart": true,
+   "snap_skill_rows": 6688,
+   "snap_mapped_by_pfr": 6680,
+   "snap_unmapped_skill_rows": 0,
+   "pbp_receivers": 4415,
+   "pbp_receivers_missing_from_table_skill": 0,
+   "pbp_receivers_missing_from_table_other_pos": 18
+  },
+  {
+   "season": 2022,
+   "stats_raw_teams_unresolved": [],
+   "stats_alias_rows": 0,
+   "stats_rows_no_game": 0,
+   "stats_dup_rows_dropped": 0,
+   "weekly_depth_chart": true,
+   "snap_skill_rows": 6609,
+   "snap_mapped_by_pfr": 6608,
+   "snap_unmapped_skill_rows": 0,
+   "pbp_receivers": 4353,
+   "pbp_receivers_missing_from_table_skill": 0,
+   "pbp_receivers_missing_from_table_other_pos": 9
+  },
+  {
+   "season": 2023,
+   "stats_raw_teams_unresolved": [],
+   "stats_alias_rows": 0,
+   "stats_rows_no_game": 0,
+   "stats_dup_rows_dropped": 0,
+   "weekly_depth_chart": true,
+   "snap_skill_rows": 6677,
+   "snap_mapped_by_pfr": 6665,
+   "snap_unmapped_skill_rows": 12,
+   "pbp_receivers": 4387,
+   "pbp_receivers_missing_from_table_skill": 0,
+   "pbp_receivers_missing_from_table_other_pos": 9
+  },
+  {
+   "season": 2024,
+   "stats_raw_teams_unresolved": [],
+   "stats_alias_rows": 0,
+   "stats_rows_no_game": 0,
+   "stats_dup_rows_dropped": 0,
+   "weekly_depth_chart": true,
+   "snap_skill_rows": 6630,
+   "snap_mapped_by_pfr": 6616,
+   "snap_unmapped_skill_rows": 3,
+   "pbp_receivers": 4263,
+   "pbp_receivers_missing_from_table_skill": 0,
+   "pbp_receivers_missing_from_table_other_pos": 15
+  },
+  {
+   "season": 2025,
+   "stats_raw_teams_unresolved": [],
+   "stats_alias_rows": 0,
+   "stats_rows_no_game": 0,
+   "stats_dup_rows_dropped": 0,
+   "weekly_depth_chart": false,
+   "snap_skill_rows": 6610,
+   "snap_mapped_by_pfr": 6597,
+   "snap_unmapped_skill_rows": 4,
+   "pbp_receivers": 4320,
+   "pbp_receivers_missing_from_table_skill": 0,
+   "pbp_receivers_missing_from_table_other_pos": 19
+  },
+  {
+   "season": 2026,
+   "stats_raw_teams_unresolved": [],
+   "stats_alias_rows": 0,
+   "stats_rows_no_game": 0,
+   "stats_dup_rows_dropped": 0,
+   "weekly_depth_chart": false,
+   "snap_skill_rows": 3650,
+   "snap_mapped_by_pfr": 3639,
+   "snap_unmapped_skill_rows": 1,
+   "pbp_receivers": 2680,
+   "pbp_receivers_missing_from_table_skill": 0,
+   "pbp_receivers_missing_from_table_other_pos": 12
+  }
+ ]
+}

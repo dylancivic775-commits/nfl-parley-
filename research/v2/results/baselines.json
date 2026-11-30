@@ -1,0 +1,2927 @@
+{
+ "config": {
+  "caveat": "Outcomes are conditional on the player having played. That matches FanDuel prop settlement, where props on a player who does not play are void, so it is the correct target for prop pricing. However, role rank is computed among players who played that week (a same-week availability look-ahead in pool construction), so this is not a fully pregame-available evaluation. did_not_play rows are never scored (void).",
+  "test_seasons": [
+   2024,
+   2025,
+   2026
+  ],
+  "bandwidths": [
+   2.5,
+   5.0
+  ],
+  "n_boot": 1000,
+  "diff_sign": "method minus season Brier; negative = better than season average"
+ },
+ "per_season": {
+  "2024": {
+   "all_role_stats": {
+    "season": {
+     "n_events": 16267,
+     "n_games": 208,
+     "n_players": 244,
+     "brier": 0.21696,
+     "logloss": 0.62381,
+     "mean_pred": 0.4712,
+     "base_rate": 0.5142,
+     "diff_vs_season": null
+    },
+    "rec84": {
+     "n_events": 16267,
+     "n_games": 208,
+     "n_players": 244,
+     "brier": 0.21554,
+     "logloss": 0.62081,
+     "mean_pred": 0.4775,
+     "base_rate": 0.5142,
+     "diff_vs_season": {
+      "n_events": 16723,
+      "game_clustered": {
+       "diff": -0.001282,
+       "ci95": [
+        -0.003172,
+        0.000607
+       ],
+       "n_clusters": 208
+      },
+      "player_clustered": {
+       "diff": -0.001282,
+       "ci95": [
+        -0.003268,
+        0.000529
+       ],
+       "n_clusters": 244
+      }
+     }
+    },
+    "rec70": {
+     "n_events": 16267,
+     "n_games": 208,
+     "n_players": 244,
+     "brier": 0.2192,
+     "logloss": 0.63219,
+     "mean_pred": 0.4779,
+     "base_rate": 0.5142,
+     "diff_vs_season": {
+      "n_events": 16723,
+      "game_clustered": {
+       "diff": 0.002566,
+       "ci95": [
+        -0.000669,
+        0.00591
+       ],
+       "n_clusters": 208
+      },
+      "player_clustered": {
+       "diff": 0.002566,
+       "ci95": [
+        -0.000627,
+        0.005445
+       ],
+       "n_clusters": 244
+      }
+     }
+    },
+    "last3": {
+     "n_events": 16267,
+     "n_games": 208,
+     "n_players": 244,
+     "brier": 0.23052,
+     "logloss": 0.68564,
+     "mean_pred": 0.4724,
+     "base_rate": 0.5142,
+     "diff_vs_season": {
+      "n_events": 16723,
+      "game_clustered": {
+       "diff": 0.014027,
+       "ci95": [
+        0.00909,
+        0.019108
+       ],
+       "n_clusters": 208
+      },
+      "player_clustered": {
+       "diff": 0.014027,
+       "ci95": [
+        0.009103,
+        0.018326
+       ],
+       "n_clusters": 244
+      }
+     }
+    },
+    "rec84_noscript": {
+     "n_events": 16267,
+     "n_games": 208,
+     "n_players": 244,
+     "brier": 0.21458,
+     "logloss": 0.6185,
+     "mean_pred": 0.4806,
+     "base_rate": 0.5142,
+     "diff_vs_season": {
+      "n_events": 16723,
+      "game_clustered": {
+       "diff": -0.002262,
+       "ci95": [
+        -0.004218,
+        -0.000283
+       ],
+       "n_clusters": 208
+      },
+      "player_clustered": {
+       "diff": -0.002262,
+       "ci95": [
+        -0.004331,
+        -0.000379
+       ],
+       "n_clusters": 244
+      }
+     }
+    }
+   },
+   "receiving_yards_only": {
+    "season": {
+     "n_events": 6985,
+     "n_games": 208,
+     "n_players": 183,
+     "brier": 0.23216,
+     "logloss": 0.65723,
+     "mean_pred": 0.4222,
+     "base_rate": 0.4762,
+     "diff_vs_season": null
+    },
+    "rec84": {
+     "n_events": 6985,
+     "n_games": 208,
+     "n_players": 183,
+     "brier": 0.23291,
+     "logloss": 0.65993,
+     "mean_pred": 0.4281,
+     "base_rate": 0.4762,
+     "diff_vs_season": {
+      "n_events": 7437,
+      "game_clustered": {
+       "diff": 0.000907,
+       "ci95": [
+        -0.001664,
+        0.003534
+       ],
+       "n_clusters": 208
+      },
+      "player_clustered": {
+       "diff": 0.000907,
+       "ci95": [
+        -0.002155,
+        0.003847
+       ],
+       "n_clusters": 183
+      }
+     }
+    },
+    "rec70": {
+     "n_events": 6985,
+     "n_games": 208,
+     "n_players": 183,
+     "brier": 0.23872,
+     "logloss": 0.6778,
+     "mean_pred": 0.4282,
+     "base_rate": 0.4762,
+     "diff_vs_season": {
+      "n_events": 7437,
+      "game_clustered": {
+       "diff": 0.006998,
+       "ci95": [
+        0.002288,
+        0.011747
+       ],
+       "n_clusters": 208
+      },
+      "player_clustered": {
+       "diff": 0.006998,
+       "ci95": [
+        0.001944,
+        0.011819
+       ],
+       "n_clusters": 183
+      }
+     }
+    },
+    "last3": {
+     "n_events": 6985,
+     "n_games": 208,
+     "n_players": 183,
+     "brier": 0.25193,
+     "logloss": 0.74907,
+     "mean_pred": 0.422,
+     "base_rate": 0.4762,
+     "diff_vs_season": {
+      "n_events": 7437,
+      "game_clustered": {
+       "diff": 0.020397,
+       "ci95": [
+        0.013325,
+        0.027509
+       ],
+       "n_clusters": 208
+      },
+      "player_clustered": {
+       "diff": 0.020397,
+       "ci95": [
+        0.013222,
+        0.026958
+       ],
+       "n_clusters": 183
+      }
+     }
+    },
+    "workload": {
+     "n_events": 6985,
+     "n_games": 208,
+     "n_players": 183,
+     "brier": 0.2303,
+     "logloss": 0.65398,
+     "mean_pred": 0.4244,
+     "base_rate": 0.4762,
+     "diff_vs_season": {
+      "n_events": 7437,
+      "game_clustered": {
+       "diff": -0.001569,
+       "ci95": [
+        -0.004419,
+        0.001373
+       ],
+       "n_clusters": 208
+      },
+      "player_clustered": {
+       "diff": -0.001569,
+       "ci95": [
+        -0.004569,
+        0.001647
+       ],
+       "n_clusters": 183
+      }
+     }
+    },
+    "rec84_noscript": {
+     "n_events": 6985,
+     "n_games": 208,
+     "n_players": 183,
+     "brier": 0.23123,
+     "logloss": 0.65614,
+     "mean_pred": 0.4312,
+     "base_rate": 0.4762,
+     "diff_vs_season": {
+      "n_events": 7437,
+      "game_clustered": {
+       "diff": -0.00076,
+       "ci95": [
+        -0.003437,
+        0.00204
+       ],
+       "n_clusters": 208
+      },
+      "player_clustered": {
+       "diff": -0.00076,
+       "ci95": [
+        -0.003955,
+        0.002206
+       ],
+       "n_clusters": 183
+      }
+     }
+    }
+   },
+   "calibration": {
+    "season": {
+     "(-0.001, 0.1]": {
+      "n": 134,
+      "pred": 0.0865,
+      "obs": 0.1045
+     },
+     "(0.1, 0.2]": {
+      "n": 487,
+      "pred": 0.1538,
+      "obs": 0.2649
+     },
+     "(0.2, 0.3]": {
+      "n": 3298,
+      "pred": 0.2516,
+      "obs": 0.3017
+     },
+     "(0.3, 0.4]": {
+      "n": 2797,
+      "pred": 0.3467,
+      "obs": 0.3861
+     },
+     "(0.4, 0.5]": {
+      "n": 2739,
+      "pred": 0.4463,
+      "obs": 0.4973
+     },
+     "(0.5, 0.6]": {
+      "n": 2251,
+      "pred": 0.5479,
+      "obs": 0.5926
+     },
+     "(0.6, 0.7]": {
+      "n": 2075,
+      "pred": 0.65,
+      "obs": 0.6877
+     },
+     "(0.7, 0.8]": {
+      "n": 1413,
+      "pred": 0.7389,
+      "obs": 0.7707
+     },
+     "(0.8, 0.9]": {
+      "n": 858,
+      "pred": 0.8545,
+      "obs": 0.8683
+     },
+     "(0.9, 1.0]": {
+      "n": 215,
+      "pred": 0.9159,
+      "obs": 0.8791
+     }
+    },
+    "rec84": {
+     "(-0.001, 0.1]": {
+      "n": 117,
+      "pred": 0.0783,
+      "obs": 0.1453
+     },
+     "(0.1, 0.2]": {
+      "n": 843,
+      "pred": 0.1623,
+      "obs": 0.2598
+     },
+     "(0.2, 0.3]": {
+      "n": 2768,
+      "pred": 0.2534,
+      "obs": 0.2991
+     },
+     "(0.3, 0.4]": {
+      "n": 2853,
+      "pred": 0.3498,
+      "obs": 0.3901
+     },
+     "(0.4, 0.5]": {
+      "n": 2678,
+      "pred": 0.4485,
+      "obs": 0.4683
+     },
+     "(0.5, 0.6]": {
+      "n": 2271,
+      "pred": 0.5494,
+      "obs": 0.5909
+     },
+     "(0.6, 0.7]": {
+      "n": 2054,
+      "pred": 0.6498,
+      "obs": 0.6826
+     },
+     "(0.7, 0.8]": {
+      "n": 1526,
+      "pred": 0.7434,
+      "obs": 0.772
+     },
+     "(0.8, 0.9]": {
+      "n": 882,
+      "pred": 0.8529,
+      "obs": 0.8651
+     },
+     "(0.9, 1.0]": {
+      "n": 275,
+      "pred": 0.919,
+      "obs": 0.9018
+     }
+    },
+    "rec84_noscript": {
+     "(-0.001, 0.1]": {
+      "n": 129,
+      "pred": 0.082,
+      "obs": 0.1318
+     },
+     "(0.1, 0.2]": {
+      "n": 742,
+      "pred": 0.1611,
+      "obs": 0.2466
+     },
+     "(0.2, 0.3]": {
+      "n": 2737,
+      "pred": 0.2536,
+      "obs": 0.2996
+     },
+     "(0.3, 0.4]": {
+      "n": 2857,
+      "pred": 0.349,
+      "obs": 0.3756
+     },
+     "(0.4, 0.5]": {
+      "n": 2721,
+      "pred": 0.4489,
+      "obs": 0.4752
+     },
+     "(0.5, 0.6]": {
+      "n": 2269,
+      "pred": 0.551,
+      "obs": 0.5809
+     },
+     "(0.6, 0.7]": {
+      "n": 2083,
+      "pred": 0.6496,
+      "obs": 0.6899
+     },
+     "(0.7, 0.8]": {
+      "n": 1547,
+      "pred": 0.741,
+      "obs": 0.7725
+     },
+     "(0.8, 0.9]": {
+      "n": 913,
+      "pred": 0.8529,
+      "obs": 0.8609
+     },
+     "(0.9, 1.0]": {
+      "n": 269,
+      "pred": 0.9172,
+      "obs": 0.8996
+     }
+    },
+    "workload_receiving_yards": {
+     "(-0.001, 0.1]": {
+      "n": 16,
+      "pred": 0.0865,
+      "obs": 0.3125
+     },
+     "(0.1, 0.2]": {
+      "n": 461,
+      "pred": 0.1661,
+      "obs": 0.2516
+     },
+     "(0.2, 0.3]": {
+      "n": 1389,
+      "pred": 0.2543,
+      "obs": 0.3276
+     },
+     "(0.3, 0.4]": {
+      "n": 1453,
+      "pred": 0.3486,
+      "obs": 0.3985
+     },
+     "(0.4, 0.5]": {
+      "n": 1313,
+      "pred": 0.4499,
+      "obs": 0.4722
+     },
+     "(0.5, 0.6]": {
+      "n": 1162,
+      "pred": 0.5471,
+      "obs": 0.5998
+     },
+     "(0.6, 0.7]": {
+      "n": 848,
+      "pred": 0.6457,
+      "obs": 0.6969
+     },
+     "(0.7, 0.8]": {
+      "n": 332,
+      "pred": 0.734,
+      "obs": 0.7681
+     },
+     "(0.8, 0.9]": {
+      "n": 11,
+      "pred": 0.831,
+      "obs": 0.7273
+     }
+    }
+   }
+  },
+  "2025": {
+   "all_role_stats": {
+    "season": {
+     "n_events": 15960,
+     "n_games": 208,
+     "n_players": 241,
+     "brier": 0.21105,
+     "logloss": 0.61056,
+     "mean_pred": 0.4787,
+     "base_rate": 0.473,
+     "diff_vs_season": null
+    },
+    "rec84": {
+     "n_events": 15960,
+     "n_games": 208,
+     "n_players": 241,
+     "brier": 0.2089,
+     "logloss": 0.60605,
+     "mean_pred": 0.4751,
+     "base_rate": 0.473,
+     "diff_vs_season": {
+      "n_events": 16462,
+      "game_clustered": {
+       "diff": -0.002559,
+       "ci95": [
+        -0.004437,
+        -0.000625
+       ],
+       "n_clusters": 208
+      },
+      "player_clustered": {
+       "diff": -0.002559,
+       "ci95": [
+        -0.004423,
+        -0.000675
+       ],
+       "n_clusters": 241
+      }
+     }
+    },
+    "rec70": {
+     "n_events": 15960,
+     "n_games": 208,
+     "n_players": 241,
+     "brier": 0.21161,
+     "logloss": 0.61554,
+     "mean_pred": 0.4684,
+     "base_rate": 0.473,
+     "diff_vs_season": {
+      "n_events": 16462,
+      "game_clustered": {
+       "diff": 4.1e-05,
+       "ci95": [
+        -0.003225,
+        0.003299
+       ],
+       "n_clusters": 208
+      },
+      "player_clustered": {
+       "diff": 4.1e-05,
+       "ci95": [
+        -0.002832,
+        0.002897
+       ],
+       "n_clusters": 241
+      }
+     }
+    },
+    "last3": {
+     "n_events": 15960,
+     "n_games": 208,
+     "n_players": 241,
+     "brier": 0.22135,
+     "logloss": 0.65159,
+     "mean_pred": 0.4577,
+     "base_rate": 0.473,
+     "diff_vs_season": {
+      "n_events": 16462,
+      "game_clustered": {
+       "diff": 0.009645,
+       "ci95": [
+        0.00441,
+        0.014516
+       ],
+       "n_clusters": 208
+      },
+      "player_clustered": {
+       "diff": 0.009645,
+       "ci95": [
+        0.00536,
+        0.013712
+       ],
+       "n_clusters": 241
+      }
+     }
+    },
+    "rec84_noscript": {
+     "n_events": 15960,
+     "n_games": 208,
+     "n_players": 241,
+     "brier": 0.2097,
+     "logloss": 0.60801,
+     "mean_pred": 0.4778,
+     "base_rate": 0.473,
+     "diff_vs_season": {
+      "n_events": 16462,
+      "game_clustered": {
+       "diff": -0.001696,
+       "ci95": [
+        -0.00362,
+        0.000216
+       ],
+       "n_clusters": 208
+      },
+      "player_clustered": {
+       "diff": -0.001696,
+       "ci95": [
+        -0.003749,
+        0.000247
+       ],
+       "n_clusters": 241
+      }
+     }
+    }
+   },
+   "receiving_yards_only": {
+    "season": {
+     "n_events": 6765,
+     "n_games": 208,
+     "n_players": 181,
+     "brier": 0.22288,
+     "logloss": 0.63722,
+     "mean_pred": 0.4311,
+     "base_rate": 0.4263,
+     "diff_vs_season": null
+    },
+    "rec84": {
+     "n_events": 6765,
+     "n_games": 208,
+     "n_players": 181,
+     "brier": 0.22105,
+     "logloss": 0.63431,
+     "mean_pred": 0.4256,
+     "base_rate": 0.4263,
+     "diff_vs_season": {
+      "n_events": 7249,
+      "game_clustered": {
+       "diff": -0.002744,
+       "ci95": [
+        -0.005668,
+        0.000181
+       ],
+       "n_clusters": 208
+      },
+      "player_clustered": {
+       "diff": -0.002744,
+       "ci95": [
+        -0.006055,
+        5.5e-05
+       ],
+       "n_clusters": 181
+      }
+     }
+    },
+    "rec70": {
+     "n_events": 6765,
+     "n_games": 208,
+     "n_players": 181,
+     "brier": 0.22443,
+     "logloss": 0.64706,
+     "mean_pred": 0.4173,
+     "base_rate": 0.4263,
+     "diff_vs_season": {
+      "n_events": 7249,
+      "game_clustered": {
+       "diff": 0.000369,
+       "ci95": [
+        -0.004629,
+        0.005474
+       ],
+       "n_clusters": 208
+      },
+      "player_clustered": {
+       "diff": 0.000369,
+       "ci95": [
+        -0.004627,
+        0.004938
+       ],
+       "n_clusters": 181
+      }
+     }
+    },
+    "last3": {
+     "n_events": 6765,
+     "n_games": 208,
+     "n_players": 181,
+     "brier": 0.23426,
+     "logloss": 0.6858,
+     "mean_pred": 0.4059,
+     "base_rate": 0.4263,
+     "diff_vs_season": {
+      "n_events": 7249,
+      "game_clustered": {
+       "diff": 0.009883,
+       "ci95": [
+        0.002212,
+        0.01772
+       ],
+       "n_clusters": 208
+      },
+      "player_clustered": {
+       "diff": 0.009883,
+       "ci95": [
+        0.002723,
+        0.016471
+       ],
+       "n_clusters": 181
+      }
+     }
+    },
+    "workload": {
+     "n_events": 6765,
+     "n_games": 208,
+     "n_players": 181,
+     "brier": 0.21794,
+     "logloss": 0.62642,
+     "mean_pred": 0.4313,
+     "base_rate": 0.4263,
+     "diff_vs_season": {
+      "n_events": 7249,
+      "game_clustered": {
+       "diff": -0.005862,
+       "ci95": [
+        -0.009339,
+        -0.002229
+       ],
+       "n_clusters": 208
+      },
+      "player_clustered": {
+       "diff": -0.005862,
+       "ci95": [
+        -0.009767,
+        -0.002242
+       ],
+       "n_clusters": 181
+      }
+     }
+    },
+    "rec84_noscript": {
+     "n_events": 6765,
+     "n_games": 208,
+     "n_players": 181,
+     "brier": 0.222,
+     "logloss": 0.63625,
+     "mean_pred": 0.4286,
+     "base_rate": 0.4263,
+     "diff_vs_season": {
+      "n_events": 7249,
+      "game_clustered": {
+       "diff": -0.001633,
+       "ci95": [
+        -0.004697,
+        0.001563
+       ],
+       "n_clusters": 208
+      },
+      "player_clustered": {
+       "diff": -0.001633,
+       "ci95": [
+        -0.004814,
+        0.001279
+       ],
+       "n_clusters": 181
+      }
+     }
+    }
+   },
+   "calibration": {
+    "season": {
+     "(-0.001, 0.1]": {
+      "n": 89,
+      "pred": 0.0798,
+      "obs": 0.0449
+     },
+     "(0.1, 0.2]": {
+      "n": 420,
+      "pred": 0.1442,
+      "obs": 0.1857
+     },
+     "(0.2, 0.3]": {
+      "n": 3038,
+      "pred": 0.2527,
+      "obs": 0.2433
+     },
+     "(0.3, 0.4]": {
+      "n": 2817,
+      "pred": 0.345,
+      "obs": 0.3305
+     },
+     "(0.4, 0.5]": {
+      "n": 2731,
+      "pred": 0.4483,
+      "obs": 0.4508
+     },
+     "(0.5, 0.6]": {
+      "n": 2276,
+      "pred": 0.5512,
+      "obs": 0.5404
+     },
+     "(0.6, 0.7]": {
+      "n": 1993,
+      "pred": 0.6513,
+      "obs": 0.6473
+     },
+     "(0.7, 0.8]": {
+      "n": 1509,
+      "pred": 0.7392,
+      "obs": 0.7429
+     },
+     "(0.8, 0.9]": {
+      "n": 857,
+      "pred": 0.8526,
+      "obs": 0.8413
+     },
+     "(0.9, 1.0]": {
+      "n": 230,
+      "pred": 0.9151,
+      "obs": 0.887
+     }
+    },
+    "rec84": {
+     "(-0.001, 0.1]": {
+      "n": 148,
+      "pred": 0.0752,
+      "obs": 0.1284
+     },
+     "(0.1, 0.2]": {
+      "n": 931,
+      "pred": 0.1601,
+      "obs": 0.1901
+     },
+     "(0.2, 0.3]": {
+      "n": 2660,
+      "pred": 0.2529,
+      "obs": 0.2459
+     },
+     "(0.3, 0.4]": {
+      "n": 2823,
+      "pred": 0.3496,
+      "obs": 0.3362
+     },
+     "(0.4, 0.5]": {
+      "n": 2523,
+      "pred": 0.4492,
+      "obs": 0.4546
+     },
+     "(0.5, 0.6]": {
+      "n": 2241,
+      "pred": 0.5504,
+      "obs": 0.5448
+     },
+     "(0.6, 0.7]": {
+      "n": 1998,
+      "pred": 0.6492,
+      "obs": 0.6471
+     },
+     "(0.7, 0.8]": {
+      "n": 1507,
+      "pred": 0.7439,
+      "obs": 0.7452
+     },
+     "(0.8, 0.9]": {
+      "n": 868,
+      "pred": 0.8492,
+      "obs": 0.8318
+     },
+     "(0.9, 1.0]": {
+      "n": 261,
+      "pred": 0.918,
+      "obs": 0.9349
+     }
+    },
+    "rec84_noscript": {
+     "(-0.001, 0.1]": {
+      "n": 145,
+      "pred": 0.0807,
+      "obs": 0.1655
+     },
+     "(0.1, 0.2]": {
+      "n": 850,
+      "pred": 0.1595,
+      "obs": 0.1812
+     },
+     "(0.2, 0.3]": {
+      "n": 2679,
+      "pred": 0.2544,
+      "obs": 0.2449
+     },
+     "(0.3, 0.4]": {
+      "n": 2820,
+      "pred": 0.3506,
+      "obs": 0.3401
+     },
+     "(0.4, 0.5]": {
+      "n": 2521,
+      "pred": 0.4493,
+      "obs": 0.4403
+     },
+     "(0.5, 0.6]": {
+      "n": 2258,
+      "pred": 0.5508,
+      "obs": 0.5487
+     },
+     "(0.6, 0.7]": {
+      "n": 2049,
+      "pred": 0.6501,
+      "obs": 0.651
+     },
+     "(0.7, 0.8]": {
+      "n": 1498,
+      "pred": 0.7434,
+      "obs": 0.7377
+     },
+     "(0.8, 0.9]": {
+      "n": 898,
+      "pred": 0.8506,
+      "obs": 0.8296
+     },
+     "(0.9, 1.0]": {
+      "n": 242,
+      "pred": 0.9151,
+      "obs": 0.9215
+     }
+    },
+    "workload_receiving_yards": {
+     "(-0.001, 0.1]": {
+      "n": 21,
+      "pred": 0.0787,
+      "obs": 0.2857
+     },
+     "(0.1, 0.2]": {
+      "n": 426,
+      "pred": 0.1666,
+      "obs": 0.1972
+     },
+     "(0.2, 0.3]": {
+      "n": 1251,
+      "pred": 0.2549,
+      "obs": 0.2374
+     },
+     "(0.3, 0.4]": {
+      "n": 1420,
+      "pred": 0.349,
+      "obs": 0.3324
+     },
+     "(0.4, 0.5]": {
+      "n": 1269,
+      "pred": 0.4488,
+      "obs": 0.4413
+     },
+     "(0.5, 0.6]": {
+      "n": 1112,
+      "pred": 0.5475,
+      "obs": 0.545
+     },
+     "(0.6, 0.7]": {
+      "n": 896,
+      "pred": 0.6475,
+      "obs": 0.6551
+     },
+     "(0.7, 0.8]": {
+      "n": 359,
+      "pred": 0.7328,
+      "obs": 0.727
+     },
+     "(0.8, 0.9]": {
+      "n": 11,
+      "pred": 0.8135,
+      "obs": 1.0
+     }
+    }
+   }
+  },
+  "2026": {
+   "all_role_stats": {
+    "season": {
+     "n_events": 8074,
+     "n_games": 104,
+     "n_players": 196,
+     "brier": 0.21318,
+     "logloss": 0.61531,
+     "mean_pred": 0.4814,
+     "base_rate": 0.4651,
+     "diff_vs_season": null
+    },
+    "rec84": {
+     "n_events": 8074,
+     "n_games": 104,
+     "n_players": 196,
+     "brier": 0.21363,
+     "logloss": 0.61653,
+     "mean_pred": 0.4763,
+     "base_rate": 0.4651,
+     "diff_vs_season": {
+      "n_events": 8268,
+      "game_clustered": {
+       "diff": 0.000736,
+       "ci95": [
+        -0.00137,
+        0.002865
+       ],
+       "n_clusters": 104
+      },
+      "player_clustered": {
+       "diff": 0.000736,
+       "ci95": [
+        -0.001245,
+        0.002647
+       ],
+       "n_clusters": 196
+      }
+     }
+    },
+    "rec70": {
+     "n_events": 8074,
+     "n_games": 104,
+     "n_players": 196,
+     "brier": 0.21708,
+     "logloss": 0.62603,
+     "mean_pred": 0.4711,
+     "base_rate": 0.4651,
+     "diff_vs_season": {
+      "n_events": 8268,
+      "game_clustered": {
+       "diff": 0.004511,
+       "ci95": [
+        0.000385,
+        0.008689
+       ],
+       "n_clusters": 104
+      },
+      "player_clustered": {
+       "diff": 0.004511,
+       "ci95": [
+        0.000978,
+        0.008107
+       ],
+       "n_clusters": 196
+      }
+     }
+    },
+    "last3": {
+     "n_events": 8074,
+     "n_games": 104,
+     "n_players": 196,
+     "brier": 0.2274,
+     "logloss": 0.66258,
+     "mean_pred": 0.4627,
+     "base_rate": 0.4651,
+     "diff_vs_season": {
+      "n_events": 8268,
+      "game_clustered": {
+       "diff": 0.015383,
+       "ci95": [
+        0.008625,
+        0.022051
+       ],
+       "n_clusters": 104
+      },
+      "player_clustered": {
+       "diff": 0.015383,
+       "ci95": [
+        0.009894,
+        0.020931
+       ],
+       "n_clusters": 196
+      }
+     }
+    },
+    "rec84_noscript": {
+     "n_events": 8074,
+     "n_games": 104,
+     "n_players": 196,
+     "brier": 0.21387,
+     "logloss": 0.61709,
+     "mean_pred": 0.4775,
+     "base_rate": 0.4651,
+     "diff_vs_season": {
+      "n_events": 8268,
+      "game_clustered": {
+       "diff": 0.000937,
+       "ci95": [
+        -0.00143,
+        0.003305
+       ],
+       "n_clusters": 104
+      },
+      "player_clustered": {
+       "diff": 0.000937,
+       "ci95": [
+        -0.001156,
+        0.0031
+       ],
+       "n_clusters": 196
+      }
+     }
+    }
+   },
+   "receiving_yards_only": {
+    "season": {
+     "n_events": 3415,
+     "n_games": 104,
+     "n_players": 148,
+     "brier": 0.22688,
+     "logloss": 0.64574,
+     "mean_pred": 0.4329,
+     "base_rate": 0.4281,
+     "diff_vs_season": null
+    },
+    "rec84": {
+     "n_events": 3415,
+     "n_games": 104,
+     "n_players": 148,
+     "brier": 0.22856,
+     "logloss": 0.64974,
+     "mean_pred": 0.4269,
+     "base_rate": 0.4281,
+     "diff_vs_season": {
+      "n_events": 3605,
+      "game_clustered": {
+       "diff": 0.002298,
+       "ci95": [
+        -0.000981,
+        0.005782
+       ],
+       "n_clusters": 104
+      },
+      "player_clustered": {
+       "diff": 0.002298,
+       "ci95": [
+        -0.000443,
+        0.005158
+       ],
+       "n_clusters": 148
+      }
+     }
+    },
+    "rec70": {
+     "n_events": 3415,
+     "n_games": 104,
+     "n_players": 148,
+     "brier": 0.23356,
+     "logloss": 0.66295,
+     "mean_pred": 0.4215,
+     "base_rate": 0.4281,
+     "diff_vs_season": {
+      "n_events": 3605,
+      "game_clustered": {
+       "diff": 0.007977,
+       "ci95": [
+        0.001788,
+        0.014719
+       ],
+       "n_clusters": 104
+      },
+      "player_clustered": {
+       "diff": 0.007977,
+       "ci95": [
+        0.002571,
+        0.013401
+       ],
+       "n_clusters": 148
+      }
+     }
+    },
+    "last3": {
+     "n_events": 3415,
+     "n_games": 104,
+     "n_players": 148,
+     "brier": 0.24509,
+     "logloss": 0.7106,
+     "mean_pred": 0.4115,
+     "base_rate": 0.4281,
+     "diff_vs_season": {
+      "n_events": 3605,
+      "game_clustered": {
+       "diff": 0.020766,
+       "ci95": [
+        0.01116,
+        0.030764
+       ],
+       "n_clusters": 104
+      },
+      "player_clustered": {
+       "diff": 0.020766,
+       "ci95": [
+        0.011741,
+        0.030164
+       ],
+       "n_clusters": 148
+      }
+     }
+    },
+    "workload": {
+     "n_events": 3415,
+     "n_games": 104,
+     "n_players": 148,
+     "brier": 0.22608,
+     "logloss": 0.64424,
+     "mean_pred": 0.4326,
+     "base_rate": 0.4281,
+     "diff_vs_season": {
+      "n_events": 3605,
+      "game_clustered": {
+       "diff": -0.000411,
+       "ci95": [
+        -0.004755,
+        0.00379
+       ],
+       "n_clusters": 104
+      },
+      "player_clustered": {
+       "diff": -0.000411,
+       "ci95": [
+        -0.005268,
+        0.004217
+       ],
+       "n_clusters": 148
+      }
+     }
+    },
+    "rec84_noscript": {
+     "n_events": 3415,
+     "n_games": 104,
+     "n_players": 148,
+     "brier": 0.22836,
+     "logloss": 0.64922,
+     "mean_pred": 0.4283,
+     "base_rate": 0.4281,
+     "diff_vs_season": {
+      "n_events": 3605,
+      "game_clustered": {
+       "diff": 0.002017,
+       "ci95": [
+        -0.001527,
+        0.005623
+       ],
+       "n_clusters": 104
+      },
+      "player_clustered": {
+       "diff": 0.002017,
+       "ci95": [
+        -0.001172,
+        0.005146
+       ],
+       "n_clusters": 148
+      }
+     }
+    }
+   },
+   "calibration": {
+    "season": {
+     "(-0.001, 0.1]": {
+      "n": 41,
+      "pred": 0.0802,
+      "obs": 0.1463
+     },
+     "(0.1, 0.2]": {
+      "n": 203,
+      "pred": 0.1458,
+      "obs": 0.1576
+     },
+     "(0.2, 0.3]": {
+      "n": 1530,
+      "pred": 0.254,
+      "obs": 0.251
+     },
+     "(0.3, 0.4]": {
+      "n": 1406,
+      "pred": 0.3453,
+      "obs": 0.3286
+     },
+     "(0.4, 0.5]": {
+      "n": 1383,
+      "pred": 0.4487,
+      "obs": 0.4309
+     },
+     "(0.5, 0.6]": {
+      "n": 1155,
+      "pred": 0.5502,
+      "obs": 0.5229
+     },
+     "(0.6, 0.7]": {
+      "n": 1028,
+      "pred": 0.6516,
+      "obs": 0.6187
+     },
+     "(0.7, 0.8]": {
+      "n": 758,
+      "pred": 0.7399,
+      "obs": 0.7322
+     },
+     "(0.8, 0.9]": {
+      "n": 468,
+      "pred": 0.8542,
+      "obs": 0.8312
+     },
+     "(0.9, 1.0]": {
+      "n": 102,
+      "pred": 0.9174,
+      "obs": 0.8922
+     }
+    },
+    "rec84": {
+     "(-0.001, 0.1]": {
+      "n": 62,
+      "pred": 0.0791,
+      "obs": 0.1613
+     },
+     "(0.1, 0.2]": {
+      "n": 405,
+      "pred": 0.1637,
+      "obs": 0.1951
+     },
+     "(0.2, 0.3]": {
+      "n": 1420,
+      "pred": 0.2542,
+      "obs": 0.2585
+     },
+     "(0.3, 0.4]": {
+      "n": 1439,
+      "pred": 0.3495,
+      "obs": 0.3398
+     },
+     "(0.4, 0.5]": {
+      "n": 1269,
+      "pred": 0.4492,
+      "obs": 0.4303
+     },
+     "(0.5, 0.6]": {
+      "n": 1152,
+      "pred": 0.5508,
+      "obs": 0.5321
+     },
+     "(0.6, 0.7]": {
+      "n": 1004,
+      "pred": 0.6497,
+      "obs": 0.6096
+     },
+     "(0.7, 0.8]": {
+      "n": 747,
+      "pred": 0.7433,
+      "obs": 0.7416
+     },
+     "(0.8, 0.9]": {
+      "n": 460,
+      "pred": 0.8521,
+      "obs": 0.8304
+     },
+     "(0.9, 1.0]": {
+      "n": 116,
+      "pred": 0.9179,
+      "obs": 0.8879
+     }
+    },
+    "rec84_noscript": {
+     "(-0.001, 0.1]": {
+      "n": 59,
+      "pred": 0.0811,
+      "obs": 0.1186
+     },
+     "(0.1, 0.2]": {
+      "n": 368,
+      "pred": 0.1607,
+      "obs": 0.1957
+     },
+     "(0.2, 0.3]": {
+      "n": 1449,
+      "pred": 0.255,
+      "obs": 0.2616
+     },
+     "(0.3, 0.4]": {
+      "n": 1425,
+      "pred": 0.3495,
+      "obs": 0.334
+     },
+     "(0.4, 0.5]": {
+      "n": 1265,
+      "pred": 0.4491,
+      "obs": 0.4332
+     },
+     "(0.5, 0.6]": {
+      "n": 1144,
+      "pred": 0.5489,
+      "obs": 0.5288
+     },
+     "(0.6, 0.7]": {
+      "n": 1051,
+      "pred": 0.65,
+      "obs": 0.6137
+     },
+     "(0.7, 0.8]": {
+      "n": 735,
+      "pred": 0.7413,
+      "obs": 0.7361
+     },
+     "(0.8, 0.9]": {
+      "n": 483,
+      "pred": 0.8545,
+      "obs": 0.8199
+     },
+     "(0.9, 1.0]": {
+      "n": 95,
+      "pred": 0.9137,
+      "obs": 0.9053
+     }
+    },
+    "workload_receiving_yards": {
+     "(-0.001, 0.1]": {
+      "n": 3,
+      "pred": 0.0741,
+      "obs": 0.0
+     },
+     "(0.1, 0.2]": {
+      "n": 208,
+      "pred": 0.17,
+      "obs": 0.2452
+     },
+     "(0.2, 0.3]": {
+      "n": 641,
+      "pred": 0.2553,
+      "obs": 0.2715
+     },
+     "(0.3, 0.4]": {
+      "n": 743,
+      "pred": 0.3505,
+      "obs": 0.358
+     },
+     "(0.4, 0.5]": {
+      "n": 603,
+      "pred": 0.4501,
+      "obs": 0.4212
+     },
+     "(0.5, 0.6]": {
+      "n": 587,
+      "pred": 0.5478,
+      "obs": 0.5315
+     },
+     "(0.6, 0.7]": {
+      "n": 438,
+      "pred": 0.6478,
+      "obs": 0.6256
+     },
+     "(0.7, 0.8]": {
+      "n": 190,
+      "pred": 0.7337,
+      "obs": 0.6789
+     },
+     "(0.8, 0.9]": {
+      "n": 2,
+      "pred": 0.8273,
+      "obs": 1.0
+     }
+    }
+   }
+  }
+ },
+ "pooled": {
+  "pooled_2024_2026": {
+   "all_role_stats": {
+    "season": {
+     "n_events": 40301,
+     "n_games": 520,
+     "n_players": 358,
+     "brier": 0.21386,
+     "logloss": 0.61686,
+     "mean_pred": 0.4762,
+     "base_rate": 0.488,
+     "diff_vs_season": null
+    },
+    "rec84": {
+     "n_events": 40301,
+     "n_games": 520,
+     "n_players": 358,
+     "brier": 0.21253,
+     "logloss": 0.61411,
+     "mean_pred": 0.4763,
+     "base_rate": 0.488,
+     "diff_vs_season": {
+      "n_events": 41453,
+      "game_clustered": {
+       "diff": -0.001386,
+       "ci95": [
+        -0.002548,
+        -0.000294
+       ],
+       "n_clusters": 520
+      },
+      "player_clustered": {
+       "diff": -0.001386,
+       "ci95": [
+        -0.002719,
+        -0.00021
+       ],
+       "n_clusters": 358
+      }
+     }
+    },
+    "rec70": {
+     "n_events": 40301,
+     "n_games": 520,
+     "n_players": 358,
+     "brier": 0.21577,
+     "logloss": 0.62436,
+     "mean_pred": 0.4728,
+     "base_rate": 0.488,
+     "diff_vs_season": {
+      "n_events": 41453,
+      "game_clustered": {
+       "diff": 0.001951,
+       "ci95": [
+        -0.000199,
+        0.003929
+       ],
+       "n_clusters": 520
+      },
+      "player_clustered": {
+       "diff": 0.001951,
+       "ci95": [
+        -0.000151,
+        0.003955
+       ],
+       "n_clusters": 358
+      }
+     }
+    },
+    "last3": {
+     "n_events": 40301,
+     "n_games": 520,
+     "n_players": 358,
+     "brier": 0.22626,
+     "logloss": 0.66754,
+     "mean_pred": 0.4646,
+     "base_rate": 0.488,
+     "diff_vs_season": {
+      "n_events": 41453,
+      "game_clustered": {
+       "diff": 0.012557,
+       "ci95": [
+        0.009385,
+        0.015835
+       ],
+       "n_clusters": 520
+      },
+      "player_clustered": {
+       "diff": 0.012557,
+       "ci95": [
+        0.009623,
+        0.015526
+       ],
+       "n_clusters": 358
+      }
+     }
+    },
+    "rec84_noscript": {
+     "n_events": 40301,
+     "n_games": 520,
+     "n_players": 358,
+     "brier": 0.2125,
+     "logloss": 0.61406,
+     "mean_pred": 0.4788,
+     "base_rate": 0.488,
+     "diff_vs_season": {
+      "n_events": 41453,
+      "game_clustered": {
+       "diff": -0.001399,
+       "ci95": [
+        -0.00261,
+        -0.000273
+       ],
+       "n_clusters": 520
+      },
+      "player_clustered": {
+       "diff": -0.001399,
+       "ci95": [
+        -0.002778,
+        -0.00018
+       ],
+       "n_clusters": 358
+      }
+     }
+    }
+   },
+   "receiving_yards_only": {
+    "season": {
+     "n_events": 17165,
+     "n_games": 520,
+     "n_players": 271,
+     "brier": 0.22745,
+     "logloss": 0.64706,
+     "mean_pred": 0.4278,
+     "base_rate": 0.447,
+     "diff_vs_season": null
+    },
+    "rec84": {
+     "n_events": 17165,
+     "n_games": 520,
+     "n_players": 271,
+     "brier": 0.22737,
+     "logloss": 0.6478,
+     "mean_pred": 0.4269,
+     "base_rate": 0.447,
+     "diff_vs_season": {
+      "n_events": 18291,
+      "game_clustered": {
+       "diff": -0.000266,
+       "ci95": [
+        -0.002013,
+        0.001412
+       ],
+       "n_clusters": 520
+      },
+      "player_clustered": {
+       "diff": -0.000266,
+       "ci95": [
+        -0.00212,
+        0.001432
+       ],
+       "n_clusters": 271
+      }
+     }
+    },
+    "rec70": {
+     "n_events": 17165,
+     "n_games": 520,
+     "n_players": 271,
+     "brier": 0.23206,
+     "logloss": 0.66273,
+     "mean_pred": 0.4226,
+     "base_rate": 0.447,
+     "diff_vs_season": {
+      "n_events": 18291,
+      "game_clustered": {
+       "diff": 0.004564,
+       "ci95": [
+        0.001412,
+        0.007661
+       ],
+       "n_clusters": 520
+      },
+      "player_clustered": {
+       "diff": 0.004564,
+       "ci95": [
+        0.001629,
+        0.007397
+       ],
+       "n_clusters": 271
+      }
+     }
+    },
+    "last3": {
+     "n_events": 17165,
+     "n_games": 520,
+     "n_players": 271,
+     "brier": 0.2436,
+     "logloss": 0.71648,
+     "mean_pred": 0.4136,
+     "base_rate": 0.447,
+     "diff_vs_season": {
+      "n_events": 18291,
+      "game_clustered": {
+       "diff": 0.016303,
+       "ci95": [
+        0.011717,
+        0.021068
+       ],
+       "n_clusters": 520
+      },
+      "player_clustered": {
+       "diff": 0.016303,
+       "ci95": [
+        0.012217,
+        0.020554
+       ],
+       "n_clusters": 271
+      }
+     }
+    },
+    "workload": {
+     "n_events": 17165,
+     "n_games": 520,
+     "n_players": 271,
+     "brier": 0.22459,
+     "logloss": 0.64118,
+     "mean_pred": 0.4288,
+     "base_rate": 0.447,
+     "diff_vs_season": {
+      "n_events": 18291,
+      "game_clustered": {
+       "diff": -0.003042,
+       "ci95": [
+        -0.005012,
+        -0.001126
+       ],
+       "n_clusters": 520
+      },
+      "player_clustered": {
+       "diff": -0.003042,
+       "ci95": [
+        -0.005377,
+        -0.000808
+       ],
+       "n_clusters": 271
+      }
+     }
+    },
+    "rec84_noscript": {
+     "n_events": 17165,
+     "n_games": 520,
+     "n_players": 271,
+     "brier": 0.22702,
+     "logloss": 0.64693,
+     "mean_pred": 0.4296,
+     "base_rate": 0.447,
+     "diff_vs_season": {
+      "n_events": 18291,
+      "game_clustered": {
+       "diff": -0.000559,
+       "ci95": [
+        -0.00234,
+        0.0012
+       ],
+       "n_clusters": 520
+      },
+      "player_clustered": {
+       "diff": -0.000559,
+       "ci95": [
+        -0.002484,
+        0.0013
+       ],
+       "n_clusters": 271
+      }
+     }
+    }
+   },
+   "calibration": {
+    "season": {
+     "(-0.001, 0.1]": {
+      "n": 264,
+      "pred": 0.0833,
+      "obs": 0.0909
+     },
+     "(0.1, 0.2]": {
+      "n": 1110,
+      "pred": 0.1487,
+      "obs": 0.2153
+     },
+     "(0.2, 0.3]": {
+      "n": 7866,
+      "pred": 0.2525,
+      "obs": 0.2693
+     },
+     "(0.3, 0.4]": {
+      "n": 7020,
+      "pred": 0.3457,
+      "obs": 0.3523
+     },
+     "(0.4, 0.5]": {
+      "n": 6853,
+      "pred": 0.4476,
+      "obs": 0.4653
+     },
+     "(0.5, 0.6]": {
+      "n": 5682,
+      "pred": 0.5497,
+      "obs": 0.5576
+     },
+     "(0.6, 0.7]": {
+      "n": 5096,
+      "pred": 0.6508,
+      "obs": 0.658
+     },
+     "(0.7, 0.8]": {
+      "n": 3680,
+      "pred": 0.7392,
+      "obs": 0.7514
+     },
+     "(0.8, 0.9]": {
+      "n": 2183,
+      "pred": 0.8537,
+      "obs": 0.8497
+     },
+     "(0.9, 1.0]": {
+      "n": 547,
+      "pred": 0.9159,
+      "obs": 0.8848
+     }
+    },
+    "rec84": {
+     "(-0.001, 0.1]": {
+      "n": 327,
+      "pred": 0.0771,
+      "obs": 0.1407
+     },
+     "(0.1, 0.2]": {
+      "n": 2179,
+      "pred": 0.1616,
+      "obs": 0.218
+     },
+     "(0.2, 0.3]": {
+      "n": 6848,
+      "pred": 0.2534,
+      "obs": 0.27
+     },
+     "(0.3, 0.4]": {
+      "n": 7115,
+      "pred": 0.3497,
+      "obs": 0.3585
+     },
+     "(0.4, 0.5]": {
+      "n": 6470,
+      "pred": 0.4489,
+      "obs": 0.4555
+     },
+     "(0.5, 0.6]": {
+      "n": 5664,
+      "pred": 0.5501,
+      "obs": 0.5607
+     },
+     "(0.6, 0.7]": {
+      "n": 5056,
+      "pred": 0.6496,
+      "obs": 0.6541
+     },
+     "(0.7, 0.8]": {
+      "n": 3780,
+      "pred": 0.7435,
+      "obs": 0.7553
+     },
+     "(0.8, 0.9]": {
+      "n": 2210,
+      "pred": 0.8513,
+      "obs": 0.8448
+     },
+     "(0.9, 1.0]": {
+      "n": 652,
+      "pred": 0.9184,
+      "obs": 0.9126
+     }
+    },
+    "rec84_noscript": {
+     "(-0.001, 0.1]": {
+      "n": 333,
+      "pred": 0.0813,
+      "obs": 0.1441
+     },
+     "(0.1, 0.2]": {
+      "n": 1960,
+      "pred": 0.1603,
+      "obs": 0.2087
+     },
+     "(0.2, 0.3]": {
+      "n": 6865,
+      "pred": 0.2542,
+      "obs": 0.2702
+     },
+     "(0.3, 0.4]": {
+      "n": 7102,
+      "pred": 0.3497,
+      "obs": 0.3531
+     },
+     "(0.4, 0.5]": {
+      "n": 6507,
+      "pred": 0.4491,
+      "obs": 0.4535
+     },
+     "(0.5, 0.6]": {
+      "n": 5671,
+      "pred": 0.5505,
+      "obs": 0.5576
+     },
+     "(0.6, 0.7]": {
+      "n": 5183,
+      "pred": 0.6499,
+      "obs": 0.6591
+     },
+     "(0.7, 0.8]": {
+      "n": 3780,
+      "pred": 0.742,
+      "obs": 0.7516
+     },
+     "(0.8, 0.9]": {
+      "n": 2294,
+      "pred": 0.8523,
+      "obs": 0.84
+     },
+     "(0.9, 1.0]": {
+      "n": 606,
+      "pred": 0.9158,
+      "obs": 0.9092
+     }
+    },
+    "workload_receiving_yards": {
+     "(-0.001, 0.1]": {
+      "n": 40,
+      "pred": 0.0815,
+      "obs": 0.275
+     },
+     "(0.1, 0.2]": {
+      "n": 1095,
+      "pred": 0.167,
+      "obs": 0.2292
+     },
+     "(0.2, 0.3]": {
+      "n": 3281,
+      "pred": 0.2547,
+      "obs": 0.2822
+     },
+     "(0.3, 0.4]": {
+      "n": 3616,
+      "pred": 0.3491,
+      "obs": 0.3642
+     },
+     "(0.4, 0.5]": {
+      "n": 3185,
+      "pred": 0.4495,
+      "obs": 0.4502
+     },
+     "(0.5, 0.6]": {
+      "n": 2861,
+      "pred": 0.5474,
+      "obs": 0.5645
+     },
+     "(0.6, 0.7]": {
+      "n": 2182,
+      "pred": 0.6469,
+      "obs": 0.6654
+     },
+     "(0.7, 0.8]": {
+      "n": 881,
+      "pred": 0.7335,
+      "obs": 0.7321
+     },
+     "(0.8, 0.9]": {
+      "n": 24,
+      "pred": 0.8227,
+      "obs": 0.875
+     }
+    }
+   }
+  }
+ },
+ "n_pool_rows": 22942,
+ "roster_role_sensitivity": {
+  "description": "roles ranked among ALL listed rows for the team-week (did_not_play/unknown contribute 0 prior workload); only holders who played are scored (void otherwise)",
+  "slot_changes": {
+   "QB": {
+    "slots": 4594,
+    "changed": 602,
+    "roster_holder_did_not_play": 602
+   },
+   "RB1": {
+    "slots": 4593,
+    "changed": 401,
+    "roster_holder_did_not_play": 401
+   },
+   "TE1": {
+    "slots": 4593,
+    "changed": 370,
+    "roster_holder_did_not_play": 370
+   },
+   "WR1": {
+    "slots": 4598,
+    "changed": 317,
+    "roster_holder_did_not_play": 317
+   },
+   "WR2": {
+    "slots": 4592,
+    "changed": 673,
+    "roster_holder_did_not_play": 405
+   },
+   "all": {
+    "slots": 22970,
+    "changed": 2363,
+    "roster_holder_did_not_play": 2095
+   }
+  },
+  "n_pool_rows": 20875,
+  "scores": {
+   "2024": {
+    "all_role_stats": {
+     "season": {
+      "brier": 0.21589,
+      "logloss": 0.62168,
+      "n_events": 15440,
+      "diff_vs_season": null
+     },
+     "rec84": {
+      "brier": 0.21427,
+      "logloss": 0.61804,
+      "n_events": 15440,
+      "diff_vs_season": {
+       "n_events": 15810,
+       "game_clustered": {
+        "diff": -0.001487,
+        "ci95": [
+         -0.003456,
+         0.000354
+        ],
+        "n_clusters": 208
+       },
+       "player_clustered": {
+        "diff": -0.001487,
+        "ci95": [
+         -0.003474,
+         0.000376
+        ],
+        "n_clusters": 220
+       }
+      }
+     },
+     "rec70": {
+      "brier": 0.21768,
+      "logloss": 0.62791,
+      "n_events": 15440,
+      "diff_vs_season": {
+       "n_events": 15810,
+       "game_clustered": {
+        "diff": 0.002086,
+        "ci95": [
+         -0.001338,
+         0.00545
+        ],
+        "n_clusters": 208
+       },
+       "player_clustered": {
+        "diff": 0.002086,
+        "ci95": [
+         -0.001142,
+         0.005222
+        ],
+        "n_clusters": 220
+       }
+      }
+     },
+     "last3": {
+      "brier": 0.22814,
+      "logloss": 0.67299,
+      "n_events": 15440,
+      "diff_vs_season": {
+       "n_events": 15810,
+       "game_clustered": {
+        "diff": 0.012636,
+        "ci95": [
+         0.007542,
+         0.017352
+        ],
+        "n_clusters": 208
+       },
+       "player_clustered": {
+        "diff": 0.012636,
+        "ci95": [
+         0.008023,
+         0.017057
+        ],
+        "n_clusters": 220
+       }
+      }
+     },
+     "rec84_noscript": {
+      "brier": 0.21337,
+      "logloss": 0.61583,
+      "n_events": 15440,
+      "diff_vs_season": {
+       "n_events": 15810,
+       "game_clustered": {
+        "diff": -0.002366,
+        "ci95": [
+         -0.004487,
+         -0.000305
+        ],
+        "n_clusters": 208
+       },
+       "player_clustered": {
+        "diff": -0.002366,
+        "ci95": [
+         -0.004683,
+         -0.000377
+        ],
+        "n_clusters": 220
+       }
+      }
+     }
+    },
+    "receiving_yards_only": {
+     "season": {
+      "brier": 0.23057,
+      "logloss": 0.65395,
+      "n_events": 6555,
+      "diff_vs_season": null
+     },
+     "rec84": {
+      "brier": 0.23107,
+      "logloss": 0.65588,
+      "n_events": 6555,
+      "diff_vs_season": {
+       "n_events": 6925,
+       "game_clustered": {
+        "diff": 0.000696,
+        "ci95": [
+         -0.001846,
+         0.003329
+        ],
+        "n_clusters": 208
+       },
+       "player_clustered": {
+        "diff": 0.000696,
+        "ci95": [
+         -0.001884,
+         0.003337
+        ],
+        "n_clusters": 164
+       }
+      }
+     },
+     "rec70": {
+      "brier": 0.23624,
+      "logloss": 0.67054,
+      "n_events": 6555,
+      "diff_vs_season": {
+       "n_events": 6925,
+       "game_clustered": {
+        "diff": 0.006135,
+        "ci95": [
+         0.001715,
+         0.010696
+        ],
+        "n_clusters": 208
+       },
+       "player_clustered": {
+        "diff": 0.006135,
+        "ci95": [
+         0.001875,
+         0.010524
+        ],
+        "n_clusters": 164
+       }
+      }
+     },
+     "last3": {
+      "brier": 0.24795,
+      "logloss": 0.72896,
+      "n_events": 6555,
+      "diff_vs_season": {
+       "n_events": 6925,
+       "game_clustered": {
+        "diff": 0.017999,
+        "ci95": [
+         0.011352,
+         0.024828
+        ],
+        "n_clusters": 208
+       },
+       "player_clustered": {
+        "diff": 0.017999,
+        "ci95": [
+         0.012194,
+         0.023955
+        ],
+        "n_clusters": 164
+       }
+      }
+     },
+     "workload": {
+      "brier": 0.2272,
+      "logloss": 0.6469,
+      "n_events": 6555,
+      "diff_vs_season": {
+       "n_events": 6925,
+       "game_clustered": {
+        "diff": -0.00326,
+        "ci95": [
+         -0.006136,
+         -0.000198
+        ],
+        "n_clusters": 208
+       },
+       "player_clustered": {
+        "diff": -0.00326,
+        "ci95": [
+         -0.006174,
+         -0.000419
+        ],
+        "n_clusters": 164
+       }
+      }
+     },
+     "rec84_noscript": {
+      "brier": 0.22933,
+      "logloss": 0.65187,
+      "n_events": 6555,
+      "diff_vs_season": {
+       "n_events": 6925,
+       "game_clustered": {
+        "diff": -0.000959,
+        "ci95": [
+         -0.003746,
+         0.001849
+        ],
+        "n_clusters": 208
+       },
+       "player_clustered": {
+        "diff": -0.000959,
+        "ci95": [
+         -0.00385,
+         0.0018
+        ],
+        "n_clusters": 164
+       }
+      }
+     }
+    }
+   },
+   "2025": {
+    "all_role_stats": {
+     "season": {
+      "brier": 0.2104,
+      "logloss": 0.60913,
+      "n_events": 15566,
+      "diff_vs_season": null
+     },
+     "rec84": {
+      "brier": 0.2085,
+      "logloss": 0.60508,
+      "n_events": 15566,
+      "diff_vs_season": {
+       "n_events": 16022,
+       "game_clustered": {
+        "diff": -0.002279,
+        "ci95": [
+         -0.004148,
+         -0.00032
+        ],
+        "n_clusters": 208
+       },
+       "player_clustered": {
+        "diff": -0.002279,
+        "ci95": [
+         -0.00426,
+         -0.000447
+        ],
+        "n_clusters": 225
+       }
+      }
+     },
+     "rec70": {
+      "brier": 0.21135,
+      "logloss": 0.61469,
+      "n_events": 15566,
+      "diff_vs_season": {
+       "n_events": 16022,
+       "game_clustered": {
+        "diff": 0.000461,
+        "ci95": [
+         -0.002664,
+         0.003842
+        ],
+        "n_clusters": 208
+       },
+       "player_clustered": {
+        "diff": 0.000461,
+        "ci95": [
+         -0.002818,
+         0.003415
+        ],
+        "n_clusters": 225
+       }
+      }
+     },
+     "last3": {
+      "brier": 0.22139,
+      "logloss": 0.65175,
+      "n_events": 15566,
+      "diff_vs_season": {
+       "n_events": 16022,
+       "game_clustered": {
+        "diff": 0.010495,
+        "ci95": [
+         0.005152,
+         0.015844
+        ],
+        "n_clusters": 208
+       },
+       "player_clustered": {
+        "diff": 0.010495,
+        "ci95": [
+         0.00619,
+         0.014393
+        ],
+        "n_clusters": 225
+       }
+      }
+     },
+     "rec84_noscript": {
+      "brier": 0.20925,
+      "logloss": 0.60696,
+      "n_events": 15566,
+      "diff_vs_season": {
+       "n_events": 16022,
+       "game_clustered": {
+        "diff": -0.001456,
+        "ci95": [
+         -0.003429,
+         0.00054
+        ],
+        "n_clusters": 208
+       },
+       "player_clustered": {
+        "diff": -0.001456,
+        "ci95": [
+         -0.003419,
+         0.000407
+        ],
+        "n_clusters": 225
+       }
+      }
+     }
+    },
+    "receiving_yards_only": {
+     "season": {
+      "brier": 0.22247,
+      "logloss": 0.63634,
+      "n_events": 6585,
+      "diff_vs_season": null
+     },
+     "rec84": {
+      "brier": 0.22097,
+      "logloss": 0.63414,
+      "n_events": 6585,
+      "diff_vs_season": {
+       "n_events": 7027,
+       "game_clustered": {
+        "diff": -0.002337,
+        "ci95": [
+         -0.005234,
+         0.000706
+        ],
+        "n_clusters": 208
+       },
+       "player_clustered": {
+        "diff": -0.002337,
+        "ci95": [
+         -0.005531,
+         0.000336
+        ],
+        "n_clusters": 170
+       }
+      }
+     },
+     "rec70": {
+      "brier": 0.22457,
+      "logloss": 0.64708,
+      "n_events": 6585,
+      "diff_vs_season": {
+       "n_events": 7027,
+       "game_clustered": {
+        "diff": 0.00098,
+        "ci95": [
+         -0.004198,
+         0.006134
+        ],
+        "n_clusters": 208
+       },
+       "player_clustered": {
+        "diff": 0.00098,
+        "ci95": [
+         -0.00386,
+         0.005197
+        ],
+        "n_clusters": 170
+       }
+      }
+     },
+     "last3": {
+      "brier": 0.2351,
+      "logloss": 0.68865,
+      "n_events": 6585,
+      "diff_vs_season": {
+       "n_events": 7027,
+       "game_clustered": {
+        "diff": 0.011429,
+        "ci95": [
+         0.00389,
+         0.019705
+        ],
+        "n_clusters": 208
+       },
+       "player_clustered": {
+        "diff": 0.011429,
+        "ci95": [
+         0.004388,
+         0.017032
+        ],
+        "n_clusters": 170
+       }
+      }
+     },
+     "workload": {
+      "brier": 0.21725,
+      "logloss": 0.62485,
+      "n_events": 6585,
+      "diff_vs_season": {
+       "n_events": 7027,
+       "game_clustered": {
+        "diff": -0.006195,
+        "ci95": [
+         -0.009708,
+         -0.002632
+        ],
+        "n_clusters": 208
+       },
+       "player_clustered": {
+        "diff": -0.006195,
+        "ci95": [
+         -0.010281,
+         -0.002609
+        ],
+        "n_clusters": 170
+       }
+      }
+     },
+     "rec84_noscript": {
+      "brier": 0.22197,
+      "logloss": 0.63617,
+      "n_events": 6585,
+      "diff_vs_season": {
+       "n_events": 7027,
+       "game_clustered": {
+        "diff": -0.001198,
+        "ci95": [
+         -0.004347,
+         0.002139
+        ],
+        "n_clusters": 208
+       },
+       "player_clustered": {
+        "diff": -0.001198,
+        "ci95": [
+         -0.004406,
+         0.00144
+        ],
+        "n_clusters": 170
+       }
+      }
+     }
+    }
+   },
+   "2026": {
+    "all_role_stats": {
+     "season": {
+      "brier": 0.21195,
+      "logloss": 0.61259,
+      "n_events": 7854,
+      "diff_vs_season": null
+     },
+     "rec84": {
+      "brier": 0.21294,
+      "logloss": 0.61503,
+      "n_events": 7854,
+      "diff_vs_season": {
+       "n_events": 8028,
+       "game_clustered": {
+        "diff": 0.001297,
+        "ci95": [
+         -0.000873,
+         0.003565
+        ],
+        "n_clusters": 104
+       },
+       "player_clustered": {
+        "diff": 0.001297,
+        "ci95": [
+         -0.000594,
+         0.003052
+        ],
+        "n_clusters": 190
+       }
+      }
+     },
+     "rec70": {
+      "brier": 0.21681,
+      "logloss": 0.62556,
+      "n_events": 7854,
+      "diff_vs_season": {
+       "n_events": 8028,
+       "game_clustered": {
+        "diff": 0.005515,
+        "ci95": [
+         0.001176,
+         0.009814
+        ],
+        "n_clusters": 104
+       },
+       "player_clustered": {
+        "diff": 0.005515,
+        "ci95": [
+         0.001882,
+         0.008874
+        ],
+        "n_clusters": 190
+       }
+      }
+     },
+     "last3": {
+      "brier": 0.22702,
+      "logloss": 0.66256,
+      "n_events": 7854,
+      "diff_vs_season": {
+       "n_events": 8028,
+       "game_clustered": {
+        "diff": 0.016247,
+        "ci95": [
+         0.009391,
+         0.022899
+        ],
+        "n_clusters": 104
+       },
+       "player_clustered": {
+        "diff": 0.016247,
+        "ci95": [
+         0.010756,
+         0.022231
+        ],
+        "n_clusters": 190
+       }
+      }
+     },
+     "rec84_noscript": {
+      "brier": 0.2131,
+      "logloss": 0.61538,
+      "n_events": 7854,
+      "diff_vs_season": {
+       "n_events": 8028,
+       "game_clustered": {
+        "diff": 0.001437,
+        "ci95": [
+         -0.000911,
+         0.003835
+        ],
+        "n_clusters": 104
+       },
+       "player_clustered": {
+        "diff": 0.001437,
+        "ci95": [
+         -0.000705,
+         0.003421
+        ],
+        "n_clusters": 190
+       }
+      }
+     }
+    },
+    "receiving_yards_only": {
+     "season": {
+      "brier": 0.22603,
+      "logloss": 0.644,
+      "n_events": 3300,
+      "diff_vs_season": null
+     },
+     "rec84": {
+      "brier": 0.22832,
+      "logloss": 0.64938,
+      "n_events": 3300,
+      "diff_vs_season": {
+       "n_events": 3470,
+       "game_clustered": {
+        "diff": 0.002957,
+        "ci95": [
+         -0.000339,
+         0.006465
+        ],
+        "n_clusters": 104
+       },
+       "player_clustered": {
+        "diff": 0.002957,
+        "ci95": [
+         0.000216,
+         0.005871
+        ],
+        "n_clusters": 142
+       }
+      }
+     },
+     "rec70": {
+      "brier": 0.23381,
+      "logloss": 0.66376,
+      "n_events": 3300,
+      "diff_vs_season": {
+       "n_events": 3470,
+       "game_clustered": {
+        "diff": 0.009189,
+        "ci95": [
+         0.002743,
+         0.015567
+        ],
+        "n_clusters": 104
+       },
+       "player_clustered": {
+        "diff": 0.009189,
+        "ci95": [
+         0.003825,
+         0.014936
+        ],
+        "n_clusters": 142
+       }
+      }
+     },
+     "last3": {
+      "brier": 0.24517,
+      "logloss": 0.71214,
+      "n_events": 3300,
+      "diff_vs_season": {
+       "n_events": 3470,
+       "game_clustered": {
+        "diff": 0.021734,
+        "ci95": [
+         0.011919,
+         0.031681
+        ],
+        "n_clusters": 104
+       },
+       "player_clustered": {
+        "diff": 0.021734,
+        "ci95": [
+         0.012527,
+         0.031046
+        ],
+        "n_clusters": 142
+       }
+      }
+     },
+     "workload": {
+      "brier": 0.22625,
+      "logloss": 0.64469,
+      "n_events": 3300,
+      "diff_vs_season": {
+       "n_events": 3470,
+       "game_clustered": {
+        "diff": 0.000849,
+        "ci95": [
+         -0.003125,
+         0.005077
+        ],
+        "n_clusters": 104
+       },
+       "player_clustered": {
+        "diff": 0.000849,
+        "ci95": [
+         -0.003226,
+         0.005327
+        ],
+        "n_clusters": 142
+       }
+      }
+     },
+     "rec84_noscript": {
+      "brier": 0.22808,
+      "logloss": 0.64874,
+      "n_events": 3300,
+      "diff_vs_season": {
+       "n_events": 3470,
+       "game_clustered": {
+        "diff": 0.002681,
+        "ci95": [
+         -0.000858,
+         0.006315
+        ],
+        "n_clusters": 104
+       },
+       "player_clustered": {
+        "diff": 0.002681,
+        "ci95": [
+         -0.000565,
+         0.006082
+        ],
+        "n_clusters": 142
+       }
+      }
+     }
+    }
+   },
+   "pooled_2024_2026": {
+    "all_role_stats": {
+     "season": {
+      "brier": 0.2129,
+      "logloss": 0.61481,
+      "n_events": 38860,
+      "diff_vs_season": null
+     },
+     "rec84": {
+      "brier": 0.21169,
+      "logloss": 0.61224,
+      "n_events": 38860,
+      "diff_vs_season": {
+       "n_events": 39860,
+       "game_clustered": {
+        "diff": -0.001245,
+        "ci95": [
+         -0.002442,
+         -9.6e-05
+        ],
+        "n_clusters": 520
+       },
+       "player_clustered": {
+        "diff": -0.001245,
+        "ci95": [
+         -0.002499,
+         -4.5e-05
+        ],
+        "n_clusters": 327
+       }
+      }
+     },
+     "rec70": {
+      "brier": 0.21497,
+      "logloss": 0.62214,
+      "n_events": 38860,
+      "diff_vs_season": {
+       "n_events": 39860,
+       "game_clustered": {
+        "diff": 0.002123,
+        "ci95": [
+         5.4e-05,
+         0.004223
+        ],
+        "n_clusters": 520
+       },
+       "player_clustered": {
+        "diff": 0.002123,
+        "ci95": [
+         -3.3e-05,
+         0.004023
+        ],
+        "n_clusters": 327
+       }
+      }
+     },
+     "last3": {
+      "brier": 0.22521,
+      "logloss": 0.66238,
+      "n_events": 38860,
+      "diff_vs_season": {
+       "n_events": 39860,
+       "game_clustered": {
+        "diff": 0.012503,
+        "ci95": [
+         0.009368,
+         0.0158
+        ],
+        "n_clusters": 520
+       },
+       "player_clustered": {
+        "diff": 0.012503,
+        "ci95": [
+         0.009485,
+         0.015158
+        ],
+        "n_clusters": 327
+       }
+      }
+     },
+     "rec84_noscript": {
+      "brier": 0.21167,
+      "logloss": 0.61219,
+      "n_events": 38860,
+      "diff_vs_season": {
+       "n_events": 39860,
+       "game_clustered": {
+        "diff": -0.001235,
+        "ci95": [
+         -0.002496,
+         -6e-05
+        ],
+        "n_clusters": 520
+       },
+       "player_clustered": {
+        "diff": -0.001235,
+        "ci95": [
+         -0.00265,
+         1.9e-05
+        ],
+        "n_clusters": 327
+       }
+      }
+     }
+    },
+    "receiving_yards_only": {
+     "season": {
+      "brier": 0.22641,
+      "logloss": 0.6449,
+      "n_events": 16440,
+      "diff_vs_season": null
+     },
+     "rec84": {
+      "brier": 0.22647,
+      "logloss": 0.64587,
+      "n_events": 16440,
+      "diff_vs_season": {
+       "n_events": 17422,
+       "game_clustered": {
+        "diff": -7.7e-05,
+        "ci95": [
+         -0.001803,
+         0.001723
+        ],
+        "n_clusters": 520
+       },
+       "player_clustered": {
+        "diff": -7.7e-05,
+        "ci95": [
+         -0.001925,
+         0.001675
+        ],
+        "n_clusters": 245
+       }
+      }
+     },
+     "rec70": {
+      "brier": 0.23108,
+      "logloss": 0.65978,
+      "n_events": 16440,
+      "diff_vs_season": {
+       "n_events": 17422,
+       "game_clustered": {
+        "diff": 0.004664,
+        "ci95": [
+         0.001531,
+         0.007938
+        ],
+        "n_clusters": 520
+       },
+       "player_clustered": {
+        "diff": 0.004664,
+        "ci95": [
+         0.001678,
+         0.007608
+        ],
+        "n_clusters": 245
+       }
+      }
+     },
+     "last3": {
+      "brier": 0.24224,
+      "logloss": 0.70944,
+      "n_events": 16440,
+      "diff_vs_season": {
+       "n_events": 17422,
+       "game_clustered": {
+        "diff": 0.016093,
+        "ci95": [
+         0.011501,
+         0.021084
+        ],
+        "n_clusters": 520
+       },
+       "player_clustered": {
+        "diff": 0.016093,
+        "ci95": [
+         0.011914,
+         0.020259
+        ],
+        "n_clusters": 245
+       }
+      }
+     },
+     "workload": {
+      "brier": 0.22302,
+      "logloss": 0.63763,
+      "n_events": 16440,
+      "diff_vs_season": {
+       "n_events": 17422,
+       "game_clustered": {
+        "diff": -0.003625,
+        "ci95": [
+         -0.005725,
+         -0.001625
+        ],
+        "n_clusters": 520
+       },
+       "player_clustered": {
+        "diff": -0.003625,
+        "ci95": [
+         -0.005639,
+         -0.001689
+        ],
+        "n_clusters": 245
+       }
+      }
+     },
+     "rec84_noscript": {
+      "brier": 0.22613,
+      "logloss": 0.64495,
+      "n_events": 16440,
+      "diff_vs_season": {
+       "n_events": 17422,
+       "game_clustered": {
+        "diff": -0.00033,
+        "ci95": [
+         -0.002146,
+         0.001551
+        ],
+        "n_clusters": 520
+       },
+       "player_clustered": {
+        "diff": -0.00033,
+        "ci95": [
+         -0.002226,
+         0.001579
+        ],
+        "n_clusters": 245
+       }
+      }
+     }
+    }
+   }
+  }
+ }
+}
