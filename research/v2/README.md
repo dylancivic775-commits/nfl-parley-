@@ -26,3 +26,22 @@ Docs: `docs/v2/AUDIT.md`, `docs/v2/DATA_COVERAGE.md`.
 
 ## Evaluation caveat (baselines)
 Outcomes are conditional on the player having played. That matches FanDuel prop settlement, where props on a player who does not play are void, so it is the correct target for prop pricing. However, role rank is computed among players who played that week (a same-week availability look-ahead in pool construction), so this is not a fully pregame-available evaluation. did_not_play rows are never scored (void). `results/baselines.md` includes a sensitivity with roles assigned from the full team-week roster.
+
+## Stage 5/7: market intelligence, ranking, report, paper ledger (research only)
+Single daily command (no network, no paid pulls; prices come only from your CSV):
+
+    sh scripts/run_py.sh research/v2/daily.py --game 2026_12_CAR_TB --lines research/v2/lines/2026-11-30_CAR-at-TB_fanduel.csv \
+        --out docs/v2/acceptance/2026-11-30_CAR-at-TB_v2.md --promo boost=25,max_stake=,min_odds= --promo-available \
+        [--injuries inj.csv] [--weather "text"] [--prefs '{"min_prob":0.7,"positions":["WR"]}'] \
+        [--ledger data/research/v2/ledger.jsonl --snapshot research/v2/ledger/<name>.jsonl]
+    sh scripts/run_py.sh research/v2/ledger.py verify <ledger.jsonl>
+
+`--game` is the games.csv id; only rows before that game's week are used (pregame). The ledger refuses new predictions at/after kickoff.
+
+Lines CSV columns (`#` comment lines allowed): `kind` (prop|game), `player`, `team`, `market` (receiving_yards|receptions|rushing_yards|passing_yards; game: moneyline|spread|total),
+`side` (over|under; game: team or over/under), `line`, `line_type` (`alt` = ladder rung "X or more", side over, one-sided; `main` = O/U half-point line, give both sides to get a two-sided no-vig range),
+`odds` (American), `timestamp` (UTC ISO), `sportsbook`, optional `status` (e.g. questionable), and for `kind=game` rows `p_model`,`p_source` (external model probability; V2 has no game-line model).
+Presentation preferences (`--prefs`) filter the rankings only; probabilities and classifications never change.
+
+Modules: `market.py` (odds math, no-vig, boost calculator, monotone alt curves), `ranking.py` (separate metrics, classification rules, rankings A-F), `report.py` (sections A-H), `ledger.py` (hash-chained append-only JSONL, kickoff lock, verify), `daily.py` (driver), `stage3/` (Stage 3 feature scripts, not re-run; see `docs/v2/FEATURES.md`).
+The compound engine and the production champion are treated as peer models: no improvement over the champion is demonstrated (see `docs/v2/WORKLOAD.md`).
