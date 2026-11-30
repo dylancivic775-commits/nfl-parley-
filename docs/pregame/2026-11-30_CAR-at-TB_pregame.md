@@ -9,12 +9,16 @@ config or frozen version changed. Same-game parlays stay disabled. Prices are fr
   (−120) / CAR +3 (+100); moneyline TB −178 / CAR +150; total 43.5 (Over −115 / Under −105).
 - **Game lines: no bet.** The analog game model is within 1.5–4 points of the no-vig market on the side, total and
   moneyline, and it has no record of beating the market on main lines.
-- **Player props:** the walk-forward-calibrated prop model disagrees with FanDuel on a handful of receiving lines. Only one
-  survives every scenario and sensitivity test at the cash price: **Cade Otton Under 24.5 receiving yards (−113)**. Label:
-  **price-gap, opinion, no proven edge**. The model has been shown to be calibrated, but it has never been tested against
+- **Player props:** the walk-forward-calibrated prop model disagrees with FanDuel on a handful of receiving lines. The
+  strongest price-gap is **Cade Otton Under 24.5 receiving yards (−113)**: model 72.6% (+37% EV), but the bootstrap 90%
+  interval is 44–86% (5th-percentile EV −16%) and the raw record is Under in only 3 of 9 games (the 72.6% rests on a
+  recency baseline of 17.9 yards against a season mean of 24.3). It passes the scenario and shrinkage tests but fails the
+  bootstrap lower bound, so **no selection survives every test**. Label: **price-gap, opinion, no proven edge**; the
+  no-bet case is strong even without a boost. The model has been shown to be calibrated, but it has never been tested against
   historical prop prices (none are available for free), so no edge over the market is demonstrated.
 - **Promotional value:** if the owner's 25% any-bet profit boost is still unused, applying it to Otton Under 24.5 makes the
-  bet positive EV even if the market is exactly right (break-even 47.5% vs 50% market fair).
+  bet positive EV even if the market is exactly right (break-even 47.5% vs 50% market fair). That is promotional value,
+  not a predictive edge, and it does not remove the 3/9 record or the failed lower bound.
 - **Same-game parlays: not approved.** A 2025 walk-forward test found the joint (correlation) model no better than treating
   legs as independent.
 
@@ -86,13 +90,15 @@ Main-line props are all −113/−113 (about 4.4% margin); one-sided alternate l
 Break-even at −113 is 53.1%. "Shrunk" = 50/50 blend of model and market (50%), a conservative heuristic because the model's
 edge over the market is unproven.
 
-| Selection | FD | Model | Worst of 9 scenarios / sensitivities | Shrunk | EV at −113: model / shrunk / shrunk −5 pts | Verdict |
-|---|---|---|---|---|---|---|
-| **Otton Under 24.5 rec yds** | −113 | 72.6% | **61.9%** (season-average baseline) | 61.3% | +37% / +15% / +6% | **Only selection that passes every test.** Price-gap, opinion |
-| Waller Over 28.5 rec yds | −113 | 61.8% | 56.8% | 55.9% | +16% / +5% / −4% | Fails −5 at cash; passes with a 25% boost |
-| Coker Under 44.5 rec yds | −113 | 65.9% | 52.7% (high-scoring game) | 58.0% | +24% / +9% / 0% | Fails worst case |
-| Egbuka Under 38.5 rec yds | −113 | 61.0% | 51.4% (high-scoring game) | 55.5% | +15% / +5% / −5% | Fails |
-| McMillan 5+ receptions | −114 | 58.5% | 50.3% | 54.2% | +10% / +2% / −7% | Fails |
+| Selection | FD | Model (bootstrap 90% interval) | Worst of 9 scenarios / sensitivities | Shrunk | EV at −113: model / shrunk / shrunk −5 pts | 5th-pct EV (bootstrap) | Under/over hit record | Verdict |
+|---|---|---|---|---|---|---|---|---|
+| **Otton Under 24.5 rec yds** | −113 | 72.6% (44–86%) | **61.9%** (season-average baseline) | 61.3% | +37% (interval-dependent) / +15% / +6% | **−16%** | 3/9 | **Passes the scenario and shrinkage tests but fails the bootstrap lower bound.** Strongest price-gap only; price-gap, opinion |
+| Waller Over 28.5 rec yds | −113 | 61.8% (38–71%) | 56.8% | 55.9% | +16% / +5% / −4% | −28% | 6/10 | Fails −5 and the lower bound at cash |
+| Coker Under 44.5 rec yds | −113 | 65.9% (36–87%) | 52.7% (high-scoring game) | 58.0% | +24% / +9% / 0% | −33% | 5/9 | Fails worst case and lower bound |
+| Egbuka Under 38.5 rec yds | −113 | 61.0% (39–79%) | 51.4% (high-scoring game) | 55.5% | +15% / +5% / −5% | −26% | 5/8 | Fails |
+| McMillan 5+ receptions | −114 | 58.5% (38–79%) | 50.3% | 54.2% | +10% / +2% / −7% | −29% | 6/10 | Fails |
+
+Interval and 5th-percentile EV columns are from `props_priced_oppadj.csv` (`p90`, `ev_p90lo`); the record column is its `hits` field (games where the listed side hit, over the games sampled). None of the five has a positive 5th-percentile EV.
 
 Scenarios tested: TB leads by 7+, CAR wins, low total (≤37), high total (≥51), baseline ±10%, season-average instead of
 recency baseline, no opponent adjustment.
@@ -122,17 +128,20 @@ know something the model doesn't (for example, a planned role change), which is 
 | Game analog model (earlier holdout, 2021–25) | Beat a normal-distribution baseline on spread events; did **not** beat the market on main lines |
 | Profitability after vig | **Not testable:** no historical prop prices are available without paid data |
 
-Caveats: 2025 had been used in earlier research (exposed); results describe calibration, not an edge. The production
+Caveats: the opponent-adjustment strengths K were chosen on 2025, so the 2025 results are not an independent holdout for K. `validate_props.py` caps each role-stat at 260 random player-games (`.head(260)`) and drops events whose predicted p is outside 0.03–0.97, so the calibration figures cover that subset, not every player-game. 2025 had been used in earlier research (exposed); results describe calibration, not an edge. The production
 champion `props-v1-raw-r7` was **not run**: it needs a paid MoneyLine pull, which is not authorized.
 
 ## 11. Important uncertainties
 - Small samples (8–10 games per player); 90% intervals on the main-line props are ±15–25 points.
 - No test of model-vs-market accuracy for props.
 - Weather unverified; inactives not final.
+- Otton Under 24.5 has gone Under in only 3 of 9 games, and its bootstrap 5th-percentile EV is −16%.
 - Recency weighting drives part of the Otton/Coker gaps (the season-average baseline still leaves Otton at 61.9%).
 - Week 11 play-by-play missing from the team metrics.
 
 ## 12. What would invalidate the Otton Under
+- Standing risk: the Under hit in only 3 of 9 games; the model's 72.6% depends on the recent low-usage baseline (17.9 yards)
+  persisting, and the bootstrap 5th-percentile EV is −16%.
 - Jalen McMillan (TB WR) ruled out **and** news of a bigger TE role; Otton's line moving below 23.5 or the price worse than
   −125; a TB game plan that leans on the pass (for example, Irving out).
 - A blowout either way changes little (scenario range 62–77%).
