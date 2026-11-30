@@ -48,3 +48,8 @@
 {"at": "2026-11-27T18:51:42Z", "event": "start", "task": "STATUS-1127", "title": "Update central project status (final state 2026-11-27)"}
 {"at": "2026-11-27T18:55:11Z", "cycle": 0, "event": "handoff", "head": "f24473538e7449383da9fe4f1c35c8b6a21af79b", "task": "STATUS-1127"}
 {"at": "2026-11-27T18:56:29Z", "cycle": 0, "event": "review", "open_findings": [], "state": "passed", "task": "STATUS-1127", "verdict": "PASS"}
+{"at": "2026-11-30T14:43:38Z", "event": "start", "task": "V2-S1", "title": "V2 Stage 1: audit, corrected player-game dataset, data-quality tests, baselines (research only)"}
+{"at": "2026-11-30T14:56:35Z", "cycle": 0, "event": "handoff", "head": "101f7147b0ab68cd2a7c608f9749cc6cae210e70", "task": "V2-S1"}
+{"at": "2026-11-30T15:01:40Z", "cycle": 1, "event": "review", "open_findings": ["F1", "F2"], "state": "changes_required", "task": "V2-S1", "verdict": "CHANGES REQUIRED"}
+{"at": "2026-11-30T15:05:49Z", "cycle": 1, "event": "handoff", "head": "37bdd6c88715f5aa180a1b1d50c50d4b1ebeadd3", "task": "V2-S1"}
+{"at": "2026-11-30T15:07:35Z", "cycle": 1, "event": "review", "open_findings": [], "state": "passed", "task": "V2-S1", "verdict": "PASS"}
