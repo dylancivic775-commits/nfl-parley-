@@ -14,5 +14,5 @@ max_credits_per_game = 11      # schedule 1 + game 10 (lines 3, props 4, injurie
 min_reserve = 150              # account balance must stay >= this after every request (incl. outstanding reservations)
 purchases_allowed = false      # must stay false; the gateway never buys or tops up credits
 cache_max_age_minutes = 30     # same game + endpoint fetched within this window => refuse, use the cache
-balance_max_age_hours = 168    # a verified balance (X-Credits-Remaining or owner attestation) older than this => refuse
+balance_max_age_hours = 24     # a verified balance (X-Credits-Remaining or owner attestation) older than this => refuse
 reservation_ttl_minutes = 15   # an unreconciled reservation older than this is counted as spent and the balance as unverified

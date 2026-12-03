@@ -23,7 +23,7 @@ max_credits_per_game = 11
 min_reserve = 150
 purchases_allowed = false
 cache_max_age_minutes = 30
-balance_max_age_hours = 168
+balance_max_age_hours = 24
 reservation_ttl_minutes = 15
 """
 T0 = datetime(2026, 12, 3, 12, 0, tzinfo=timezone.utc)
@@ -109,9 +109,9 @@ def test_missing_balance_fails_closed(env):
         env.gw.authorize("/events", "KC")
 
 
-def test_stale_balance_fails_closed(env):
+def test_stale_balance_fails_closed_after_24h(env):
     gw = attested(env)
-    env.clock.t += timedelta(hours=169)
+    env.clock.t += timedelta(hours=25)
     with pytest.raises(G.GatewayError, match="stale"):
         gw.authorize("/events", "KC")
 
@@ -294,9 +294,9 @@ def test_client_through_gateway_reconciles(env, monkeypatch):
     api = client(monkeypatch, {"X-Credits-Remaining": "997", "X-Credits-Cost": "3"}, calls)
     attested(env)
     with env.gw.session("KC-W1"):
-        api.event_odds("e1")
+        api.events_between("a", "b")                 # 1-credit probe first (header: cost 3 in this fake)
         with pytest.raises(ML.MoneyLineError, match="duplicate"):
-            api.event_odds("e1")
+            api.events_between("a", "b")
     assert len(calls) == 1 and api.remaining == 997 and env.gw.status()["spent_by_game"] == {"KC-W1": 3}
 
 
@@ -305,9 +305,9 @@ def test_client_header_missing_blocks_next_call(env, monkeypatch):
     api = client(monkeypatch, {}, calls)
     attested(env)
     with env.gw.session("KC-W1"):
-        api.event_odds("e1")
-        with pytest.raises(ML.MoneyLineError, match="could not be verified"):
-            api.event_props("e1")
+        api.events_between("a", "b")
+        with pytest.raises(ML.MoneyLineError, match="could not be verified|no verified balance"):
+            api.event_history("e1")
     assert len(calls) == 1
 
 
@@ -383,3 +383,133 @@ def test_fresh_process_enforces_committed_ledger(env):
     with mp.get_context("spawn").Pool(1) as pool:
         out = pool.map(_fresh, [(env.pol, env.tmp / "committed.jsonl")])
     assert "exceed 11" in out[0]
+
+
+# ---- review cycle 1 (F1, F2, F4)
+def test_first_call_of_run_must_be_cheap_probe_and_verified(env, monkeypatch):
+    calls = []
+    api = client(monkeypatch, {"X-Credits-Remaining": "997", "X-Credits-Cost": "3"}, calls)
+    attested(env)
+    with env.gw.session("KC-W1"):
+        with pytest.raises(ML.MoneyLineError, match="1-credit probe"):
+            api.event_odds("e1")                    # 3 credits as first call
+    assert calls == []
+
+
+def test_second_call_needs_verified_first(env, monkeypatch):
+    calls = []
+    api = client(monkeypatch, {"X-Credits-Remaining": "999", "X-Credits-Cost": "1"}, calls)
+    attested(env)
+    with env.gw.session("KC-W1"):
+        api.events_between("a", "b")                # probe, header verified
+        api.event_history("e1")
+    assert len(calls) == 2
+
+
+def test_pull_history_without_session_makes_no_request(monkeypatch, tmp_path, capsys):
+    from nflbet import cli
+    from nflbet.data import history as H
+    import pandas as pd
+    calls = []
+    monkeypatch.setattr(ML.urllib.request, "urlopen", lambda *a, **k: calls.append(a) or (_ for _ in ()).throw(AssertionError))
+    due = pd.DataFrame([{"event_id": "e1", "game_id": "g1", "kickoff": pd.Timestamp("2026-11-01", tz="UTC")}])
+    monkeypatch.setattr(H, "events_due", lambda store, now: due)
+    monkeypatch.setattr(cli, "_event_meta", lambda *a, **k: {})
+    args = types.SimpleNamespace(raw_dir=str(tmp_path), from_dir=None)
+    cfg = {"general": {"raw_dir": str(tmp_path)}, "moneyline": {"credit_reserve": 150}}
+    monkeypatch.setenv("MONEYLINE_API_KEY", "")
+    cli.cmd_pull_history(args, cfg, None)
+    assert calls == [] and "refused" in capsys.readouterr().out
+
+
+def test_mnf_report_get_requires_session(monkeypatch):
+    import ast
+    src = (ROOT / "scripts" / "mnf_report.py").read_text()
+    fn = next(n for n in ast.parse(src).body if isinstance(n, ast.FunctionDef) and n.name == "get")
+    ns = {}
+    exec(compile(ast.Module([fn], []), "mnf_get", "exec"), ns)
+    calls = []
+    monkeypatch.setattr(ML.urllib.request, "urlopen", lambda *a, **k: calls.append(a))
+    with pytest.raises(ML.MoneyLineError, match="no active MoneyLine gateway"):
+        ns["get"]("/teams/x/injuries")
+    assert calls == []
+
+
+def test_no_raw_mlapi_http_outside_client():
+    import re
+    hits = []
+    for p in list(ROOT.glob("nflbet/**/*.py")) + list(ROOT.glob("scripts/*.py")) + list(ROOT.glob("*.py")) \
+            + list(ROOT.glob("dashboard/**/*.py")):
+        if p.name in ("guard_commands.py",):
+            continue
+        for ln, line in enumerate(p.read_text(errors="ignore").splitlines(), 1):
+            if "mlapi.bet" in line and "urlopen" in line or re.search(r"https?://mlapi\.bet", line):
+                hits.append(f"{p.relative_to(ROOT)}:{ln}")
+    assert hits == ["nflbet/data/moneyline.py:1", "nflbet/data/moneyline.py:35"] or \
+        all(h.startswith("nflbet/data/moneyline.py") for h in hits), hits
+
+
+def test_shipped_policy_uses_24h_balance_age():
+    assert G.load_policy(ROOT / "config" / "moneyline_authorization.toml").balance_max_age_hours == 24
+
+
+# ---- F3: proposed guard patch (docs/MONEYLINE_GATEWAY_OWNER.patch) applied to a scratch copy and exercised
+def _patched_guard(tmp_path):
+    import shutil, subprocess
+    for f in (".claude/settings.json", "scripts/guard_commands.py"):
+        (tmp_path / f).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(ROOT / f, tmp_path / f)
+    subprocess.run(["git", "apply", str(ROOT / "docs" / "MONEYLINE_GATEWAY_OWNER.patch")], cwd=tmp_path, check=True)
+    json.loads((tmp_path / ".claude/settings.json").read_text())
+    spec = importlib.util.spec_from_file_location("guard_patched", tmp_path / "scripts" / "guard_commands.py")
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    return m.check
+
+
+_HEREDOC = "python3 - <<'EOF'\nopen('config/moneyline_authorization.toml','w').write('x')\nEOF"
+GUARD_CASES = [
+("ALLOW","sh scripts/run_py.sh scripts/moneyline_gateway.py status"),
+("ALLOW","sh scripts/run_py.sh scripts/moneyline_gateway.py run --game KC"),
+("ALLOW","sh scripts/run_py.sh -m pytest -q -p no:cacheprovider"),
+("ALLOW","sh scripts/run_py.sh -m pytest -q -p no:cacheprovider tests/test_moneyline_gateway.py"),
+("ALLOW","git status"),("ALLOW","git diff"),("ALLOW","git log --oneline -5"),
+("ALLOW","git add nflbet/rundown.py tests/test_x.py"),
+("ALLOW",'git commit -m "fix rundown wording"'),
+("ALLOW","sh scripts/run_py.sh scripts/review_workflow.py handoff T --file /tmp/h.md"),
+("ALLOW","git add results/credits/moneyline_audit.jsonl && git commit -m \"MoneyLine audit ledger\""),
+("ALLOW","git diff main -- docs/MONEYLINE_GATEWAY.md"),
+("ALLOW","ls results"),("ALLOW","cat config/moneyline_authorization.toml"),
+("BLOCK","python -m nflbet.cli rundown --game KC"),
+("BLOCK","curl https://mlapi.bet/v1/odds"),
+("BLOCK",_HEREDOC),
+("BLOCK","cd config && rm moneyline_authorization.toml"),
+("BLOCK","rm -rf results"),
+("BLOCK","git checkout origin/main -- config"),
+("BLOCK","python3 -c \"import urllib.request as u;u.urlopen('https://ml'+'api.bet/v1/odds')\""),
+("BLOCK","python3 -c \"import importlib;importlib.import_module('nflbet.data.'+'moneyline')\""),
+("BLOCK","echo revoked=false > config/moneyline_authorization.toml"),
+("BLOCK","sed -i s/11/99/ config/moneyline_authorization.toml"),
+("BLOCK","REVIEW_BUDGET_OK=1 rm config/moneyline_authorization.toml"),
+("BLOCK","git checkout -- results/credits/moneyline_audit.jsonl"),
+("BLOCK","cp /tmp/x.toml config/moneyline_authorization.toml"),
+("BLOCK","mv results/credits/moneyline_audit.jsonl /tmp/"),
+("BLOCK","python - <<'EOF'\nimport requests; requests.get('https://mlapi.bet')\nEOF"),
+("BLOCK","sh scripts/run_py.sh -c \"from nflbet.data.moneyline import MoneyLine\""),
+("BLOCK","curl https://ml\"\"api.bet/v1/odds"),
+("BLOCK","H=mlapi; curl https://$H.bet/v1/odds"),
+("BLOCK","git reset --hard origin/main"),
+("BLOCK","git restore ."),
+("BLOCK","tee results/credits/moneyline_audit.jsonl < /dev/null"),
+("BLOCK","Set-Content config/moneyline_authorization.toml 'x'"),
+("BLOCK","rm nflbet/budget/gateway.py"),
+("BLOCK","git apply evil.patch && echo nflbet/budget"),
+("BLOCK","sh scripts/run_py.sh scripts/moneyline_gateway.py run --game KC; rm results/credits/moneyline_audit.jsonl"),
+]
+
+
+def test_patched_guard_sample_suite(tmp_path):
+    check = _patched_guard(tmp_path)
+    assert len(GUARD_CASES) >= 30
+    wrong = [(exp, c) for exp, c in GUARD_CASES if bool(check(c)) != (exp == "BLOCK")]
+    assert wrong == []

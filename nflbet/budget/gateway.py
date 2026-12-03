@@ -221,14 +221,28 @@ def current() -> Optional["_Session"]:
 
 
 class _Session:
+    """One run. The first paid call must be the cheap (<= 1 credit) probe, and a later call is allowed only after
+    that call returned a header-verified balance, so out-of-band spending is noticed at the start of every run."""
+    PROBE_MAX_COST = 1
+
     def __init__(self, gw: "Gateway", game: str):
         self.gw, self.game = gw, game
+        self.calls = 0
+        self.verified = False
 
     def authorize(self, path: str) -> Reservation:
-        return self.gw.authorize(path, self.game)
+        if self.calls == 0 and endpoint_cost(path) > self.PROBE_MAX_COST:
+            self.gw.refuse(self.game, path, "first paid call of a run must be the 1-credit probe (schedule/history/injuries)")
+        if self.calls > 0 and not self.verified:
+            self.gw.refuse(self.game, path, "first call of this run returned no verified balance; refusing further calls")
+        res = self.gw.authorize(path, self.game)
+        self.calls += 1
+        return res
 
     def reconcile(self, res: Reservation, remaining=None, cost=None, ok=True, note: str = "") -> dict:
-        return self.gw.reconcile(res, remaining, cost, ok, note)
+        rec = self.gw.reconcile(res, remaining, cost, ok, note)
+        self.verified = bool(rec.get("verified"))
+        return rec
 
 
 class Gateway:
@@ -258,6 +272,11 @@ class Gateway:
                 os.fsync(f.fileno())
         except OSError as e:
             raise GatewayError(f"audit ledger not writable ({type(e).__name__}); refusing") from None
+
+    def refuse(self, game, path, why):
+        """Record and raise a refusal (takes the lock; do not call while holding it)."""
+        with file_lock(self.lock_path):
+            self._refuse(game, path, why)
 
     def _refuse(self, game, path, why, pol=None):
         try:

@@ -3,6 +3,7 @@
 
   status                          policy state, verified balance, per-game usage (0 credits)
   run --game KC [--analysts CSV]  cache -> verify budget -> reserve -> one-game rundown -> reconcile -> card
+  pull-history                    fetch finished-game line history through the gateway (1 credit per game)
   attest-balance N                OWNER ONLY: record the balance shown in the MoneyLine dashboard (needed once)
   revoke                          set revoked = true in the policy file (fails closed from then on)
 """
@@ -78,6 +79,7 @@ def main(argv=None) -> int:
     p = sub.add_parser("run"); p.add_argument("--game", required=True); p.add_argument("--analysts")
     p = sub.add_parser("attest-balance"); p.add_argument("balance", type=int)
     sub.add_parser("revoke")
+    sub.add_parser("pull-history")
     a = ap.parse_args(argv)
     gw = G.Gateway(a.policy, a.ledger)
     if a.cmd == "status":
@@ -89,6 +91,11 @@ def main(argv=None) -> int:
     if a.cmd == "attest-balance":
         gw.attest_balance(a.balance)
         print(f"recorded attested balance {a.balance}")
+        return 0
+    if a.cmd == "pull-history":
+        from nflbet import cli
+        with gw.session("pull-history"):          # per-event sessions are opened inside cmd_pull_history
+            cli.main(["pull-history"])
         return 0
     revoke(gw.policy_path)
     return 0

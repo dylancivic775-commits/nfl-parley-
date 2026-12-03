@@ -448,16 +448,19 @@ def cmd_pull_history(args, cfg, store):
         due = H.events_due(store, pd.Timestamp.now(tz="UTC"))
         if due.empty:
             print("history: nothing due (no priced events 3-60 h after kickoff without history)")
+        from .budget import gateway as GW
+        session = GW.current()
+        if len(due) and session is None:                 # paid fetches only through the gateway (no raw HTTP here)
+            print("history: refused, no active MoneyLine gateway session. "
+                  "Run: sh scripts/run_py.sh scripts/moneyline_gateway.py pull-history")
+            return
         for r in due.itertuples():
-            import urllib.request
-            url = f"https://mlapi.bet/v1/events/{r.event_id}/odds-history?limit=2000"
-            req = urllib.request.Request(url, headers={"x-api-key": api.key, "Accept": "application/json"})
             try:
-                with urllib.request.urlopen(req, timeout=120) as resp:
-                    body = resp.read()
-                    api.remaining = int(float(resp.headers.get("X-Credits-Remaining", api.remaining or 0)))
+                with session.gw.session(str(r.game_id or r.event_id)):
+                    payload = api.event_history(r.event_id)      # gated, reserved, reconciled, audited
+                body = json.dumps(payload).encode()
                 f = H.save_raw(body, out_dir, r.event_id, r.kickoff)
-                n = H.ingest(store, json.loads(body), r.event_id, r.game_id, r.kickoff, iso(utcnow()), str(f))
+                n = H.ingest(store, payload, r.event_id, r.game_id, r.kickoff, iso(utcnow()), str(f))
                 done.append(r.event_id); print(f"history {r.game_id}: {n} closing rows (credits left {api.remaining})")
             except Exception as e:
                 print(f"history {r.event_id} failed: {str(e)[:120]}")

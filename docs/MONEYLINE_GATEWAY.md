@@ -55,13 +55,18 @@ Effective on the next request; everything fails closed.
 * Not a sandbox. Any process in the session can reach mlapi.bet (and the cloud proxy injects the key). In-process bypass is
   blocked by `_get`; shell-level bypass (curl, `python -c`, urllib) is blocked only by guard patterns that can be evaded.
   Real isolation needs the key available only to the gateway.
-* Existing direct callers outside the gateway: `scripts/mnf_report.py` (its own urllib call to mlapi.bet) and the raw
-  urlopen in `nflbet/cli.py` `cmd_pull_history`. They are not routed through the gateway in this change (out of scope);
-  the guard blocks the latter; `mnf_report.py` should be reviewed by the owner.
-* The policy file and ledger are plain files: protection is the owner-applied deny rules and guard patterns
-  (`docs/MONEYLINE_GATEWAY_OWNER_CHANGES.md`), which are NOT active until the owner applies them.
+* Former direct callers are now gated: `nflbet/cli.py` `cmd_pull_history` fetches via `MoneyLine.event_history` (refuses without
+  a gateway session; use `moneyline_gateway.py pull-history`) and `scripts/mnf_report.py --api` uses the gated client inside a
+  gateway session. A test asserts no other `https://mlapi.bet` URL exists in the Python tree.
+* The policy file and ledger are plain files. The deny rules and guard patterns proposed in
+  `docs/MONEYLINE_GATEWAY_OWNER_CHANGES.md` are NOT active until the owner applies them, and even then they are defence in depth:
+  deny rules bind only Claude Code tool calls and the regex guard is not a sandbox. Agent-proof protection needs OS read-only
+  permissions / a separate OS user and GitHub CODEOWNERS plus branch protection (optional steps in that file).
 * Per-game keys are team+week, not event ids; a rescheduled game or double-header shares a key.
-* Balance changes made outside the gateway are noticed only at the next verified observation (stale after 168 h).
+* Balance freshness: a verified balance older than 24 h is refused, and the first paid call of every run must be a 1-credit probe
+  whose response header verifies the balance before any further call. Residual risk: spending outside the gateway between runs is
+  invisible until that probe, so the probe itself is checked against a balance up to 24 h old (worst case the reserve is breached by
+  out-of-band spending made in that window).
 * Concurrent response headers can make the balance-difference accounting approximate when `X-Credits-Cost` is absent.
 * Windows locking is tested with a fake `msvcrt` only (no Windows host here).
 
