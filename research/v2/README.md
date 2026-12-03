@@ -45,3 +45,6 @@ Presentation preferences (`--prefs`) filter the rankings only; probabilities and
 
 Modules: `market.py` (odds math, no-vig, boost calculator, monotone alt curves), `ranking.py` (separate metrics, classification rules, rankings A-F), `report.py` (sections A-H), `ledger.py` (hash-chained append-only JSONL, kickoff lock, verify), `daily.py` (driver), `stage3/` (Stage 3 feature scripts, not re-run; see `docs/v2/FEATURES.md`).
 The compound engine and the production champion are treated as peer models: no improvement over the champion is demonstrated (see `docs/v2/WORKLOAD.md`).
+
+## /predict orchestrator (`predict.py`; research only)
+`sh scripts/run_py.sh research/v2/predict.py resolve|run|review|refresh` resolves a game, refreshes FREE data, computes team metrics, an analog game model (N sampled scores), compound-engine and champion player projections with alt-line curves, optional ranking from a lines CSV, writes `docs/predictions/<date>_<AWAY>-at-<HOME>/` and records pregame predictions to the ledger; `review` settles them append-only. Skill: `.claude/skills/predict/SKILL.md`. Details and limits: `docs/predictions/README.md`. Tests: `research/v2/tests/test_predict.py`. No demonstrated improvement over the production champion; no market validation.

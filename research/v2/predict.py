@@ -112,6 +112,61 @@ def resolve(arg, games=None, now=None):
     return _annotate(m.loc[[pick]], now)
 
 
+# ------------------------------------------------------------------------------------------ gateway --
+GATEWAY_SCRIPT = os.path.join("scripts", "moneyline_gateway.py")
+GATEWAY_ENV = ("GATEWAY_REPO", "GATEWAY_DISPATCH_TOKEN", "MONEYLINE_DATA_KEY")
+
+
+def gateway_detect():
+    """Presence only (never prints secrets): script in the checkout AND the three env vars set."""
+    return {"script_present": os.path.exists(os.path.join(P.ROOT, GATEWAY_SCRIPT)), "env_present": {k: bool(os.environ.get(k)) for k in GATEWAY_ENV}}
+
+
+def _gw(args, timeout=900):
+    p = subprocess.run(["sh", os.path.join("scripts", "run_py.sh"), GATEWAY_SCRIPT] + args, cwd=P.ROOT, capture_output=True, text=True, timeout=timeout)
+    return p.returncode, (p.stdout or "") + (p.stderr or "")
+
+
+def gateway_activated(text):
+    t = text.lower()
+    return "access check ok" in t and "not activated" not in t and "activated" in t
+
+
+def gateway_credits(text):
+    m = re.search(r"credits?\s*(?:consumed|used|spent)\D{0,12}(\d+)", text, re.I) or re.search(r"(\d+)\s+credits?\s*(?:consumed|used|spent)", text, re.I)
+    return int(m.group(1)) if m else None
+
+
+def gateway_request(team, reason=None, runner=None):
+    """Optional PAID request through the frozen owner gateway, via its CLI only.  Only called when the user explicitly asked for a prediction
+    (the CLI flag --gateway); never from review, tests (they mock `runner`) or discovery.  The gateway enforces the owner's credit policy.
+    Returns an audit dict; on any absence/refusal the caller continues with free data and owner-supplied lines and discloses this dict."""
+    runner = runner or _gw
+    d = gateway_detect(); res = {"detected": d, "requested": False, "credits_consumed": 0, "lines_csv": None}
+    if not d["script_present"]:
+        res["message"] = "gateway not present in this checkout (scripts/moneyline_gateway.py missing); continuing with free data and owner-supplied lines"; return res
+    missing = [k for k, v in d["env_present"].items() if not v]
+    if missing:
+        res["message"] = f"gateway not configured (env not set: {', '.join(missing)}); continuing with free data and owner-supplied lines"; return res
+    rc, out = runner(["status"])
+    res["status_rc"], res["status_tail"] = rc, out[-800:]
+    if rc != 0 or not gateway_activated(out):
+        res["message"] = "gateway status did not report an activated gateway with a passing access check; no request made. Gateway said: " + out[-300:].strip(); return res
+    args = ["request", "--game", team] + (["--reason", reason] if reason else [])
+    rc, out = runner(args)
+    res.update(requested=True, request_rc=rc, request_tail=out[-1200:])
+    c = gateway_credits(out)
+    if rc != 0:
+        res["message"] = "gateway refused or failed: " + out[-300:].strip(); res["credits_consumed"] = c or 0; return res
+    res["credits_consumed"] = c if c is not None else "unparsed (see request_tail)"
+    m = re.findall(r"([\w./\\:-]+\.csv)", out)
+    for cand in m:
+        pth = cand if os.path.isabs(cand) else os.path.join(P.ROOT, cand)
+        if os.path.exists(pth): res["lines_csv"] = pth; break
+    res["message"] = "gateway request completed" + ("" if res["lines_csv"] else "; imported-lines CSV path not found in output, so no imported prices were rendered (supply --lines manually)")
+    return res
+
+
 # ------------------------------------------------------------------------------------------------ data --
 def _max_week(path, season=None, col="week", **kw):
     if not os.path.exists(path):
@@ -630,7 +685,7 @@ def render_report(ctx):
 
 
 # --------------------------------------------------------------------------------------------- run --
-def run(game_id, lines=None, sims=100000, do_refresh=True, out_root=None, ledger_path=None, now=None, write_ledger=True, spread=None, total=None):
+def run(game_id, lines=None, sims=100000, do_refresh=True, out_root=None, ledger_path=None, now=None, write_ledger=True, spread=None, total=None, use_gateway=False, gateway_reason=None, gateway_runner=None):
     now = now or datetime.now(timezone.utc)
     games = load_games()
     gm = games[games.game_id == game_id]
@@ -641,6 +696,10 @@ def run(game_id, lines=None, sims=100000, do_refresh=True, out_root=None, ledger
         games = load_games(); gm = games[games.game_id == game_id]
     g = gm.iloc[0]
     season, wk = int(g.season), int(g.week)
+    gw = {"requested": False, "credits_consumed": 0, "message": "not requested (free data / owner-supplied lines only)"}
+    if use_gateway:
+        gw = gateway_request(g.home_team, gateway_reason, gateway_runner)
+        if gw.get("lines_csv") and not lines: lines = gw["lines_csv"]
     if not os.path.exists(P.PLAYER_GAMES):
         raise SystemExit("data/research/v2/player_games.parquet missing: run without --no-refresh (or research/v2/build.py)")
     fresh = data_freshness(season)
@@ -682,7 +741,7 @@ def run(game_id, lines=None, sims=100000, do_refresh=True, out_root=None, ledger
            "pbp_source": pbp_src, "refresh": refresh_res, "refresh_note": "FREE nflverse sources only; skipped" if not do_refresh else "FREE nflverse sources only",
            "stale_warnings": [f"{k} max week {v} < expected pregame week {wk - 1}" for k, v in fresh.items()
                               if k in ("pbp_data_raw", "pbp_research_raw", "snap_counts", "injuries", "stats_player_week", "player_games_max_played_week", "pbp_used") and v is not None and v < wk - 1],
-           "credits_consumed": 0, "remaining_balance": "not queried (no gateway call made)", "gateway_used": False, "cached_vs_fresh": "cached local data" if not do_refresh else "refreshed from free sources (see refresh)",
+           "credits_consumed": gw["credits_consumed"], "remaining_balance": "see gateway output (gateway.request_tail)" if gw.get("requested") else "not queried (no gateway call made)", "gateway_used": bool(gw.get("requested")), "gateway": gw, "cached_vs_fresh": "cached local data" if not do_refresh else "refreshed from free sources (see refresh)",
            "lines_source": str(lines) if lines else f"none; consensus lines from games.csv ({cons['source']})", "market_ranking": ranking_note, "ledger": led,
            "models": ["analog game model (v2/tam.py, tilted weights)", "compound workload engine (v2/workload.py)", "production champion props (nflbet/models/props.py, read-only peer)"],
            "review_status": "none: independent subagent reviews and qualitative verification must be added by the /predict coordinator",
@@ -799,6 +858,7 @@ def main(argv=None):
     sub.add_parser("refresh")
     u = sub.add_parser("run"); u.add_argument("--game", required=True); u.add_argument("--lines"); u.add_argument("--sims", type=int, default=100000); u.add_argument("--no-refresh", action="store_true")
     u.add_argument("--out-root"); u.add_argument("--ledger"); u.add_argument("--no-ledger", action="store_true"); u.add_argument("--spread", type=float, help="override home spread (nflverse sign: positive = home favoured)"); u.add_argument("--total", type=float)
+    u.add_argument("--gateway", action="store_true", help="explicit paid research request through the frozen MoneyLine gateway CLI (owner policy enforced there)"); u.add_argument("--gateway-reason")
     v = sub.add_parser("review"); v.add_argument("--date"); v.add_argument("--game"); v.add_argument("--ledger"); v.add_argument("--no-settle", action="store_true")
     a = ap.parse_args(argv)
     if a.cmd == "resolve":
@@ -810,8 +870,8 @@ def main(argv=None):
     if a.cmd == "refresh":
         print(json.dumps(refresh(), indent=1)); return 0
     if a.cmd == "run":
-        out, aud = run(a.game, a.lines, a.sims, not a.no_refresh, a.out_root, a.ledger, write_ledger=not a.no_ledger, spread=a.spread, total=a.total)
-        print("wrote", out); print("stale warnings:", aud["stale_warnings"] or "none"); print("ledger:", aud["ledger"]); print("credits consumed:", aud["credits_consumed"]); return 0
+        out, aud = run(a.game, a.lines, a.sims, not a.no_refresh, a.out_root, a.ledger, write_ledger=not a.no_ledger, spread=a.spread, total=a.total, use_gateway=a.gateway, gateway_reason=a.gateway_reason)
+        print("wrote", out); print("stale warnings:", aud["stale_warnings"] or "none"); print("ledger:", aud["ledger"]); print("gateway:", aud["gateway"].get("message")); print("credits consumed:", aud["credits_consumed"]); return 0
     if a.cmd == "review":
         rep = settle_and_review(a.ledger, a.date, a.game, write_settlements=not a.no_settle)
         print(json.dumps({k: v for k, v in rep.items() if k != "calibration"}, indent=1, default=str)); return 0
