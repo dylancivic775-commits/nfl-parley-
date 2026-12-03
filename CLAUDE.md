@@ -8,6 +8,10 @@ On-demand NFL betting research for fun, paper analysis only. See `RUNDOWN.md` an
 - **Merging:** no merging to `main` without the user's explicit approval.
 - **Spending:** no MoneyLine credits beyond what the user asked for. State the cost first: 1 + 10 per game, cap
   60, 150-credit reserve. No purchases, and no paid data or API calls.
+- **Standing MoneyLine authorization (INFRA-MLGW):** the owner's policy is `config/moneyline_authorization.toml`
+  (max 11 credits per game, 150 reserve, no purchases, cache first). Paid pulls are allowed ONLY through
+  `sh scripts/run_py.sh scripts/moneyline_gateway.py run --game <TEAM>`, which enforces it (see `docs/MONEYLINE_GATEWAY.md`).
+  Never edit the policy, gateway or ledger; never call MoneyLine any other way. All other spending rules above still apply.
 - **Scheduling:** no scheduled jobs. All GitHub workflows are manual-only. `agent-task.yml` has no `issues` trigger: it
   runs only on manual `workflow_dispatch`, and only if the repository variable `AGENT_ACTIONS_ENABLED` is `'true'`,
   which is not set (see `docs/AGENT_QUEUE.md`).
