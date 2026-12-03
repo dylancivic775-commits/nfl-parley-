@@ -1,5 +1,7 @@
 # V2 Stage 2: workload engine (opportunity x efficiency)
 
+> **VERDICT (Stage 2 review F1): No improvement over the production champion is demonstrated.** 2024 and 2025 are development data (the prototype constants were set by the coordinator on 2020-2025 data, and the pinned champion parameters were trained on 2018-2025); 2026 (partial, through week 11) is the only holdout, and there the compound engine is not significantly different from the champion in any of the four stats. The pooled 2025-26 gains below are exploratory and uncorrected for multiplicity. The gains over the season-ratio baseline are baseline gains, not champion gains (the champion is significantly better on passing yards in 2024; receptions are n.s. everywhere). The engine is NOT adopted for production on this evidence; downstream V2 code treats the compound engine and the champion as peer models.
+
 Research only. Code: `research/v2/workload.py` (engine), `research/v2/validate_workload.py` (validation), tests `research/v2/tests/test_workload.py`. Full tables: `research/v2/results/workload.md` / `.json`. Nothing in `nflbet/`, config, gates or frozen versions was changed.
 
 ## Method

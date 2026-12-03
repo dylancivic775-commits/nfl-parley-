@@ -4,6 +4,7 @@ Verified against the live API on 2026-11-14:
   GET /v1/odds?league=nfl&limit=100                    all NFL events, all books, main game lines   (6 credits)
   GET /v1/player-props?league=nfl&market=<m>&limit=100 one prop market, all books, current week   (8 credits)
   GET /v1/events/{id}/odds-history                     consensus snapshots (avg/best/fair), not per-book
+Every paid call is gated by nflbet.budget.gateway (policy config/moneyline_authorization.toml).
 Auth: ``x-api-key`` header. Credits remaining arrive in ``X-Credits-Remaining``; rate limit 10/min on the
 free plan. The key is read from MONEYLINE_API_KEY (in cloud sessions a network proxy injects it instead).
 
@@ -44,7 +45,7 @@ class MoneyLine:
     def __init__(self, key: Optional[str] = None, reserve: int = 150, timeout: int = 60):
         self.key = key or os.environ.get("MONEYLINE_API_KEY", "")
         if not self.key:
-            raise MoneyLineError("MONEYLINE_API_KEY is not set (GitHub secret or .env).")
+            raise MoneyLineError("MONEYLINE_API_KEY is not set (it exists only in the GitHub Actions gateway workflow).")
         self.reserve = reserve
         self.timeout = timeout
         self.remaining: Optional[int] = None
@@ -53,25 +54,57 @@ class MoneyLine:
     def _get(self, path: str, cost_hint: int, **params) -> dict:
         if self.remaining is not None and self.remaining - cost_hint < self.reserve:
             raise MoneyLineError(f"credit reserve reached ({self.remaining} left, reserve {self.reserve}); skipping {path}")
+        from ..budget import gateway as gw
+        if not gw.in_actions_runtime():           # paid calls run only in the GitHub Actions gateway workflow
+            raise MoneyLineError(f"paid MoneyLine calls run only in the GitHub Actions gateway workflow; refusing {path} "
+                                 "(use: scripts/moneyline_gateway.py request --game TEAM)")
+        session = gw.current()
+        if session is None:                       # bypass guard: no paid request outside an active gateway session
+            raise MoneyLineError(f"no active MoneyLine gateway authorization; refusing {path}")
         url = f"{BASE}{path}?{urllib.parse.urlencode(params)}"
         req = urllib.request.Request(url, headers={"x-api-key": self.key, "Accept": "application/json",
                                                    "User-Agent": "nflbet-research/0.1"})
-        for attempt in range(3):
+        try:
+            retries = session.max_retries()       # owner variable MAX_RETRIES (default 1); every attempt re-reserves
+        except gw.GatewayError as e:
+            raise MoneyLineError(f"gateway limits invalid: {e}") from None
+        for attempt in range(1 + retries):
+            try:
+                res = session.authorize(path)     # atomic reservation (published write-ahead) of the maximum cost
+            except gw.GatewayError as e:
+                raise MoneyLineError(f"gateway refused {path}: {e}") from None
+            reconciled = False
             try:
                 with urllib.request.urlopen(req, timeout=self.timeout) as r:
                     rem, cost = r.headers.get("X-Credits-Remaining"), r.headers.get("X-Credits-Cost")
+                    try:                          # parse the body FIRST, then reconcile exactly once
+                        body, parsed = json.load(r), True
+                    except Exception:
+                        body, parsed = None, False
+                    session.reconcile(res, rem, cost, ok=parsed, note="" if parsed else "invalid JSON body")
+                    reconciled = True
                     if rem is not None:
                         self.remaining = int(float(rem))
                     self.spent += int(float(cost or 0))
-                    body = json.load(r)
+                if not parsed:
+                    raise MoneyLineError(f"{path}: response was not valid JSON")
                 if not body.get("success", True):
-                    raise MoneyLineError(f"{path}: {str(body)[:200]}")
+                    raise MoneyLineError(f"{path}: {gw.redact(str(body)[:200], self.key)}")
                 return body
             except urllib.error.HTTPError as e:
-                if e.code == 429 and attempt < 2:
+                if not reconciled:
+                    session.reconcile(res, e.headers.get("X-Credits-Remaining") if e.headers else None,
+                                      e.headers.get("X-Credits-Cost") if e.headers else None, ok=False, note=f"HTTP {e.code}")
+                if e.code == 429 and attempt < retries:
                     time.sleep(15 * (attempt + 1))
                     continue
-                raise MoneyLineError(f"HTTP {e.code} on {path}: {e.read().decode(errors='replace')[:200]}") from None
+                raise MoneyLineError(f"HTTP {e.code} on {path}: {gw.redact(e.read().decode(errors='replace')[:200], self.key)}") from None
+            except (gw.GatewayError, MoneyLineError):
+                raise
+            except Exception as e:                # network error: consumption unknown -> reserved cost, unverified
+                if not reconciled:
+                    session.reconcile(res, None, None, ok=False, note=type(e).__name__)
+                raise MoneyLineError(f"{path}: {type(e).__name__}") from None
         raise MoneyLineError(f"{path}: rate limited")
 
     def game_odds(self) -> List[dict]:
@@ -175,6 +208,34 @@ def normalise_props(events: Iterable[dict], ingested_at: str, books: Optional[se
                                      "price_american": o.get("price"), "published_at": o.get("lastUpdate"),
                                      "size_available": size_of(o)})
     return rows
+
+
+def rows_from_raw(raw: dict, books: Optional[set], prop_markets: List[str]) -> Dict[str, object]:
+    """Normalise a RAW gateway pull (decrypted JSON from the private gateway repo) exactly as ``fetch_events`` does for a
+    live pull: price rows, availability rows and the line history frame. No API calls."""
+    from ..decision.role_check import rows_from_injuries, rows_from_props
+    from ..teams import to_abbr
+    out: Dict[str, object] = {"rows": [], "roles": [], "history": {}, "event_ids": [], "skipped": list(raw.get("skipped", []))}
+    if raw.get("no_game") or not raw.get("event_odds"):
+        return out
+    when = raw.get("fetched_at") or iso(utcnow())
+    ev = raw["event_odds"]
+    eid = (raw.get("event") or {}).get("eventId") or ev.get("eventId")
+    out["event_ids"] = [eid]
+    out["rows"] += normalise_games([ev], when, books)
+    p = raw.get("event_props")
+    if p and prop_markets:
+        p = p[0] if isinstance(p, list) else p
+        for k in ("eventId", "startTime", "homeTeamName", "awayTeamName", "fetchedAt"):
+            p.setdefault(k, ev.get(k))
+        keep = set(prop_markets)
+        out["rows"] += [r for r in normalise_props([p], when, books) if r["market"] in keep]
+        out["roles"] += rows_from_props([p], when)
+    for ab, payload in (raw.get("injuries") or {}).items():
+        out["roles"] += rows_from_injuries(payload, ab, eid, when)
+    if raw.get("history"):
+        out["history"][eid] = raw["history"]
+    return out
 
 
 def fetch_events(event_ids: List[str], prop_markets: List[str], books: Optional[set], reserve: int = 150,

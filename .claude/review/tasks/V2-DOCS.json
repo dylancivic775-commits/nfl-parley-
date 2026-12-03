@@ -1,0 +1,129 @@
+{
+  "base": "80300112f78b23b99a93c5673b425d2f9797fd4d",
+  "branch": "research/v2-market",
+  "created": "2026-11-30T15:33:52Z",
+  "cycle": 1,
+  "findings": [
+    {
+      "correction": "Replace with owner 18 items in order/wording with status, location, measured effect+source, verdict; move out-of-list items to weaknesses/roadmap; delete numbering caveat.",
+      "explanation": "Rows are a reconstructed mapping, not the owner verbatim 18; several owner items missing, extra non-list rows shown as not started.",
+      "id": "F1",
+      "location": "docs/v2/PROGRAM_STATUS.md s2 table",
+      "raised_cycle": 0,
+      "resolved_at": "2026-11-30T15:38:11Z",
+      "resolved_cycle": 1,
+      "severity": "high",
+      "status": "resolved",
+      "verification": "18 rows matching owner list exactly; numbers traceable."
+    },
+    {
+      "correction": "Say narrows.",
+      "explanation": "QB tail repairs >=0.95 band overstated; it narrows gap (~1.7 vs ~3.8 pts).",
+      "id": "F2",
+      "location": "PROGRAM_STATUS.md row 9",
+      "raised_cycle": 0,
+      "resolved_at": "2026-11-30T15:38:11Z",
+      "resolved_cycle": 1,
+      "severity": "low",
+      "status": "resolved",
+      "verification": "matches WORKLOAD.md:60-61"
+    }
+  ],
+  "handoffs": [
+    {
+      "at": "2026-11-30T15:35:33Z",
+      "cycle": 0,
+      "diffstat": ".claude/review/log.jsonl  |   1 +\n docs/v2/PROGRAM_STATUS.md | 129 ++++++++++++++++++++++++++++++++++++++++++++++\n 2 files changed, 130 insertions(+)",
+      "head": "6f6be0535c90df82c4eaf9a466bbf5f7d2cb7397",
+      "text": "## Requirements addressed\nWrote docs/v2/PROGRAM_STATUS.md with: exec summary; 18-deliverable table (status, location/branch, measured effect with CI or \"not measured\", reviewer verdict); retained/modified/replaced/removed table with research-only vs production (none proposed); previous vs new comparison; consolidated weaknesses and unavailable data; 10-item roadmap; daily command copied from research/v2/README.md; NOT READY recommendation with required evidence.\n## Changed files\ndocs/v2/PROGRAM_STATUS.md (new). Commit 6f6be05 on research/v2-market.\n## Commands actually run\nRead-only inspection of docs/v2, research/v2 results, review task JSONs (V2-S1/S2 read from sibling worktrees /home/user/nfl-v2 and nfl-v2s2, as they are not on this branch); git add/commit. No tests re-run (docs only); test counts quoted are from the V2-S1/V2-S5 review records.\n## Test and experiment results\nNone run. No new numbers; all figures copied from the files cited in the doc.\n## Known failures, limitations and unverified claims\n- The verbatim program section 31 list of 18 deliverables is not in the repo (only the summary in review_requests/V2-PROGRAM.md). The 18 rows are my mapping and may need re-ordering; flagged in the doc.\n- Stage 3 figures remain unverified scratch-run numbers (as stated in FEATURES.md).\n- Per-component \"retain/replace\" dispositions come from AUDIT.md; the status of weather/injury/QB items is inferred from docs and code listing, not re-tested.\n",
+      "worktree_diff_sha": "8548de6e1fd491ed"
+    },
+    {
+      "at": "2026-11-30T15:37:41Z",
+      "cycle": 1,
+      "diffstat": ".claude/review/log.jsonl  |   3 ++\n docs/v2/PROGRAM_STATUS.md | 125 ++++++++++++++++++++++++++++++++++++++++++++++\n 2 files changed, 128 insertions(+)",
+      "head": "fb62966a8aaf6b6349c5254f8fd72de8c340532a",
+      "text": "## Requirements addressed\nSection 2 of docs/v2/PROGRAM_STATUS.md rebuilt with the owner's verbatim 18 deliverables in order, each with status, location, measured effect (source) and verdict; numbering caveat and \"not given its own row\" line deleted; out-of-list items remain in sections 5 and 7.\n## Changed files\ndocs/v2/PROGRAM_STATUS.md\n## Commands actually run\ngit add/commit; grep to confirm removed text. No tests (docs only).\n## Test and experiment results\nNone; numbers copied from cited files. Not-checked lists in row 13 come from the V2-S1/S2/S5 task records.\n## Known failures, limitations and unverified claims\nStage 3 numbers remain unverified scratch-run figures. Test counts are from review records, not re-run.\n## Finding responses\nF1: fixed. Verify: section 2 has 18 rows matching the owner's list and order; no caveat line.\nF2: fixed. Verify: row 9 says the tail narrows over-confidence (gap about 1.7 vs 3.8 pts, 2025), matching WORKLOAD.md table (0.971/0.954 vs 0.981/0.943).\n",
+      "worktree_diff_sha": "a0d0b696393f3674"
+    }
+  ],
+  "hook_blocks": {},
+  "id": "V2-DOCS",
+  "requirements": "# V2 program \u2014 user request (2026-11-30): \"NFL PREDICTIVE INTELLIGENCE AND BETTING MODEL \u2014 COMPLETE V2 REBUILD\"\n\nThe full request (33 sections) is in the session transcript. Verbatim key constraints and the stage order follow; other sections\nare summarised faithfully in brackets.\n\nVERBATIM CONSTRAINTS\n- \"Do not interpret this objective as permission to manufacture betting edges, guarantee profits, or force real-money wagers.\"\n- \"The system must produce useful, ranked research for every game, even when no outcome qualifies as a recommended wager.\"\n- \"Use our established repository workflow, including research branches, task registration, scratchpad research, implementer agents, and independent review.\"\n- \"Do not merge to main, alter frozen production configurations, spend paid API credits, purchase subscriptions, or place wagers without authorization.\"\n- \"Preserve the existing production champion as a benchmark.\"\n- \"Do not remove legitimate safeguards merely to increase the number of bets.\"\n- \"Never automatically treat missing information as zero.\"\n- \"Every historical feature must represent information genuinely available before that game's kickoff.\"\n- \"Player roles must be assigned using prior-only information, not full-season totals.\"\n- \"Create automated data-quality tests and a reproducible dataset-building pipeline.\"\n- \"Do not invent film observations or claim to have watched footage that was not accessed.\"\n- \"More complex models must demonstrate meaningful improvements rather than merely appearing sophisticated.\"\n- \"Do not substitute final winning margins for early-game leads.\"\n- \"Never fabricate unavailable odds.\"\n- \"Prevent impossible or nonmonotonic probability estimates across alternate thresholds.\"\n- \"A single combined score must never hide important weaknesses.\"\n- \"Do not optimize thresholds on the final holdout.\"\n- \"Same-game parlays must remain disabled in production until joint probability modeling is independently validated.\"\n- \"Do not present thousands of correlated threshold events as thousands of independent observations.\"\n- \"For profitability testing, require actual historical sportsbook prices or explicitly label the results as hypothetical.\"\n- \"The ledger must be immutable after kickoff except for adding settlement information and clearly labeled corrections.\"\n- \"Do not claim the new model is ten or one hundred times better without evidence.\"\n- \"Keep all changes isolated on research branches until independently validated and explicitly approved for production.\"\n\nSTAGE ORDER (verbatim headings, section 29)\nStage 1 \u2014 Foundation: Audit existing models, repair historical data integrity, eliminate leakage, and establish reproducible baselines.\nStage 2 \u2014 Workload modeling. Stage 3 \u2014 Football intelligence. Stage 4 \u2014 Predictive models. Stage 5 \u2014 Market intelligence.\nStage 6 \u2014 Validation. Stage 7 \u2014 Prospective evaluation (paper ledger). Stage 8 \u2014 Final reporting.\n\n[SUMMARY OF OTHER SECTIONS] Separate rankings: highest probability, best market value, most reliable, best football\nmatchups, promotional, best per game; classifications production-qualified / research candidate / high-probability but\noverpriced / promotional value only / insufficient information / avoid. Audit every rejection rule (purpose, empirical\nsupport, accuracy, profitability, over-elimination, retain/modify/replace/remove). Data integrity: reconstruct zero-stat\ngames from snaps/participation/pbp; distinguish DNP vs zero; duplicates, IDs, team changes, missing weeks, OT, leakage.\nFootball intelligence: schemes, coverage, pressure, personnel, situational, weather, injuries, QB engine \u2014 each tested out of\nsample, no arbitrary bonuses. Workload engine: opportunity x efficiency. Competing models vs simple baselines; ensembles only\nif validated. Simulation with genuine in-game states. Market scanner, alt-line monotone curves, transparent candidate\nscoring with separate metrics. Policies compared without tuning on holdout. User preferences control ranking, not\nprobabilities. Paper ledger for every game. Learn from the owner's bets without training only on winners. Daily report\nsections A-H. Explainability. Independent review each stage. 18 final deliverables. CAR@TB 2026-11-30 acceptance test\n(pregame info only; not an independent holdout).\n\n## This task: V2-DOCS (Stage 8 \u2014 final reporting for this session)\nConsolidated program status covering the 18 required deliverables (section 31): what exists, where, whether each\nimprovement was measured to improve performance, previous-vs-new comparison, remaining weaknesses and unavailable data,\nprioritized roadmap, reproducible daily command, production-readiness recommendation. Docs only.\n",
+  "reviews": [
+    {
+      "at": "2026-11-30T15:37:13Z",
+      "commands_run": [
+        "figure extraction scripts",
+        "git diff --stat"
+      ],
+      "cycle": 0,
+      "evidence_checked": [
+        "PROGRAM_STATUS.md",
+        "results",
+        "docs",
+        "acceptance",
+        "ledger",
+        "review records"
+      ],
+      "findings": [
+        {
+          "correction": "Replace with owner 18 items in order/wording with status, location, measured effect+source, verdict; move out-of-list items to weaknesses/roadmap; delete numbering caveat.",
+          "explanation": "Rows are a reconstructed mapping, not the owner verbatim 18; several owner items missing, extra non-list rows shown as not started.",
+          "id": "F1",
+          "location": "docs/v2/PROGRAM_STATUS.md s2 table",
+          "severity": "high",
+          "verification": "18 rows matching owner list exactly; numbers traceable."
+        },
+        {
+          "correction": "Say narrows.",
+          "explanation": "QB tail repairs >=0.95 band overstated; it narrows gap (~1.7 vs ~3.8 pts).",
+          "id": "F2",
+          "location": "PROGRAM_STATUS.md row 9",
+          "severity": "low",
+          "verification": "matches WORKLOAD.md:60-61"
+        }
+      ],
+      "not_checked": [
+        "pytest",
+        "daily command",
+        "ledger verify",
+        "Stage 3 numbers"
+      ],
+      "resolved": [],
+      "summary": "All cited numbers match sources; no overstatement; NOT READY supported. Deliverables table does not follow owner section-31 list.",
+      "verdict": "CHANGES REQUIRED"
+    },
+    {
+      "at": "2026-11-30T15:38:11Z",
+      "commands_run": [
+        "git log/diff",
+        "grep spot checks",
+        "ledger line count 65"
+      ],
+      "cycle": 1,
+      "evidence_checked": [
+        "PROGRAM_STATUS.md",
+        "WORKLOAD.md 50-70",
+        "workload.md/baselines.md",
+        "ledger line count",
+        "acceptance report"
+      ],
+      "findings": [],
+      "not_checked": [
+        "tests (docs only)",
+        "row 7 counts",
+        "Stage 3 figures",
+        "S1/S2 records"
+      ],
+      "resolved": [
+        "F1",
+        "F2"
+      ],
+      "summary": "Section 2 now the owner 18 items in order; caveat removed; out-of-list items in s5/s7; QB tail wording narrowed; spot-checked numbers match.",
+      "verdict": "PASS"
+    }
+  ],
+  "state": "passed",
+  "title": "V2 final status, deliverables map, roadmap, production readiness (docs only)"
+}

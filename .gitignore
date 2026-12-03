@@ -20,3 +20,5 @@ tracker_state.json
 # Local handoff and research folders (kept on disk, never committed)
 /BETTING_MODEL_HANDOFF/
 /PHASE2_RESEARCH/
+
+/ledger/
