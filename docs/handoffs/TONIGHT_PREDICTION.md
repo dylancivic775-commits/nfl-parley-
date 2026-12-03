@@ -65,7 +65,7 @@ Never run `python -m nflbet.cli rundown` without `--no-pull` (paid).
 |---|---|---|
 | V2 platform (Stages 1, 2, 5, 7, docs) | `research/v2-foundation`, `-workload`, `-market` | Reviewed; pushed; not merged |
 | MoneyLine gateway (separate private repo design) | `infra/moneyline-gateway` | **Reviewed PASS; FROZEN; pushed; NOT activated.** The owner activation guide is `docs/MONEYLINE_GATEWAY_OWNER_CHANGES.md` (steps 0–7). Until step 7 passes, use free data only. |
-| `/predict` skill + orchestrator | `skills/predict` | **Unreviewed.** Commit dd279be (orchestrator) is pushed. `.claude/skills/predict/SKILL.md`, the tests, docs/predictions and README edits were still **uncommitted** in the implementer's worktree when this was written. An implementer agent may still be running in that Claude session and will stop when the session ends. Review task `SKILL-PREDICT` is open (implementing). |
+| `/predict` skill + orchestrator | `skills/predict` | **Committed and pushed, awaiting independent review** (task `SKILL-PREDICT`). Includes `.claude/skills/predict/SKILL.md`, `research/v2/predict.py` (resolve/run/review/refresh; `--gateway` off by default), 8 tests; 494 suite tests passed. Unverified: live `refresh`, `--lines` ranking path, and the gateway CLI output parsing (check against `scripts/moneyline_gateway.py` once that branch is merged). |
 | Tonight's formal report, ledger entries, independent reviews | — | **Not done** (see section 2) |
 
 ## 5. Rules to keep
