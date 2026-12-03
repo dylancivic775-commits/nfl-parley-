@@ -1,0 +1,71 @@
+{
+  "base": "37bdd6c88715f5aa180a1b1d50c50d4b1ebeadd3",
+  "branch": "research/v2-workload",
+  "created": "2026-11-30T15:06:22Z",
+  "cycle": 0,
+  "findings": [
+    {
+      "correction": "Add top-of-doc verdict (no improvement over champion demonstrated), label 2024/25 development and 2026 holdout, state prototype constant provenance, call pooled gains exploratory; do not adopt.",
+      "explanation": "Headline better-than-champion readings come from development-era seasons and post-hoc pooled window without multiplicity correction; 2026 holdout shows no gain.",
+      "id": "F1",
+      "location": "docs/v2/WORKLOAD.md, results/workload.md",
+      "raised_cycle": 0,
+      "severity": "medium",
+      "status": "open",
+      "verification": "grep WORKLOAD.md/workload.md for verdict and holdout labels."
+    }
+  ],
+  "handoffs": [
+    {
+      "at": "2026-11-30T15:18:30Z",
+      "cycle": 0,
+      "diffstat": ".claude/review/log.jsonl           |     1 +\n docs/v2/WORKLOAD.md                |    81 +\n research/v2/results/workload.json  | 11411 +++++++++++++++++++++++++++++++++++\n research/v2/results/workload.md    |   467 ++\n research/v2/tests/test_workload.py |    82 +\n research/v2/validate_workload.py   |   250 +\n research/v2/workload.py            |   153 +\n 7 files changed, 12445 insertions(+)",
+      "head": "bb2a2758229066a91222a3bed83d2a1b9eb7ed64",
+      "text": "## Requirements addressed\n1. workload.py engine (team volume shrunk 4 pseudo-games, 50/50 recency/cumulative share, NegBin with train-only dispersion, pbp per-unit distributions from training seasons, efficiency scaling, receptions Binomial); simulate/prob_at_least (monotone, cumulative-min guard; 0 violations observed). Done.\n2. QB partial-game mixture: implemented (WorkloadModel qb_tail_frac); cutoffs 0.3/0.4/0.5 compared on 2024 only; selected 0.3; reported with/without. Done.\n3. validate_workload.py: nested 2024/25/26, identical events, methods season_ratio, rec84_ratio, ratio_workload (rec yds), compound, compound_qbtail (passing), champion_pinned and champion_refit via nflbet/models/props.py (read-only: load_params/build/sf). Brier, log loss, calibration bins incl. high bands, 80% coverage, paired diffs with game- and player-clustered bootstrap CIs. results/workload.json and .md written.\n4. Tests research/v2/tests/test_workload.py (monotonicity, determinism, NegBin mean, no-leakage synthetic fixture, data tests skip if absent).\n5. docs/v2/WORKLOAD.md written.\n\n## Changed files\nresearch/v2/workload.py, research/v2/validate_workload.py, research/v2/tests/test_workload.py, research/v2/results/workload.json, research/v2/results/workload.md, docs/v2/WORKLOAD.md. Nothing in nflbet/, config/, frozen versions or existing tests.\n\n## Commands actually run\n- sh scripts/run_py.sh research/v2/validate_workload.py : completed, 166 s, wrote results.\n- sh scripts/run_py.sh -m pytest -q -p no:cacheprovider research/v2/tests : 28 passed (after fixing my own new test, which first failed on a known duplicate row).\n- sh scripts/run_py.sh -m pytest -q -p no:cacheprovider (full suite): 494 passed (run before the final test fix; that fix touched only my new test file).\n\n## Test and experiment results\nCompound vs season_ratio Brier (both game and player CIs exclude 0): receiving yds better 2024/25/26; receptions better 2024/25/26; rushing better 2025/26, n.s. 2024; passing better 2024 only. Matches the prototype. Vs champion: receiving yds better 2025 and pooled 2025-26, n.s. otherwise; receptions n.s. (diff ~0.0006); rushing better pooled 2025-26, n.s. per season; passing: champion significantly better in 2024, n.s. 2025/26 (compound not better than champion on passing). QB tail: in 2024 every tail variant has slightly worse Brier (0.1364 vs 0.1355) but fixes the >=0.95 band (pred .971/obs .972 vs .982/.964); 2025/26 band .971/.954 (tail) vs .981/.947 and Brier unchanged (diff ~0, n.s.). Champion also over-confident >=0.95 for passing (.982 vs .947).\n\n## Known failures, limitations and unverified claims\n- champion_pinned params were trained 2018-2025 so are in-sample for 2024/2025; champion_refit (fit_params on seasons < test) is the nested version; they are nearly identical.\n- Production role_check/injury PASS logic not applied to champion; history comes from the corrected table (zero-stat games included), may differ from the live feed.\n- Ratio methods round receptions (prototype's season_ratio did not): tiny differences from prototype.\n- Outcomes conditional on playing; no market prices, so no edge claim; 2026 partial (through week 11).\n- QB tail cutoff selected from three candidates on one season; offered as an option, not an accuracy improvement; no-tail has the better 2024 Brier.\n- Stage 1 table has one player-on-two-teams-same-week row (00-0038496, 2025 wk1) whose second row sees the first as a prior game; negligible, noted in a test.\n- The full pytest suite was not re-run after the final test-file edit; research tests were.\n",
+      "worktree_diff_sha": "5ec9c79319355a1b"
+    }
+  ],
+  "hook_blocks": {},
+  "id": "V2-S2",
+  "requirements": "# V2 program \u2014 user request (2026-11-30): \"NFL PREDICTIVE INTELLIGENCE AND BETTING MODEL \u2014 COMPLETE V2 REBUILD\"\n\nThe full request (33 sections) is in the session transcript. Verbatim key constraints and the stage order follow; other sections\nare summarised faithfully in brackets.\n\nVERBATIM CONSTRAINTS\n- \"Do not interpret this objective as permission to manufacture betting edges, guarantee profits, or force real-money wagers.\"\n- \"The system must produce useful, ranked research for every game, even when no outcome qualifies as a recommended wager.\"\n- \"Use our established repository workflow, including research branches, task registration, scratchpad research, implementer agents, and independent review.\"\n- \"Do not merge to main, alter frozen production configurations, spend paid API credits, purchase subscriptions, or place wagers without authorization.\"\n- \"Preserve the existing production champion as a benchmark.\"\n- \"Do not remove legitimate safeguards merely to increase the number of bets.\"\n- \"Never automatically treat missing information as zero.\"\n- \"Every historical feature must represent information genuinely available before that game's kickoff.\"\n- \"Player roles must be assigned using prior-only information, not full-season totals.\"\n- \"Create automated data-quality tests and a reproducible dataset-building pipeline.\"\n- \"Do not invent film observations or claim to have watched footage that was not accessed.\"\n- \"More complex models must demonstrate meaningful improvements rather than merely appearing sophisticated.\"\n- \"Do not substitute final winning margins for early-game leads.\"\n- \"Never fabricate unavailable odds.\"\n- \"Prevent impossible or nonmonotonic probability estimates across alternate thresholds.\"\n- \"A single combined score must never hide important weaknesses.\"\n- \"Do not optimize thresholds on the final holdout.\"\n- \"Same-game parlays must remain disabled in production until joint probability modeling is independently validated.\"\n- \"Do not present thousands of correlated threshold events as thousands of independent observations.\"\n- \"For profitability testing, require actual historical sportsbook prices or explicitly label the results as hypothetical.\"\n- \"The ledger must be immutable after kickoff except for adding settlement information and clearly labeled corrections.\"\n- \"Do not claim the new model is ten or one hundred times better without evidence.\"\n- \"Keep all changes isolated on research branches until independently validated and explicitly approved for production.\"\n\nSTAGE ORDER (verbatim headings, section 29)\nStage 1 \u2014 Foundation: Audit existing models, repair historical data integrity, eliminate leakage, and establish reproducible baselines.\nStage 2 \u2014 Workload modeling. Stage 3 \u2014 Football intelligence. Stage 4 \u2014 Predictive models. Stage 5 \u2014 Market intelligence.\nStage 6 \u2014 Validation. Stage 7 \u2014 Prospective evaluation (paper ledger). Stage 8 \u2014 Final reporting.\n\n[SUMMARY OF OTHER SECTIONS] Separate rankings: highest probability, best market value, most reliable, best football\nmatchups, promotional, best per game; classifications production-qualified / research candidate / high-probability but\noverpriced / promotional value only / insufficient information / avoid. Audit every rejection rule (purpose, empirical\nsupport, accuracy, profitability, over-elimination, retain/modify/replace/remove). Data integrity: reconstruct zero-stat\ngames from snaps/participation/pbp; distinguish DNP vs zero; duplicates, IDs, team changes, missing weeks, OT, leakage.\nFootball intelligence: schemes, coverage, pressure, personnel, situational, weather, injuries, QB engine \u2014 each tested out of\nsample, no arbitrary bonuses. Workload engine: opportunity x efficiency. Competing models vs simple baselines; ensembles only\nif validated. Simulation with genuine in-game states. Market scanner, alt-line monotone curves, transparent candidate\nscoring with separate metrics. Policies compared without tuning on holdout. User preferences control ranking, not\nprobabilities. Paper ledger for every game. Learn from the owner's bets without training only on winners. Daily report\nsections A-H. Explainability. Independent review each stage. 18 final deliverables. CAR@TB 2026-11-30 acceptance test\n(pregame info only; not an independent holdout).\n\n## This task: V2-S2 (Stage 2 \u2014 Workload modeling)\nBuild player opportunity x efficiency projections (team volume, share, opportunity distribution, per-unit efficiency,\ndependence) for receiving yards, receptions, rushing yards, passing yards; validate against simple baselines AND the\nfrozen production champion props-v1-raw-r7 (benchmark, read-only) on identical events with nested chronology; report\ncalibration incl. high-probability alt-line bands, interval coverage, game- and player-clustered CIs. Research only.\n",
+  "reviews": [
+    {
+      "at": "2026-11-30T15:24:48Z",
+      "commands_run": [
+        "validate_workload.py rerun identical",
+        "pytest 494",
+        "research tests 28"
+      ],
+      "cycle": 0,
+      "evidence_checked": [
+        "diff",
+        "workload.py",
+        "validate_workload.py",
+        "WORKLOAD.md",
+        "workload.json",
+        "params meta",
+        "handoff"
+      ],
+      "findings": [
+        {
+          "correction": "Add top-of-doc verdict (no improvement over champion demonstrated), label 2024/25 development and 2026 holdout, state prototype constant provenance, call pooled gains exploratory; do not adopt.",
+          "explanation": "Headline better-than-champion readings come from development-era seasons and post-hoc pooled window without multiplicity correction; 2026 holdout shows no gain.",
+          "id": "F1",
+          "location": "docs/v2/WORKLOAD.md, results/workload.md",
+          "severity": "medium",
+          "verification": "grep WORKLOAD.md/workload.md for verdict and holdout labels."
+        }
+      ],
+      "not_checked": [
+        "prototype constant tuning seasons",
+        "Stage1 provenance",
+        "production role/injury logic"
+      ],
+      "resolved": [],
+      "summary": "Engineering sound, no leakage, champion invoked correctly read-only, identical events, clustered CIs, reruns reproduce, tests pass. No demonstrated improvement over champion props-v1-raw-r7: 2026 holdout n.s. in all four stats; better readings in 2025/pooled are development-era, uncorrected; passing 2024 champion better; receptions n.s. everywhere. Gains vs season_ratio baseline are real but baseline gains.",
+      "verdict": "NO DEMONSTRATED MODEL IMPROVEMENT"
+    }
+  ],
+  "state": "no_model_improvement",
+  "title": "V2 Stage 2: workload engine vs baselines and production champion (research only)"
+}

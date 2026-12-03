@@ -1,0 +1,21 @@
+# Standing MoneyLine authorization: policy only (no secrets, NO spending numbers).
+# Read by nflbet/budget/gateway.py before EVERY paid MoneyLine request. Missing, unreadable or malformed => all paid
+# requests are refused (fail closed). This file is pinned by the GATEWAY_CODE_SHA256 hash (docs/MONEYLINE_GATEWAY.md).
+#
+# Spending LIMITS are owner-controlled GitHub environment variables on `moneyline-paid` (not here, so changing one never
+# needs a hash update). Documentation defaults:
+#   MAX_CREDITS_PER_GAME=15  EXPANDED_MAX_CREDITS_PER_GAME=30  MAX_CREDITS_PER_DAY=100 (per UTC day)  MIN_RESERVE=150
+#   EXPANSION_REASONS=injury_update,qb_change,line_movement,near_kickoff_refresh,alt_ladders
+#   MIN_MINUTES_BETWEEN_REFRESH=60  MAX_RETRIES=1  BALANCE_MAX_AGE_MINUTES=60
+#
+# REVOKE: set enabled = false OR revoked = true, or delete this file (takes effect when the change reaches main).
+# Immediate kill switch: delete the GitHub environment secret MONEYLINE_API_KEY or disable the workflow.
+
+enabled = true
+revoked = false
+granted_by = "owner"
+granted_at = "2026-12-03"
+purchases_allowed = false      # must stay false; the gateway never buys or tops up credits
+cache_max_age_minutes = 30     # same game + endpoint fetched within this window => refuse, use the cache
+reservation_ttl_minutes = 15   # an unreconciled reservation older than this is counted as spent and the balance as unverified
+balance_tolerance_credits = 2  # allowed difference between the header balance and (previous balance - cost header)

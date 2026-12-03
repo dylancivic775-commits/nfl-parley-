@@ -1,5 +1,5 @@
 """One-off game report (LAC @ BAL, 2026-11-16): price gaps, research card, opinion picks.
-Usage: python scripts/mnf_report.py LEDGER.sqlite [--api] [--record]   (--api: 3 MoneyLine credits)
+Usage: python scripts/mnf_report.py LEDGER.sqlite [--api] [--record]   (--api: 2 MoneyLine credits, only inside a gateway session; otherwise raises)
 """
 import sys, json, gzip, urllib.request, numpy as np, pandas as pd
 sys.path.insert(0, "/home/user/nfl-parley-")
@@ -14,10 +14,17 @@ from nflbet import odds as O
 EV = "nfl-odds-35e3bdff558b5d1506251e814986f164"; HOME, AWAY = "BAL", "LAC"
 API = "--api" in sys.argv; REC = "--record" in sys.argv
 cfg = load_config(); st = Store(sys.argv[1]); now = pd.Timestamp.now(tz="UTC")
+if API:   # one-off game: charged to this game's per-game budget; the gateway still refuses on any limit
+    from nflbet.budget import gateway as _GW
+    _SESSION = _GW.Gateway().session("LAC-BAL-MNF"); _SESSION.__enter__()
+
+
 def get(path):
-    r = urllib.request.Request(f"https://mlapi.bet/v1{path}", headers={"x-api-key": "proxy-injected", "Accept": "application/json"})
-    with urllib.request.urlopen(r, timeout=90) as x:
-        return json.load(x), x.headers.get("X-Credits-Remaining")
+    """Gated MoneyLine call: needs an active gateway session (scripts/moneyline_gateway.py); raises otherwise."""
+    from nflbet.data.moneyline import MoneyLine
+    api = MoneyLine()
+    body = api._get(path, 1)
+    return body, api.remaining
 snaps = st.snapshots(); snaps = snaps[(snaps.event_id == EV) & (snaps.is_demo == 0)]
 off = latest_offers(snaps, now)
 seen = pd.to_datetime(off.ingested_at, utc=True).max() if len(off) else None
