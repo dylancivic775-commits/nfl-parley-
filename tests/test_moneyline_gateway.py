@@ -221,14 +221,6 @@ def test_corrupt_ledger_fails_closed(env):
         gw.authorize("/events", "KC")
 
 
-def test_revoke_cli(env):
-    spec = importlib.util.spec_from_file_location("moneyline_gateway", ROOT / "scripts" / "moneyline_gateway.py")
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    mod.revoke(env.pol)
-    assert "revoked = true" in env.pol.read_text()
-    with pytest.raises(G.GatewayError, match="revoked"):
-        attested(env).authorize("/events", "KC")
 
 
 # ---- concurrency
@@ -485,11 +477,6 @@ def test_no_raw_mlapi_http_outside_client():
         all(h.startswith("nflbet/data/moneyline.py") for h in hits), hits
 
 
-def test_shipped_policy_has_no_spending_numbers():
-    import tomllib
-    d = tomllib.loads((ROOT / "config" / "moneyline_authorization.toml").read_text())
-    assert not any(k in d for k in ("max_credits_per_game", "min_reserve", "max_credits_per_day"))
-    G.load_policy(ROOT / "config" / "moneyline_authorization.toml")
 
 
 # ---- F3: proposed guard patch (docs/MONEYLINE_GATEWAY_OWNER.patch) applied to a scratch copy and exercised
@@ -518,8 +505,6 @@ GUARD_CASES = [
 ("ALLOW","git add nflbet/rundown.py tests/test_x.py"),
 ("ALLOW",'git commit -m "fix rundown wording"'),
 ("ALLOW","sh scripts/run_py.sh scripts/review_workflow.py handoff T --file /tmp/h.md"),
-("ALLOW","git fetch origin ops/moneyline-ledger"),
-("ALLOW","git show origin/ops/moneyline-ledger:moneyline_audit.jsonl"),
 ("ALLOW","git diff main -- docs/MONEYLINE_GATEWAY.md"),
 ("ALLOW","ls results"),("ALLOW","cat config/moneyline_authorization.toml"),
 ("ALLOW","gh api repos/o/r/actions/runs"),
@@ -553,8 +538,6 @@ GUARD_CASES = [
 ("BLOCK","gh variable set MAX_CREDITS_PER_DAY --body 999"),
 ("BLOCK","gh secret set MONEYLINE_API_KEY"),
 ("BLOCK","gh api repos/o/r/environments/moneyline-paid/variables -f name=MAX_CREDITS_PER_DAY -f value=999"),
-("BLOCK","git push origin HEAD:ops/moneyline-ledger"),
-("BLOCK","git checkout ops/moneyline-ledger"),
 ("BLOCK","sed -i s/on:/on2:/ .github/workflows/moneyline-gateway.yml"),
 ("BLOCK","gh api -X PUT repos/o/r/pulls/7/merge"),
 ("BLOCK","gh api repos/o/r/pulls/7/merge --method PUT"),
@@ -572,6 +555,26 @@ GUARD_CASES = [
 ("ALLOW","gh api --method GET repos/o/r/git/refs"),
 ("ALLOW","gh api repos/o/r/branches/main/protection"),
 ("ALLOW","gh api repos/o/r/rulesets"),
+("BLOCK","gh api graphql -f query='mutation { mergePullRequest(input:{pullRequestId:\"x\"}) { clientMutationId } }'"),
+("BLOCK","gh api graphql -F query=@m.graphql"),
+("BLOCK","gh api graphql --input q.json"),
+("BLOCK","curl -X POST https://api.github.com/graphql -d '{\"query\":\"mutation{x}\"}'"),
+("BLOCK","curl -H 'Authorization: bearer x' -d @q.json https://api.github.com/graphql"),
+("BLOCK","wget --post-data='{}' https://api.github.com/repos/o/r/merges"),
+("BLOCK","Invoke-RestMethod -Method Put -Uri https://api.github.com/repos/o/r/pulls/7/merge"),
+("BLOCK","iwr https://api.github.com/graphql -Body $b"),
+("BLOCK","curl --request DELETE https://api.github.com/repos/o/r/git/refs/heads/main"),
+("BLOCK","git push --mirror origin"),
+("BLOCK","git push --all"),
+("BLOCK","git push origin --prune"),
+("BLOCK","git push origin --delete feature"),
+("BLOCK","gh api repos/o/nfl-moneyline-gateway/contents/x -X PUT"),
+("BLOCK","git clone https://github.com/o/nfl-moneyline-gateway"),
+("BLOCK","gh repo clone o/nfl-moneyline-gateway"),
+("ALLOW","gh api graphql -f query='{ viewer { login } }'"),
+("ALLOW","curl https://api.github.com/repos/o/r"),
+("ALLOW","git push origin infra/moneyline-gateway"),
+("ALLOW","git add gateway-repo/README.md"),
 ]
 
 

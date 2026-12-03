@@ -548,7 +548,6 @@ def cmd_rundown(args, cfg, store):
         except MoneyLineError as e:
             print(f"line history skipped for {eid}: {e}")
             hist[eid] = pd.DataFrame()
-    _export_pull(res, hist, ids)
     spent = (res.get("credits_spent") or 0) + api.spent
     left = min(x for x in (res.get("credits_remaining"), api.remaining) if x is not None) \
         if any(x is not None for x in (res.get("credits_remaining"), api.remaining)) else None
@@ -556,38 +555,34 @@ def cmd_rundown(args, cfg, store):
                           hist=hist, d=d)
 
 
-def _export_pull(res, hist, ids):
-    """Actions gateway only: write the pull (rows only, never headers or keys) to the private file named by
-    MONEYLINE_EXPORT_FILE; the workflow encrypts it and deletes the plaintext. A no-op everywhere else."""
-    path = os.environ.get("MONEYLINE_EXPORT_FILE")
-    if not path:
-        return
-    payload = {"request_id": os.environ.get("MONEYLINE_REQUEST_ID", ""), "events": list(ids), "rows": res["rows"],
-               "roles": res["roles"], "history": {k: (v.to_json(date_format="iso") if len(v) else "") for k, v in hist.items()}}
-    Path(path).write_text(json.dumps(payload, default=str), encoding="utf-8")
-
-
 def _import_pull(path, rs, cfg, args):
-    """Load a decrypted pull (see _export_pull) into the rundown scratch DB, once per request id."""
-    from .data import importers
-    payload = json.loads(Path(path).read_text(encoding="utf-8"))
-    rid = payload.get("request_id") or ""
+    """Load a decrypted RAW pull (from the private gateway repo) into the rundown scratch DB, once per request id.
+    Normalisation happens here, locally; 0 credits."""
+    from .data import history as H, importers
+    from .data.moneyline import rows_from_raw
+    raw = json.loads(Path(path).read_text(encoding="utf-8"))
+    rid = raw.get("request_id") or ""
     rs.conn.execute("CREATE TABLE IF NOT EXISTS rundown_imports (request_id TEXT PRIMARY KEY)")
     if rid and rs.conn.execute("SELECT 1 FROM rundown_imports WHERE request_id = ?", (rid,)).fetchone():
         print(f"pull {rid} already imported")
         return
+    mc = cfg["moneyline"]
+    got = rows_from_raw(raw, set(mc["books"]), mc["prop_markets"])
     d = _data(cfg, rs, args.offline, now=pd.Timestamp.now(tz="UTC"))
-    importers.ingest_rows(rs, payload["rows"], d["games"], "moneyline", "gateway")
-    rs.insert_role_rows(payload["roles"])
-    for eid, js in payload.get("history", {}).items():
-        if js:
+    importers.ingest_rows(rs, got["rows"], d["games"], "moneyline", "gateway")
+    rs.insert_role_rows(got["roles"])
+    for eid, payload in got["history"].items():
+        r = H.rows_from_payload(payload)
+        if len(r):
+            r["fair_prob"] = r["fair_odds"].map(H.fair_prob)
             rs.conn.execute("CREATE TABLE IF NOT EXISTS rundown_history (event_id TEXT, payload TEXT)")
             rs.conn.execute("DELETE FROM rundown_history WHERE event_id = ?", (eid,))
-            rs.conn.execute("INSERT INTO rundown_history VALUES (?, ?)", (eid, js))
+            rs.conn.execute("INSERT INTO rundown_history VALUES (?, ?)", (eid, r.to_json(date_format="iso")))
     if rid:
         rs.conn.execute("INSERT INTO rundown_imports VALUES (?)", (rid,))
     rs.conn.commit()
-    print(f"imported pull {rid or '(no id)'}: {len(payload['rows'])} price rows, {len(payload['roles'])} availability rows")
+    print(f"imported pull {rid or '(no id)'}: {len(got['rows'])} price rows, {len(got['roles'])} availability rows"
+          + (f"; skipped: {'; '.join(got['skipped'])}" if got["skipped"] else ""))
 
 
 def _rundown_cards(args, cfg, rs, RD, now, pulled, games=None, hist=None, d=None):

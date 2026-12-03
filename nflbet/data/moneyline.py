@@ -210,6 +210,34 @@ def normalise_props(events: Iterable[dict], ingested_at: str, books: Optional[se
     return rows
 
 
+def rows_from_raw(raw: dict, books: Optional[set], prop_markets: List[str]) -> Dict[str, object]:
+    """Normalise a RAW gateway pull (decrypted JSON from the private gateway repo) exactly as ``fetch_events`` does for a
+    live pull: price rows, availability rows and the line history frame. No API calls."""
+    from ..decision.role_check import rows_from_injuries, rows_from_props
+    from ..teams import to_abbr
+    out: Dict[str, object] = {"rows": [], "roles": [], "history": {}, "event_ids": [], "skipped": list(raw.get("skipped", []))}
+    if raw.get("no_game") or not raw.get("event_odds"):
+        return out
+    when = raw.get("fetched_at") or iso(utcnow())
+    ev = raw["event_odds"]
+    eid = (raw.get("event") or {}).get("eventId") or ev.get("eventId")
+    out["event_ids"] = [eid]
+    out["rows"] += normalise_games([ev], when, books)
+    p = raw.get("event_props")
+    if p and prop_markets:
+        p = p[0] if isinstance(p, list) else p
+        for k in ("eventId", "startTime", "homeTeamName", "awayTeamName", "fetchedAt"):
+            p.setdefault(k, ev.get(k))
+        keep = set(prop_markets)
+        out["rows"] += [r for r in normalise_props([p], when, books) if r["market"] in keep]
+        out["roles"] += rows_from_props([p], when)
+    for ab, payload in (raw.get("injuries") or {}).items():
+        out["roles"] += rows_from_injuries(payload, ab, eid, when)
+    if raw.get("history"):
+        out["history"][eid] = raw["history"]
+    return out
+
+
 def fetch_events(event_ids: List[str], prop_markets: List[str], books: Optional[set], reserve: int = 150,
                  props: bool = True, injuries: bool = False) -> Dict[str, object]:
     """Single-game pulls: 3 credits (all game lines) + 4 credits (all props) per game. Cheaper than the bulk

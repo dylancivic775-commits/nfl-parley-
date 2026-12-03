@@ -1,111 +1,79 @@
-# MoneyLine gateway (INFRA-MLGW): design, guarantees and limits
+# MoneyLine gateway (INFRA-MLGW / INFRA-MLGW2): design, threat model and limits
 
-Paper analysis only. Nothing here touches models, the 12-pt gate, the lineup gate, the role check, market-gap alerts or frozen
-versions. Owner activation steps: `docs/MONEYLINE_GATEWAY_OWNER_CHANGES.md`.
+Paper analysis only. Nothing here touches models, the 12-pt gate, the lineup gate, the role check, market-gap alerts or frozen versions.
+Owner activation: `docs/MONEYLINE_GATEWAY_OWNER_CHANGES.md`. The private gateway repo template is `gateway-repo/` in this repo.
 
 ## Why pulls were blocked originally
 1. Claude Code's auto-mode classifier denied `python -m nflbet.cli rundown --game KC --cap 11` as a costly action.
-2. `scripts/guard_commands.py` blocks `nflbet.cli ... rundown` without `--no-pull/--dry-run`, `ingest-odds`, `pull-history`,
-   `autopilot` and any `mlapi.bet` mention (only escape: a user-typed `REVIEW_BUDGET_OK=1`).
-3. `.claude/settings.json` blanks `MONEYLINE_API_KEY` in agent sessions; in cloud sessions a network secret injected the key at the proxy.
-There is no Claude-Codex bridge in any branch of this repo (Codex work arrived as `codex/*` branches and the issue queue); it was not rebuilt.
+2. `scripts/guard_commands.py` blocks `nflbet.cli ... rundown` without `--no-pull/--dry-run`, `ingest-odds`, `pull-history`, `autopilot` and any `mlapi.bet` mention.
+3. `.claude/settings.json` blanks `MONEYLINE_API_KEY` in agent sessions. There is no Claude-Codex bridge in any branch (it was not rebuilt).
 
-## Architecture (owner decision: key and enforcement live in GitHub Actions, outside the agent runtime)
+## Architecture (owner decision INFRA-MLGW2): the paid gateway is a SEPARATE PRIVATE repo that agents cannot write to
 ```
-agent session (no key)                         GitHub Actions (environment moneyline-paid)
-scripts/moneyline_gateway.py request  --gh-->  moneyline-gateway.yml  (workflow_dispatch only, concurrency moneyline-credits)
-   cache fresh? -> render, 0 credits             main-only ref check -> pinned code hash -> ledger branch checkout
-   else dispatch + poll (read-only)              -> limits from owner variables -> attestation -> preflight
-   <- encrypted pull (ops/moneyline-ledger) <--  -> per call: reserve + PUSH reservation (write-ahead) -> HTTP -> reconcile
-   decrypt with MONEYLINE_DATA_KEY, import,      -> encrypt pull (AES-256-GCM, DATA_KEY) -> push ledger + ciphertext
-   render with --no-pull
+research repo (this one, public)                     private gateway repo  <owner>/nfl-moneyline-gateway
+scripts/moneyline_gateway.py  status | request  -->  .github/workflows/moneyline-gateway.yml (workflow_dispatch only)
+  env: GATEWAY_REPO, GATEWAY_DISPATCH_TOKEN,           environment moneyline-paid: secrets MONEYLINE_API_KEY, DATA_KEY;
+       MONEYLINE_DATA_KEY                              variables = limits + attestation; deployment branch main only
+  REST (urllib): dispatch, poll, read ledger/pull  <-- branch ops/moneyline-ledger: moneyline_audit.jsonl (credit accounting only)
+  decrypt (AES-256-GCM) -> import -> render              and pulls/<UTC date>/<GAME>-<request_id>.enc (ciphertext only)
 ```
-* **The key** (`MONEYLINE_API_KEY`) is a secret of the GitHub environment `moneyline-paid` (deployment branches: main only). No agent
-  runtime holds it. The owner creates a NEW key used only there and revokes every old one (cloud network secret, `.env`, `config/local.toml`).
-* **Defence in depth in code:** `MoneyLine._get` refuses unless `GITHUB_ACTIONS=true` and `MONEYLINE_GATEWAY_RUNTIME=actions` (set by the
-  workflow) AND a gateway session is active. Locally the client makes no paid call whatever the ledger says. The old `proxy-injected`
-  placeholder is removed. This check is a code control, not the physical one; the physical control is that the key is absent.
-* **Single choke point:** every paid call reserves its maximum cost via `nflbet/budget/gateway.py` first. `cmd_pull_history` and
-  `scripts/mnf_report.py` no longer make HTTP calls; history goes through the same workflow (`mode=history`) and limits.
+* **The key** (`MONEYLINE_API_KEY`) is a secret of the gateway repo's environment only. The research repo has no workflow, no policy, no ledger and no
+  paid code path: `MoneyLine._get` there refuses outside the gateway runtime, and `pull-history` / `mnf_report` no longer make HTTP calls. The gateway repo
+  never checks out or runs code from this repo (a test asserts it; the pull is exported as RAW API JSON and normalised here after decryption).
+* **Agents' only credential for the gateway repo** is a fine-grained PAT scoped to that repo only: Actions read/write, Contents read, Metadata read, with an expiry.
+  No Contents write: it cannot push, change the workflow, the policy, the code, the ledger, variables, secrets, environments or rulesets (those need
+  repo-admin credentials the agents do not have). The owner does NOT install the Claude GitHub App on the gateway repo and does not add it to any Claude session or environment,
+  so the session's own GitHub access (App/proxy) does not cover it. The client never uses `gh`, `git` or the session's git credentials against it (it has no subprocess at all; a test asserts this).
+* **What the token can still do:** dispatch runs (every run goes through the gateway ledger and the owner's limits, so spend is bounded), cancel or re-run runs (a re-run is a new gated attempt:
+  see below), and disable the workflow (denial of service, no spend). It can read the ledger and the ciphertext (useless without `DATA_KEY`).
+* **Persistence:** nothing session-local is needed: the three environment variables plus the gateway repo's ledger. A fresh container with those variables sees the same state.
 
-## Limits (owner-controlled GitHub environment variables, not in the repo, not in the code hash)
+## Acceptance checks (owner list) -> mechanism -> test
+| Check | Mechanism | Tests |
+|---|---|---|
+| Agents cannot modify the gateway repo by any API/git/credential | scoped PAT without Contents write; App not installed on it; client has no `gh`/`git`/subprocess; guard patch blocks gh/git against the repo name, GraphQL mutations, curl/wget writes to api.github.com, `git push --mirror/--all/--prune`; deny rules on `gateway-repo/**` | `test_client_never_uses_gh_or_git_or_the_sessions_credentials`, `test_patched_guard_sample_suite` |
+| Re-runs cannot bypass limits or duplicate paid requests | every run (including a GitHub re-run of the same run id/attempt: same inputs, same `request_id`) goes through the ledger: `request_id` already reserved => NO paid call (idempotent), enforced in the precheck AND in `authorize` per endpoint; plus per-game/daily/reserve limits and the cache/refresh windows | `test_rerun_of_the_same_request_id_makes_no_paid_call_even_after_the_cache_expires`, `test_authorize_refuses_a_reused_request_id_per_endpoint`, `test_cancelled_reservation_does_not_block_a_retry_of_the_request_id` |
+| Concurrent requests queued and accounted | one global concurrency group `moneyline-credits` (cancel-in-progress false: a running job is never interrupted). GitHub keeps ONE pending run per group and cancels older pending ones, so the client reuses an already queued/running run for the game, detects a cancelled run, checks the ledger for a reservation under its request id (none => nothing was spent) and re-dispatches at most 3 times with backoff | `test_dedup_reuses_a_queued_run_for_the_same_game`, `test_cancelled_pending_run_is_redispatched_bounded_and_ledger_shows_no_spend`, `test_cancelled_run_that_reserved_is_not_redispatched`, `test_concurrent_*` |
+| A proxy cannot substitute a broader credential | the client sends the PAT itself and VERIFIES the effective identity before every dispatch: `permissions.push/admin/maintain` must be false and `GET /user/repos` must list only the gateway repo; otherwise it REFUSES (fail closed, falls back to the cache). The dry run prints the result. A fine-grained token with an expiry header is checked as a soft signal | `test_broader_credential_substituted_by_a_proxy_is_refused` (push/admin/maintain), `test_token_that_reaches_other_repositories_is_refused`, `test_scoped_token_passes_and_dry_run_reports_the_check`, `test_unreadable_repo_reports_proxy_hint_and_falls_back` |
+| Excessive triggering cannot cause Actions charges | the workflow refuses redundant/over-limit runs in a stdlib-only precheck step (3 min timeout) BEFORE setup-python/pip/secrets: duplicate `request_id`, `MAX_RUNS_PER_DAY` dispatch-rate guard (runs recorded in the ledger), limits, reserve, cache freshness, budget preflight. Job timeout 15 min on `ubuntu-latest`. Client rate-limits its own dispatches (20 s apart, 6 per hour). Owner sets the Actions spending limit to $0 | `test_dispatch_rate_guard_counts_runs_in_the_ledger`, `test_precheck_needs_no_secret_and_signals_skip`, `test_workflow_refuses_fast_before_any_setup_heavy_step`, `test_client_rate_limits_its_own_dispatches` |
+| Results return automatically | `request` blocks (read-only polling, 15 min timeout, clear message), decrypts, imports into the local rundown scratch DB, renders with `--no-pull` and prints a completion summary (paid calls, credits, balance, spent today) | `test_poll_fetch_decrypt_and_import_roundtrip`, `test_request_blocks_until_completion_then_prints_a_summary`, `test_request_times_out_with_a_clear_message` |
+| Persistence across sessions/restarts | env vars + gateway-repo ledger only | `test_persistence_needs_only_env_vars_and_the_gateway_repo`, `test_fresh_process_enforces_committed_ledger` |
+| Zero credits in tests | the MoneyLine API, GitHub API, git and bash are mocked or local; no network | all tests |
+
+Billing note: the gateway repo is private, so runs use Actions minutes; the free quota covers short runs (a refused run is about 1 minute; a full pull a few). With the Actions spending limit at $0 GitHub
+STOPS runs when the quota is used instead of charging. (If you make the repo public instead, runs are free but your `MONEYLINE_*` setup is then visible in code, though secrets stay secret.)
+
+## Limits (owner-controlled GitHub environment variables on `moneyline-paid` in the gateway repo)
 | Variable | Default | Meaning |
 |---|---|---|
 | `MAX_CREDITS_PER_GAME` | 15 | standard credits per game (team + NFL week) |
-| `EXPANDED_MAX_CREDITS_PER_GAME` | 30 | per-game ceiling when an allowlisted `expand_reason` is given |
-| `MAX_CREDITS_PER_DAY` | 100 | per UTC day, summed over all games (probes and retries included) |
-| `MIN_RESERVE` | 150 | account balance floor after outstanding reservations and this cost |
+| `EXPANDED_MAX_CREDITS_PER_GAME` | 30 | per-game ceiling with an allowlisted `expand_reason` |
+| `MAX_CREDITS_PER_DAY` | 100 | per UTC day, all games, probes/retries/history included |
+| `MIN_RESERVE` | 150 | balance floor after outstanding reservations and this cost |
 | `EXPANSION_REASONS` | `injury_update,qb_change,line_movement,near_kickoff_refresh,alt_ladders` | allowlist |
-| `MIN_MINUTES_BETWEEN_REFRESH` | 60 | optional; min gap since the last pull for refresh reasons |
+| `MIN_MINUTES_BETWEEN_REFRESH` | 60 | optional; refresh reasons need this gap since the last pull |
 | `MAX_RETRIES` | 1 | optional; extra attempts after a 429 (each re-reserves its maximum) |
-| `BALANCE_MAX_AGE_MINUTES` | 60 | optional; age up to which the last header balance is reused with no probe |
-Any required variable missing, non-integer, out of range (hard ceilings: per-game 100, expanded 200, per-day 1000) or inconsistent
-(per-game <= expanded <= per-day) refuses every request. The effective limits are written into every ledger record. The repo policy
-`config/moneyline_authorization.toml` keeps only enabled/revoked/purchases and operational parameters (no spending numbers), so
-changing a limit never changes the code hash.
+| `BALANCE_MAX_AGE_MINUTES` | 60 | optional; header balance reused with no probe while younger |
+| `MAX_RUNS_PER_DAY` | 50 | optional; dispatch-rate guard (runs recorded in the ledger per UTC day) |
+Missing/non-integer/out-of-range/inconsistent required variables refuse everything (hard ceilings: per-game 100, expanded 200, per-day 1000, runs 500). Effective limits are written into every ledger record.
+Manual approval beyond the limits = the owner raises a variable (no override input). The policy file in the gateway repo has only enabled/revoked/purchases-false and operational parameters.
+Expansion rules, balance verification (reuse headers; a stale balance requires the 1-credit schedule call first, which must itself respect the reserve), suspicious-balance halt (a balance rise or an unexplained
+drop writes an alert and refuses everything until a NEWER `ATTESTED_BALANCE`/`ATTESTED_AT`), write-ahead publication of every reservation, crash recovery (unreconciled reservation counts as spent at its maximum),
+and ledger union-merge behave as before; see `gateway-repo/gateway/budget.py` and its tests. What each reason fetches: the default request is the full research set (schedule 1 + lines 3 + props 4 + injuries 2 + history 1 = 11 credits);
+`injury_update`, `qb_change`, `near_kickoff_refresh`, `line_movement` each unlock one more full refresh (total 22 <= 30) after the redundancy window; `alt_ladders` fetches nothing today (no such endpoint in the cost table; unknown endpoints are refused).
 
-**Expansion** is granted automatically only if: the reason is allowlisted; the game's standard budget is insufficient; game total <= expanded;
-day total <= daily max; the reserve holds; and the request is not redundant (no successful pull of that game within the cache window;
-`injury_update`, `qb_change`, `near_kickoff_refresh` additionally need >= `MIN_MINUTES_BETWEEN_REFRESH` since the last pull). The reason is logged.
-There is no override input. **Manual approval = the owner raises the variable** in GitHub (and may lower it again afterwards).
-What each reason fetches: the default request is the full research set (schedule 1 + lines 3 + all props 4 + both injury reports 2 + line history 1 = 11).
-`injury_update`, `qb_change`, `near_kickoff_refresh`, `line_movement` each unlock one more full refresh of that game (another 11, total 22 <= 30)
-after the redundancy window. `alt_ladders` is reserved in the allowlist for alternate-line pulls; no such endpoint exists in the cost table yet, so
-it fetches nothing today (unknown endpoints are refused).
+## Public data, encrypted
+The pull is exported as raw API JSON, encrypted with AES-256-GCM (`cryptography`; scrypt key from `DATA_KEY`, random salt/nonce, fixed AAD label; the file name is not bound) and committed as ciphertext to the gateway repo's ledger branch. The research session
+holds the same value as `MONEYLINE_DATA_KEY`: it decrypts odds data only and cannot spend credits, so agents seeing it is acceptable. The ledger holds credit accounting only (no headers, key or odds data).
 
-## Checks before every paid request (all under one lock; any error refuses)
-policy enabled/not revoked/purchases false; endpoint in the cost table (unknown refused); no suspicious state; a verified balance exists and the last call was
-verified; `balance - (outstanding + cost) >= MIN_RESERVE`; day total <= daily max; game total <= standard (or expansion rules); no duplicate or in-flight
-same game+endpoint within the cache window. Endpoint maxima: /events 1, /odds 6, /player-props 8, event odds 3, event props 4, odds-history 1, team injuries 1.
-
-## Balance verification (no non-billable balance endpoint exists)
-The gateway reuses `X-Credits-Remaining` from the latest reconciled response while it is younger than `BALANCE_MAX_AGE_MINUTES`: no separate probe.
-When stale (or only the owner attestation exists), the first paid call of the run must cost <= 1 credit (the schedule call, which the rundown needs anyway);
-later calls need its header-verified balance. The probe obeys the reserve like any call. Probes and retries count toward the per-game and daily totals.
-The initial balance comes only from the owner's variables `ATTESTED_BALANCE` / `ATTESTED_AT` (no dispatch input can attest).
-
-**Suspicious balance movement (auto-upgrade / unaccounted spending):** on every reconcile the header balance is compared with `previous - X-Credits-Cost`.
-A rise (a charge or top-up happened), a mismatch beyond `balance_tolerance_credits`, a drop with no cost header beyond the reservation, or a cost above the
-table maximum writes an `alert` record and refuses everything until the owner sets a NEWER `ATTESTED_BALANCE`/`ATTESTED_AT`. Because `previous` is the last
-ledger balance, spending made outside the gateway between runs shows up at the next run's first call. Missing balance header: the reserved maximum is booked
-and the state is unverified (same remedy). Unreconciled reservations older than 15 minutes (crash) are counted as spent at the maximum and unverified.
-
-## Write-ahead, ledger and concurrency
-* Each reservation is committed and pushed to `ops/moneyline-ledger` BEFORE the HTTP call; if the push fails, a `cancel` record is written and no paid call is made.
-* The ledger (`moneyline_audit.jsonl`, `.gitattributes` union merge) is authoritative and holds credit accounting only: no headers, key or odds data.
-* Workflow `concurrency: group moneyline-credits, cancel-in-progress: false` serialises the paid section across all sessions: a RUNNING job is never interrupted.
-  GitHub keeps only ONE pending run per group and CANCELS older pending runs, so the client (a) reuses the ledger/cache and any queued or running run for the same game
-  instead of dispatching a duplicate (dedup key: game + week + cache window), (b) detects a cancelled run, checks the ledger for a reservation carrying its request id
-  (none means nothing was spent), and re-dispatches with backoff at most 3 times, (c) falls back to cached data and says so. The global group is deliberate: the daily and reserve limits are global.
-  Read-only work (cache and ledger checks) happens client-side without a run, so per-game groups would add nothing.
-
-## Public repository: data is encrypted
-The repository is public, so MoneyLine data is never published in plaintext. The workflow encrypts the pull with AES-256-GCM (`cryptography`, scrypt key derivation from the
-secret `DATA_KEY`, random salt/nonce; format `MLG1`; no openssl fallback) and pushes only the ciphertext to `pulls/<UTC date>/<GAME>-<request_id>.enc`. The cloud session holds
-the same value as `MONEYLINE_DATA_KEY`: it decrypts odds data only and cannot spend credits, so agents seeing it is acceptable. Trade-off: anyone with that key and the (public)
-ciphertext can read the data, so keep it out of the repo. Alternative: make the repository private (then Actions minutes count against the free quota).
-
-## What is enforced, by what (honest)
-| Control | Enforced by | Residual risk |
-|---|---|---|
-| Agents cannot spend | key absent from agent runtimes (owner removes the cloud network secret, revokes old keys); `_get` Actions-only check | any other copy of an old key; code check alone is not a boundary |
-| Limits cannot be raised by agents | owner variables on `moneyline-paid`; the session proxy returns 403 on Actions variables/environments APIs | owner-identity actions (below) |
-| Code cannot be swapped | environment deployment branches = main; `GATEWAY_CODE_SHA256` pin; deny rules + guard patch | the hash check runs inside the workflow it covers: **a modified workflow merged to main could skip it.** On a solo account rulesets cannot tell the owner from an agent (same identity); only the guard patch, the deny rules and owner-only merging stop an agent merging. A second account/GitHub App as sole merger is the stronger option |
-| Ledger/attestation integrity | only the workflow pushes the ledger branch; ledger-branch ruleset (bypass = GitHub Actions app only) | agents act with the owner's GitHub identity; a ruleset cannot distinguish them from the owner, so guard rules against REST/ref writes and pushes to the ledger branch matter |
-| Shell-level bypass | guard patch (regex) | defence in depth, not a sandbox |
-Agents act with the owner's GitHub identity, so a `main` ruleset (0 required approvals, no force-push, no deletion) only prevents accidents; the ledger-branch ruleset (bypass: GitHub Actions app) is meaningful only against non-owner pushes. See step 4 of the owner doc.
-
-## Costs outside MoneyLine credits
-The job uses `ubuntu-latest` (standard runner), `timeout-minutes: 15`, no larger runners. Set the Actions spending limit to $0 (Settings > Billing); the workflow stores no artifacts
-(ciphertext goes to the ledger branch; if you switch to artifacts keep retention <= 1 day). Disable MoneyLine auto-upgrade (saved-card charging): the gateway can only detect a charge after it happens.
-
-## Input handling (F10) and known limitations
-Workflow inputs are validated with bash `[[ =~ ^...$ ]]` (whole-string match) after rejecting any newline/carriage return, passed to the gateway as a bash array (`"${ARGS[@]}"`, `--opt=value` form), and
-`--ledger-dir` is hard-coded in the workflow; `actions_run.py` re-validates with `re.fullmatch` and refuses a `--ledger-dir` other than `$GITHUB_WORKSPACE/ledger`.
-Known limitations (reviewer-raised, accepted): the pinned hash is checked inside the workflow it covers (the guard patch, deny rules and owner-only merging are the controls; rulesets cannot separate owner from agent); the guard is regex defence in depth; `alt_ladders` fetches nothing;
-the encrypted pull's file name is not bound into the AES-GCM AAD (a fixed label is); cloud/GitHub/classifier behaviour is unverified until activation.
+## Threat model: enforced by GitHub permissions vs. what remains
+Enforced by GitHub (not regex): agents cannot change the gateway workflow, policy, code, ledger branch, variables, secrets or environment (the PAT has no Contents write; Actions variables/secrets/environment APIs need admin);
+the key never exists in an agent runtime; limits live in owner-only variables. Remains: (a) a leaked/misused PAT can dispatch, cancel/re-run and disable runs (bounded spend, possible denial of service); (b) if the owner installs the Claude
+GitHub App on the gateway repo, or the cloud proxy substitutes a broader credential, isolation fails: the client detects the substitution (push/admin/other-repos check) and refuses, but cannot prevent a different tool from using the substituted credential;
+(c) the regex guard patch in the research repo is defence in depth only; (d) a compromised owner account defeats everything; (e) balance changes made outside the gateway (including a MoneyLine auto-charge) are detected only at the next call, so auto-upgrade must be OFF in the MoneyLine dashboard;
+(f) the cloud proxy may override Authorization headers to api.github.com (the dry run detects and reports this); (g) real GitHub dispatch/permission behaviour, MoneyLine headers and the classifier's treatment of `request` are UNVERIFIED until the owner activates.
 
 ## Verification status
-All tests are mocked (no network, 0 credits). Requirement "routine pulls need no further manual approval in a fresh session" is UNVERIFIED until the owner activates and runs the
-fresh-session check (`status`, then `request --game <TEAM> --dry-run`, both without a permission prompt and the workflow succeeding with 0 credits).
-Other unverified items: real MoneyLine headers/behaviour, real GitHub dispatch/permissions through the session proxy, Windows locking on a real host (fake `msvcrt` only).
+All tests are mocked: the MoneyLine API, the GitHub REST API and bash/git are fake or local; zero credits were consumed. "No manual approval in a fresh session" is UNVERIFIED until the owner runs step 7 of the activation guide.
+Known limitations: `alt_ladders` fetches nothing; the encrypted pull's file name is not bound into the AAD; the gateway's `budget.py`, `crypt.py` and `teams.py` are verbatim copies of `nflbet/budget/gateway.py`, `crypt.py` and `nflbet/teams.py` (a test fails on drift);
+lowering `MIN_RESERVE` below 150 also needs a research-side config change for the old client-level reserve in `nflbet/data/moneyline.py` (not used by the gateway).

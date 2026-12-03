@@ -150,11 +150,12 @@ class Limits:
     min_refresh_minutes: int = 60
     max_retries: int = 1
     balance_max_age_minutes: int = 60
+    max_runs_per_day: int = 50
 
     def as_dict(self) -> dict:
         return {"per_game": self.per_game, "expanded": self.expanded, "per_day": self.per_day, "reserve": self.reserve,
                 "reasons": list(self.reasons), "min_refresh_min": self.min_refresh_minutes, "max_retries": self.max_retries,
-                "balance_max_age_min": self.balance_max_age_minutes}
+                "balance_max_age_min": self.balance_max_age_minutes, "runs_per_day": self.max_runs_per_day}
 
     @classmethod
     def from_env(cls, env=None) -> "Limits":
@@ -185,7 +186,7 @@ class Limits:
             raise GatewayError("limit variable EXPANSION_REASONS missing or malformed; refusing")
         return cls(per_game, expanded, per_day, reserve, reasons,
                    integer("MIN_MINUTES_BETWEEN_REFRESH", 1, 1440, 60), integer("MAX_RETRIES", 0, 3, 1),
-                   integer("BALANCE_MAX_AGE_MINUTES", 1, 1440, 60))
+                   integer("BALANCE_MAX_AGE_MINUTES", 1, 1440, 60), integer("MAX_RUNS_PER_DAY", 1, 500, 50))
 
 
 REFRESH_REASONS = ("near_kickoff_refresh", "injury_update", "qb_change")
@@ -255,6 +256,8 @@ class _State:
         self.last_fetch: Dict[tuple, datetime] = {}
         self.spent_day: Dict[str, int] = {}
         self.limits_seen: Optional[dict] = None
+        self.req_paths: set = set()
+        self.rid_by_id: Dict[str, tuple] = {}
 
 
 def _compute(lines, now: datetime, pol: Policy) -> _State:
@@ -279,9 +282,13 @@ def _compute(lines, now: datetime, pol: Policy) -> _State:
             elif t == "reserve":
                 st.outstanding[r["id"]] = {"game": r["game"], "path": r["path"], "cost": int(r["cost"]), "ts": ts,
                                            "rid": r.get("request_id")}
+                if r.get("request_id"):
+                    st.req_paths.add((r["request_id"], r["path"]))
+                    st.rid_by_id[r["id"]] = (r["request_id"], r["path"])
             elif t == "cancel":
                 st.outstanding.pop(r["id"], None)
                 st.closed.add(r["id"])
+                st.req_paths.discard(st.rid_by_id.get(r["id"]))
             elif t == "reconcile":
                 if r["id"] in st.closed:            # duplicate reconcile of a closed id: never count twice
                     continue
@@ -296,7 +303,7 @@ def _compute(lines, now: datetime, pol: Policy) -> _State:
                     st.balance, st.balance_ts, st.unverified = int(r["balance_after"]), ts, False
                 elif not r.get("verified"):
                     st.unverified = True
-            elif t != "refuse":
+            elif t not in ("refuse", "run"):
                 raise ValueError(f"unknown record type {t!r}")
         except Exception as e:
             raise GatewayError(f"audit ledger unreadable at line {n} ({type(e).__name__}); refusing") from None
@@ -429,10 +436,14 @@ class Gateway:
                     and self.clock() - st.balance_ts <= timedelta(minutes=lim.balance_max_age_minutes))
 
     def _checks(self, st: _State, pol: Policy, lim: Limits, game: str, cost: int, path: str, now: datetime,
-                this_cost: Optional[int] = None, reason: Optional[str] = None, first: bool = True) -> Optional[str]:
+                this_cost: Optional[int] = None, reason: Optional[str] = None, first: bool = True,
+                request_id: Optional[str] = None) -> Optional[str]:
         """``cost``: total this run would add so far (cumulative for preflight); ``this_cost``: this request alone."""
         this_cost = cost if this_cost is None else this_cost
         reason = (reason or "").strip().lower() or None
+        if request_id and (request_id, path) in st.req_paths:
+            return (f"request_id {request_id} already used {path}: a re-run or duplicate makes no paid call (idempotent); "
+                    "the ledger already accounts for it")
         if st.suspicious:
             return (f"suspicious balance activity ({st.suspicious}); refused until the owner sets a newer "
                     "ATTESTED_BALANCE/ATTESTED_AT")
@@ -494,7 +505,7 @@ class Gateway:
                     st = _compute(self._read(), now, pol)
                 except GatewayError as e:
                     self._refuse(game, path, str(e), pol, lim)
-                why = self._checks(st, pol, lim, game, cost, path, now, reason=expand_reason, first=first)
+                why = self._checks(st, pol, lim, game, cost, path, now, reason=expand_reason, first=first, request_id=request_id)
                 if why:
                     self._refuse(game, path, why, pol, lim)
                 res = Reservation(uuid.uuid4().hex[:12], game, path, cost)
@@ -637,10 +648,65 @@ class Gateway:
                        for p in paths)
 
     def has_request(self, request_id: str, lines: Optional[List[str]] = None) -> bool:
-        """True if the ledger shows any reservation for this dispatch request id (cancelled runs show none)."""
+        """True if the ledger shows a (non-cancelled) reservation for this dispatch request id."""
         with file_lock(self.lock_path):
             rows = self._read() if lines is None else lines
-        return any(request_id and f'"request_id": "{request_id}"' in ln and '"type": "reserve"' in ln for ln in rows)
+        return request_seen(rows, request_id)
+
+    def check_run_rate(self, request_id: str, lines: Optional[List[str]] = None) -> None:
+        """Refuse when more than MAX_RUNS_PER_DAY other runs are recorded today in the ledger."""
+        with file_lock(self.lock_path):
+            rows = self._read() if lines is None else lines
+            lim = self.limits_now()
+            n = runs_today(rows, self.clock(), exclude=request_id)
+        if n >= lim.max_runs_per_day:
+            raise GatewayError(f"dispatch-rate guard: {n} runs already recorded today (MAX_RUNS_PER_DAY={lim.max_runs_per_day}); refusing")
+
+    def record_run(self, request_id: str, game: str, dry_run: bool) -> None:
+        """Record (and, with a publisher, publish) that this run started; counted by the dispatch-rate guard."""
+        with file_lock(self.lock_path):
+            pol = load_policy_safe(self.policy_path)
+            self._append({"type": "run", "request_id": request_id, "game": game, "dry_run": bool(dry_run)}, pol, self.limits_now())
+            if self.publisher:
+                try:
+                    self.publisher(self.ledger, f"run {request_id}")
+                except Exception:
+                    raise GatewayError("could not publish the run record; refusing") from None
+
+
+def _rows(lines):
+    for ln in lines:
+        if not ln.strip():
+            continue
+        try:
+            yield json.loads(ln)
+        except ValueError:
+            continue
+
+
+def request_seen(lines, request_id: str) -> bool:
+    if not request_id:
+        return False
+    live = set()
+    for r in _rows(lines):
+        if r.get("type") == "reserve" and r.get("request_id") == request_id:
+            live.add(r.get("id"))
+        elif r.get("type") == "cancel":
+            live.discard(r.get("id"))
+    return bool(live)
+
+
+def runs_today(lines, now: datetime, exclude: Optional[str] = None) -> int:
+    today = now.date().isoformat()
+    return sum(1 for r in _rows(lines) if r.get("type") == "run" and str(r.get("ts", ""))[:10] == today
+               and r.get("request_id") != exclude)
+
+
+def request_spend(lines, request_id: str):
+    """(paid calls, credits) the ledger attributes to a dispatch request id."""
+    ids = {r["id"] for r in _rows(lines) if r.get("type") == "reserve" and r.get("request_id") == request_id}
+    credits = sum(int(r.get("actual", 0)) for r in _rows(lines) if r.get("type") == "reconcile" and r.get("id") in ids)
+    return len(ids), credits
 
 
 def load_policy_safe(path) -> Optional[Policy]:
