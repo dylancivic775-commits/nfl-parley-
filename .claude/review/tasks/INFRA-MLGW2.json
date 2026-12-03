@@ -1,0 +1,75 @@
+{
+  "base": "a6151bcf2ca8128691fc03c27435c21420f590b9",
+  "branch": "infra/moneyline-gateway",
+  "created": "2026-12-03T18:05:11Z",
+  "cycle": 0,
+  "findings": [
+    {
+      "correction": "None now; owner step 7 dry run reports access check.",
+      "explanation": "Unverified offline whether GitHub permissions/user-repos reflect fine-grained PAT scope; fails closed.",
+      "id": "F1",
+      "location": "nflbet/budget/agent_request.py verify_access",
+      "raised_cycle": 0,
+      "severity": "low",
+      "status": "open",
+      "verification": "Dry run prints access check ok."
+    }
+  ],
+  "handoffs": [
+    {
+      "at": "2026-12-03T18:17:16Z",
+      "cycle": 0,
+      "diffstat": ".claude/review/log.jsonl                           |   1 +\n CLAUDE.md                                          |  15 +-\n docs/MONEYLINE_GATEWAY.md                          | 156 ++---\n docs/MONEYLINE_GATEWAY_OWNER.patch                 |  27 +-\n docs/MONEYLINE_GATEWAY_OWNER_CHANGES.md            | 156 +++--\n gateway-repo/.gitattributes                        |   2 +\n .../.github}/workflows/moneyline-gateway.yml       |  53 +-\n gateway-repo/.gitignore                            |   4 +\n gateway-repo/README.md                             |  25 +\n .../config}/moneyline_authorization.toml           |   0\n gateway-repo/gateway/__init__.py                   |   1 +\n gateway-repo/gateway/budget.py                     | 743 +++++++++++++++++++++\n gateway-repo/gateway/cli.py                        |  44 ++\n gateway-repo/gateway/client.py                     |  98 +++\n gateway-repo/gateway/crypt.py                      |  54 ++\n .../gateway/runner.py                              | 126 +++-\n gateway-repo/gateway/teams.py                      |  43 ++\n gateway-repo/pytest.ini                            |   3 +\n gateway-repo/requirements.txt                      |   2 +\n gateway-repo/tests/test_actions.py                 | 569 ++++++++++++++++\n gateway-repo/tests/test_budget.py                  | 432 ++++++++++++\n gateway-repo/tests/test_runner.py                  | 254 +++++++\n nflbet/budget/agent_request.py                     | 348 +++++++---\n nflbet/budget/gateway.py                           |  80 ++-\n nflbet/cli.py                                      |  39 +-\n nflbet/data/moneyline.py                           |  28 +\n review_requests/INFRA-MLGW2.md                     |  33 +\n scripts/moneyline_gateway.ps1                      |   6 +-\n scripts/moneyline_gateway.py                       |  80 +--\n tests/test_moneyline_client.py                     | 489 ++++++++++++++\n tests/test_moneyline_gateway.py                    |  37 +-\n tests/test_moneyline_gateway_actions.py            | 484 ++------------\n 32 files changed, 3546 insertions(+), 886 deletions(-)",
+      "head": "e28604e659c93e503536b3a649cf8fcb9659382c",
+      "text": "## Requirements addressed\nINFRA-MLGW2: the paid gateway moves to a separate private repo (template gateway-repo/); the research repo becomes a pure scoped-token client; owner acceptance checks 1-8 (below).\n## Changed files\nNew: gateway-repo/ (README, workflow, gateway/{budget,crypt,teams,client,runner,cli}.py, config policy, requirements, .gitattributes, pytest.ini, tests/{test_budget,test_actions,test_runner}.py), tests/test_moneyline_client.py, review_requests/INFRA-MLGW2.md.\nDeleted from the research repo: .github/workflows/moneyline-gateway.yml (moved), config/moneyline_authorization.toml (moved), nflbet/budget/actions_run.py (moved).\nModified: nflbet/budget/agent_request.py (REST client, urllib only, no gh/git/subprocess), nflbet/budget/gateway.py (+MAX_RUNS_PER_DAY, request_id idempotency, run records, helpers; vendored byte-identical copy in gateway-repo/gateway/budget.py), nflbet/data/moneyline.py (rows_from_raw), nflbet/cli.py (import of raw pulls, history via the gateway), scripts/moneyline_gateway.py/.ps1 (status|request only), tests, docs/MONEYLINE_GATEWAY.md, docs/MONEYLINE_GATEWAY_OWNER_CHANGES.md (one ordered sequence 0-7 + revocation), docs/MONEYLINE_GATEWAY_OWNER.patch (regenerated), CLAUDE.md. Protected files untouched.\n## Commands actually run\n- sh scripts/run_py.sh -m pytest -q -p no:cacheprovider : 603 passed (includes a test that runs the 118 gateway-repo tests from gateway-repo/ in a subprocess; also run directly: 118 passed).\n- git apply --check docs/MONEYLINE_GATEWAY_OWNER.patch OK; the patch is applied to a scratch copy inside test_patched_guard_sample_suite (83 sample commands, 0 mismatches).\n## Test and experiment results\nEverything mocked: MoneyLine API at urlopen, GitHub REST API at urlopen, bash/git local. ZERO paid credits and no network used.\n## Acceptance checks (owner list) -> where\n1. Agents cannot modify the gateway repo: scoped PAT (Actions RW, Contents R, Metadata R; no Contents write); Claude GitHub App not installed on it (owner step 5 + doc); client has no subprocess/gh/git (test_client_never_uses_gh_or_git_or_the_sessions_credentials); guard patch (graphql mutations, curl/wget/iwr writes to api.github.com, git push --mirror/--all/--prune, gh/git against the gateway repo name) + deny rules on gateway-repo/**.\n2. Re-runs: request_id idempotency in the precheck and in authorize per endpoint (test_rerun_of_the_same_request_id_makes_no_paid_call_even_after_the_cache_expires, test_authorize_refuses_a_reused_request_id_per_endpoint, test_cancelled_reservation_does_not_block_a_retry_of_the_request_id).\n3. Concurrency: global concurrency group; client dedup/cancel re-dispatch bounded to 3 with ledger check (test_dedup_reuses_a_queued_run_for_the_same_game, test_cancelled_*), semantics documented.\n4. Proxy substitution: verify_access refuses push/admin/maintain true or other repos reachable; dry run prints it; mocked both cases (test_broader_credential_substituted_by_a_proxy_is_refused, test_token_that_reaches_other_repositories_is_refused, test_scoped_token_passes_and_dry_run_reports_the_check).\n5. Actions charges: stdlib-only precheck step (3 min timeout) before setup-python/pip/secrets; MAX_RUNS_PER_DAY ledger guard; client dispatch rate limiter (20 s, 6/h); job timeout 15; $0 spending limit and private-repo minutes documented (test_dispatch_rate_guard_counts_runs_in_the_ledger, test_precheck_needs_no_secret_and_signals_skip, test_workflow_refuses_fast_before_any_setup_heavy_step, test_client_rate_limits_its_own_dispatches).\n6. Results return: request blocks (15 min timeout), decrypts, imports, renders, prints a completion summary (test_request_blocks_until_completion_then_prints_a_summary, test_request_times_out_with_a_clear_message).\n7. Persistence: env vars + gateway ledger only (test_persistence_needs_only_env_vars_and_the_gateway_repo).\n8. Zero credits: all mocked (stated above).\nEarlier limits (15/30/100/150, expansion, probes, suspicious halt, write-ahead, encryption, F5-F10 hardening) carried over via the vendored budget module and gateway-repo tests.\n## Known failures, limitations and unverified claims\n- Not verified live: real GitHub dispatch/permissions through the cloud proxy, whether the proxy overrides Authorization headers (the client detects and reports it), the classifier on `request`, MoneyLine headers, rulesets, Windows locking (fake msvcrt only).\n- Guard patch is regex defence in depth; real isolation is the separate repo + scoped PAT. The gateway-repo rule uses the example name nfl-moneyline-gateway (owner edits it if the repo is named differently).\n- A leaked PAT can dispatch/cancel/re-run/disable runs (bounded spend, DoS). The data key and token are visible to agents by design (documented why).\n- The gateway repo copies budget.py/crypt.py/teams.py verbatim (a test fails on drift); alt_ladders fetches nothing; the AES-GCM AAD does not bind the file name.\n- review_workflow handoff status: see the command output recorded by the coordinator (the task may refuse a handoff if escalated).\n",
+      "worktree_diff_sha": "b10f82f5c6944b38"
+    }
+  ],
+  "hook_blocks": {},
+  "id": "INFRA-MLGW2",
+  "requirements": "# INFRA-MLGW2 \u2014 owner decision (verbatim answer, 2026-12-03)\n\nQuestion: \"The MoneyLine gateway works and is tested, but agents can still merge a modified workflow into the same repo through GraphQL, curl or mirror pushes, because they use your GitHub identity. How should I close this?\"\nOwner's answer: \"Separate gateway repo (Recommended)\" \u2014 \"Move the paid workflow, policy and ledger into a new private repo that agents can't write to. Agents get a fine-grained token that can only trigger that workflow and read its results. Enforced by GitHub permissions, not regex, so it closes this whole class of bypass. Needs one more build and review round, plus a few extra setup steps for you.\"\n\nAll requirements of INFRA-MLGW (review_requests/INFRA-MLGW.md and review_requests/INFRA-MLGW-addendum.md, including the FINAL ACCEPTANCE CRITERIA: 15/30/100/150 owner-configurable limits, probes/retries/history counted, header reuse, probe never breaches reserve, cache first, protected main/workflow/policy/ledger, safe dedup/queueing, exclusive credential + revocation, no Actions charges/purchases/auto-upgrade, encrypted data return, persistence, zero-credit dry runs before live, zero paid credits during development) continue to apply.\nContext: INFRA-MLGW was escalated after 3 correction cycles (out-of-band confirmation reviews recorded); the last confirmation review found the same-repo design bypassable via GraphQL mutations, curl/wget to api.github.com and git push --mirror/--all (findings F1-F3 in that review).\n",
+  "reviews": [
+    {
+      "at": "2026-12-03T18:19:25Z",
+      "commands_run": [
+        "pytest 603 passed",
+        "gateway-repo pytest 118 passed",
+        "diff identical",
+        "git apply --check OK",
+        "grep no nflbet imports"
+      ],
+      "cycle": 0,
+      "evidence_checked": [
+        "requirements",
+        "workflow",
+        "client",
+        "agent_request",
+        "owner doc",
+        "diff stat",
+        "vendored diff"
+      ],
+      "findings": [
+        {
+          "correction": "None now; owner step 7 dry run reports access check.",
+          "explanation": "Unverified offline whether GitHub permissions/user-repos reflect fine-grained PAT scope; fails closed.",
+          "id": "F1",
+          "location": "nflbet/budget/agent_request.py verify_access",
+          "severity": "low",
+          "verification": "Dry run prints access check ok."
+        }
+      ],
+      "not_checked": [
+        "live PAT behaviour",
+        "proxy header override",
+        "real Actions concurrency/spend cap",
+        "owner-side steps",
+        "full budget.py read"
+      ],
+      "resolved": [],
+      "summary": "Separate private gateway repo template + REST-only client; no material security issue or confirmed blocker; 603 + 118 tests passed (mocked, zero credits); vendored module identical; patch applies.",
+      "verdict": "PASS"
+    }
+  ],
+  "state": "passed",
+  "title": "MoneyLine gateway in a separate owner-only private repo (permission-enforced)"
+}

@@ -1,0 +1,145 @@
+name: MoneyLine gateway (paid pull)
+# The ONLY place the MoneyLine API key exists. Manual dispatch only: no schedule and no other trigger.
+# This is the PRIVATE gateway repo; agents hold only a fine-grained token (Actions RW, Contents R) and cannot change this file.
+# Setup: README.md.
+run-name: MoneyLine ${{ inputs.game }}${{ inputs.dry_run && ' (dry run)' || '' }} ${{ inputs.request_id }}
+on:
+  workflow_dispatch:
+    inputs:
+      game:
+        description: "NFL fixture ID, team, or matchup (history mode uses XX)"
+        required: true
+        type: string
+      request_id:
+        description: "Unique id chosen by the requester (4-40 of A-Za-z0-9_-)"
+        required: true
+        type: string
+      dry_run:
+        description: Run every check but make no paid call
+        required: false
+        type: boolean
+        default: false
+      expand_reason:
+        description: Optional expansion reason (must be in the EXPANSION_REASONS variable)
+        required: false
+        type: string
+        default: ''
+      mode:
+        description: "rundown (default) or history"
+        required: false
+        type: string
+        default: rundown
+      event_id:
+        description: "history mode only, the MoneyLine event id"
+        required: false
+        type: string
+        default: ''
+
+permissions:
+  contents: write            # push the ledger branch only (never main); nothing else
+
+# Serialises EVERY paid pull across all sessions and containers. A running job is never interrupted; GitHub keeps only one
+# pending run per group and cancels older pending ones, so the requesting client re-dispatches (bounded) and the ledger
+# is the only record of spending.
+concurrency:
+  group: moneyline-credits
+  cancel-in-progress: false
+
+jobs:
+  pull:
+    runs-on: ubuntu-latest        # standard runner only (no larger runners, no extra Actions charges)
+    timeout-minutes: 15
+    environment: moneyline-paid   # secrets and variables below exist only here; deployment branches = main only
+    env:
+      GAME: ${{ inputs.game }}
+      REQUEST_ID: ${{ inputs.request_id }}
+      DRY_RUN: ${{ inputs.dry_run }}
+      EXPAND_REASON: ${{ inputs.expand_reason }}
+      MODE: ${{ inputs.mode }}
+      EVENT_ID: ${{ inputs.event_id }}
+      MONEYLINE_GATEWAY_RUNTIME: actions
+    steps:
+      - name: Require main
+        run: |
+          test "$GITHUB_REF" = "refs/heads/main" || { echo "refusing: not main ($GITHUB_REF)"; exit 1; }
+      - name: Validate inputs
+        run: |
+          # Each input is one value: [[ =~ ]] with ^...$ matches the WHOLE string (grep matches per line), and any
+          # newline or carriage return is rejected outright.
+          for v in "$GAME" "$REQUEST_ID" "$EXPAND_REASON" "$MODE" "$EVENT_ID"; do
+            if [[ "$v" == *$'\n'* || "$v" == *$'\r'* ]]; then echo "refusing: control character in an input"; exit 1; fi
+          done
+          [[ "$GAME" =~ ^[[:alnum:].@_[:blank:]-]{1,120}$ ]] || { echo "bad game"; exit 1; }
+          [[ "$REQUEST_ID" =~ ^[A-Za-z0-9][A-Za-z0-9_-]{3,39}$ ]] || { echo "bad request_id"; exit 1; }
+          [[ "$EXPAND_REASON" =~ ^[a-z_]{0,40}$ ]] || { echo "bad expand_reason"; exit 1; }
+          [[ "$MODE" =~ ^(rundown|history)$ ]] || { echo "bad mode"; exit 1; }
+          [[ "$EVENT_ID" =~ ^([A-Za-z0-9][A-Za-z0-9._-]{5,79})?$ ]] || { echo "bad event_id"; exit 1; }
+      - uses: actions/checkout@v4
+      - name: Optional integrity check (code hash)
+        env:
+          EXPECTED: ${{ vars.GATEWAY_CODE_SHA256 }}
+        run: |
+          if [[ -n "$EXPECTED" ]]; then
+            ACTUAL=$(python3 -m gateway.cli code-hash)
+            [[ "$ACTUAL" == "$EXPECTED" ]] || { echo "code hash mismatch (expected $EXPECTED, got $ACTUAL): refusing"; exit 1; }
+          fi
+      - name: Check out the ledger branch
+        uses: actions/checkout@v4
+        with:
+          ref: ops/moneyline-ledger     # fails closed if the owner has not created it
+          path: ledger
+      # Fast gate BEFORE any setup-heavy step (no pip, no secrets): re-run/duplicate request_id, dispatch-rate guard, limits,
+      # reserve, cache freshness and budget preflight. A refused or redundant run ends here, in well under a minute.
+      - name: Precheck (stdlib only, no secrets)
+        id: pre
+        timeout-minutes: 3
+        env:
+          MAX_CREDITS_PER_GAME: ${{ vars.MAX_CREDITS_PER_GAME }}
+          EXPANDED_MAX_CREDITS_PER_GAME: ${{ vars.EXPANDED_MAX_CREDITS_PER_GAME }}
+          MAX_CREDITS_PER_DAY: ${{ vars.MAX_CREDITS_PER_DAY }}
+          MIN_RESERVE: ${{ vars.MIN_RESERVE }}
+          EXPANSION_REASONS: ${{ vars.EXPANSION_REASONS }}
+          MIN_MINUTES_BETWEEN_REFRESH: ${{ vars.MIN_MINUTES_BETWEEN_REFRESH }}
+          MAX_RETRIES: ${{ vars.MAX_RETRIES }}
+          BALANCE_MAX_AGE_MINUTES: ${{ vars.BALANCE_MAX_AGE_MINUTES }}
+          MAX_RUNS_PER_DAY: ${{ vars.MAX_RUNS_PER_DAY }}
+          ATTESTED_BALANCE: ${{ vars.ATTESTED_BALANCE }}
+          ATTESTED_AT: ${{ vars.ATTESTED_AT }}
+        run: |
+          ARGS=(--game="$GAME" --request-id="$REQUEST_ID" --mode="$MODE" --ledger-dir=ledger --precheck)
+          if [[ -n "$EXPAND_REASON" ]]; then ARGS+=(--expand-reason="$EXPAND_REASON"); fi
+          if [[ -n "$EVENT_ID" ]]; then ARGS+=(--event-id="$EVENT_ID"); fi
+          if [[ "$DRY_RUN" == "true" ]]; then ARGS+=(--dry-run); fi
+          python3 -m gateway.cli actions-run "${ARGS[@]}"
+      - uses: actions/setup-python@v5
+        if: steps.pre.outputs.skip != 'true'
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install dependencies
+        if: steps.pre.outputs.skip != 'true'
+        run: pip install -r requirements.txt
+      - name: Run the gateway
+        if: steps.pre.outputs.skip != 'true'
+        env:
+          RESOLVED_GAME: ${{ steps.pre.outputs.resolved_game }}
+          MONEYLINE_API_KEY: ${{ secrets.MONEYLINE_API_KEY }}
+          DATA_KEY: ${{ secrets.DATA_KEY }}
+          MAX_CREDITS_PER_GAME: ${{ vars.MAX_CREDITS_PER_GAME }}
+          EXPANDED_MAX_CREDITS_PER_GAME: ${{ vars.EXPANDED_MAX_CREDITS_PER_GAME }}
+          MAX_CREDITS_PER_DAY: ${{ vars.MAX_CREDITS_PER_DAY }}
+          MIN_RESERVE: ${{ vars.MIN_RESERVE }}
+          EXPANSION_REASONS: ${{ vars.EXPANSION_REASONS }}
+          MIN_MINUTES_BETWEEN_REFRESH: ${{ vars.MIN_MINUTES_BETWEEN_REFRESH }}
+          MAX_RETRIES: ${{ vars.MAX_RETRIES }}
+          BALANCE_MAX_AGE_MINUTES: ${{ vars.BALANCE_MAX_AGE_MINUTES }}
+          MAX_RUNS_PER_DAY: ${{ vars.MAX_RUNS_PER_DAY }}
+          ATTESTED_BALANCE: ${{ vars.ATTESTED_BALANCE }}
+          ATTESTED_AT: ${{ vars.ATTESTED_AT }}
+        run: |
+          # Array form: input-derived values are never word-split, and --ledger-dir is fixed here (no input can change it).
+          ARGS=(--game="${RESOLVED_GAME:?missing resolved fixture}" --request-id="$REQUEST_ID" --mode="$MODE" --ledger-dir=ledger)
+          if [[ -n "$EXPAND_REASON" ]]; then ARGS+=(--expand-reason="$EXPAND_REASON"); fi
+          if [[ -n "$EVENT_ID" ]]; then ARGS+=(--event-id="$EVENT_ID"); fi
+          if [[ "$DRY_RUN" == "true" ]]; then ARGS+=(--dry-run); fi
+          python -m gateway.cli actions-run "${ARGS[@]}"

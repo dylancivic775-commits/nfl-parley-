@@ -1,0 +1,2 @@
+# Ledger branch: append-only JSONL; merge by union so concurrent appends never conflict.
+*moneyline_audit.jsonl merge=union

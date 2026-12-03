@@ -16,6 +16,7 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import os
 import sys
 from pathlib import Path
 
@@ -443,27 +444,19 @@ def cmd_pull_history(args, cfg, store):
             n = H.ingest(store, H.load_raw(f), eid, gid, ko, iso(utcnow()), f)
             done.append(eid); print(f"ingested {gid or eid}: {n} closing rows")
     else:
-        from .data.moneyline import MoneyLine
-        api = MoneyLine(reserve=cfg["moneyline"]["credit_reserve"])
         due = H.events_due(store, pd.Timestamp.now(tz="UTC"))
         if due.empty:
             print("history: nothing due (no priced events 3-60 h after kickoff without history)")
+        from .budget import agent_request as AR
         for r in due.itertuples():
-            import urllib.request
-            url = f"https://mlapi.bet/v1/events/{r.event_id}/odds-history?limit=2000"
-            req = urllib.request.Request(url, headers={"x-api-key": api.key, "Accept": "application/json"})
-            try:
-                with urllib.request.urlopen(req, timeout=120) as resp:
-                    body = resp.read()
-                    api.remaining = int(float(resp.headers.get("X-Credits-Remaining", api.remaining or 0)))
+            try:                                  # paid fetch happens only in the Actions gateway (same limits)
+                payload = AR.request_history(r.event_id)
+                body = json.dumps(payload).encode()
                 f = H.save_raw(body, out_dir, r.event_id, r.kickoff)
-                n = H.ingest(store, json.loads(body), r.event_id, r.game_id, r.kickoff, iso(utcnow()), str(f))
-                done.append(r.event_id); print(f"history {r.game_id}: {n} closing rows (credits left {api.remaining})")
+                n = H.ingest(store, payload, r.event_id, r.game_id, r.kickoff, iso(utcnow()), str(f))
+                done.append(r.event_id); print(f"history {r.game_id}: {n} closing rows")
             except Exception as e:
-                print(f"history {r.event_id} failed: {str(e)[:120]}")
-            import time; time.sleep(6.5)
-        if len(due):
-            warn_credits(cfg, api.remaining)
+                print(f"history {r.event_id} failed: {str(e)[:160]}")
     if done:
         print("CLV filled:", clv.apply(store, done))
 
@@ -515,6 +508,8 @@ def cmd_rundown(args, cfg, store):
     mc = cfg["moneyline"]
     now = pd.Timestamp.now(tz="UTC")
     rs = Store(args.db)
+    if getattr(args, "import_pull", None):
+        _import_pull(args.import_pull, rs, cfg, args)
     if args.no_pull:
         return _rundown_cards(args, cfg, rs, RD, now, pulled=None)
     api = MoneyLine(reserve=mc["credit_reserve"])
@@ -558,6 +553,36 @@ def cmd_rundown(args, cfg, store):
         if any(x is not None for x in (res.get("credits_remaining"), api.remaining)) else None
     return _rundown_cards(args, cfg, rs, RD, pd.Timestamp.now(tz="UTC"), pulled=(spent, left), games=p["games"],
                           hist=hist, d=d)
+
+
+def _import_pull(path, rs, cfg, args):
+    """Load a decrypted RAW pull (from the private gateway repo) into the rundown scratch DB, once per request id.
+    Normalisation happens here, locally; 0 credits."""
+    from .data import history as H, importers
+    from .data.moneyline import rows_from_raw
+    raw = json.loads(Path(path).read_text(encoding="utf-8"))
+    rid = raw.get("request_id") or ""
+    rs.conn.execute("CREATE TABLE IF NOT EXISTS rundown_imports (request_id TEXT PRIMARY KEY)")
+    if rid and rs.conn.execute("SELECT 1 FROM rundown_imports WHERE request_id = ?", (rid,)).fetchone():
+        print(f"pull {rid} already imported")
+        return
+    mc = cfg["moneyline"]
+    got = rows_from_raw(raw, set(mc["books"]), mc["prop_markets"])
+    d = _data(cfg, rs, args.offline, now=pd.Timestamp.now(tz="UTC"))
+    importers.ingest_rows(rs, got["rows"], d["games"], "moneyline", "gateway")
+    rs.insert_role_rows(got["roles"])
+    for eid, payload in got["history"].items():
+        r = H.rows_from_payload(payload)
+        if len(r):
+            r["fair_prob"] = r["fair_odds"].map(H.fair_prob)
+            rs.conn.execute("CREATE TABLE IF NOT EXISTS rundown_history (event_id TEXT, payload TEXT)")
+            rs.conn.execute("DELETE FROM rundown_history WHERE event_id = ?", (eid,))
+            rs.conn.execute("INSERT INTO rundown_history VALUES (?, ?)", (eid, r.to_json(date_format="iso")))
+    if rid:
+        rs.conn.execute("INSERT INTO rundown_imports VALUES (?)", (rid,))
+    rs.conn.commit()
+    print(f"imported pull {rid or '(no id)'}: {len(got['rows'])} price rows, {len(got['roles'])} availability rows"
+          + (f"; skipped: {'; '.join(got['skipped'])}" if got["skipped"] else ""))
 
 
 def _rundown_cards(args, cfg, rs, RD, now, pulled, games=None, hist=None, d=None):
@@ -759,6 +784,7 @@ def main(argv=None):
     p.add_argument("--analysts", help="CSV of this week's analyst picks from the web search: "
                    "game,market,player,side,point,source,date,url,recycled")
     p.add_argument("--no-pull", action="store_true", help="re-render from the last pull (0 credits)")
+    p.add_argument("--import-pull", help="decrypted pull file from the gateway workflow (with --no-pull; 0 credits)")
     sub.add_parser("grade-picks", help="grade saved rundown picks from nflverse (0 credits)")
     sub.add_parser("evaluate", help="prospective evaluation of frozen model versions from the prediction log (0 credits)")
     args = ap.parse_args(argv)

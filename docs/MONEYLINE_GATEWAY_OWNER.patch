@@ -1,0 +1,108 @@
+--- a/.claude/settings.json
++++ b/.claude/settings.json
+@@ -35,6 +35,8 @@
+     "allow": [
+       "Bash(sh scripts/run_py.sh scripts/review_workflow.py:*)",
+       "Bash(sh scripts/run_py.sh -m pytest:*)",
++      "Bash(sh scripts/run_py.sh scripts/moneyline_gateway.py status:*)",
++      "Bash(sh scripts/run_py.sh scripts/moneyline_gateway.py request:*)",
+       "Bash(git status:*)",
+       "Bash(git diff:*)",
+       "Bash(git log:*)",
+@@ -59,6 +61,18 @@
+       "Write(./scripts/review_workflow.py)",
+       "Edit(./scripts/run_py.sh)",
+       "Write(./scripts/run_py.sh)",
++      "Edit(./nflbet/budget/**)",
++      "Write(./nflbet/budget/**)",
++      "Edit(./nflbet/data/moneyline.py)",
++      "Write(./nflbet/data/moneyline.py)",
++      "Edit(./scripts/moneyline_gateway.py)",
++      "Write(./scripts/moneyline_gateway.py)",
++      "Edit(./scripts/moneyline_gateway.ps1)",
++      "Write(./scripts/moneyline_gateway.ps1)",
++      "Edit(./scripts/mnf_report.py)",
++      "Write(./scripts/mnf_report.py)",
++      "Edit(./gateway-repo/**)",
++      "Write(./gateway-repo/**)",
+       "Bash(git add -f:*)",
+       "Bash(git add --force:*)"
+     ]
+--- a/scripts/guard_commands.py
++++ b/scripts/guard_commands.py
+@@ -20,7 +20,8 @@
+ RULES = [
+     (r"nflbet\.cli\b[^|;&]*\brundown\b(?![^|;&]*--(no-pull|dry-run))", "rundown pulls MoneyLine odds (paid credits)"),
+     (r"nflbet\.cli\b[^|;&]*\b(ingest-odds|pull-history|autopilot)\b", "this command spends MoneyLine credits"),
+-    (r"(mlapi\.bet|the-odds-api\.com)", "direct paid odds API call"),
++    (r"(mlapi\.bet|the-odds-api\.com|moneylineapp)", "direct paid odds API call"),
++    (r"(\bMoneyLine\s*\(|nflbet\.data(\.|\s+import\s+)moneyline)", "direct use of the MoneyLine client; use scripts/moneyline_gateway.py"),
+     (r"\bgit\s+push\b[^|;&]*\b(main|master)\b", "pushing to main requires the user's approval"),
+     (r"\bgit\s+push\b[^|;&]*(--force\b|\s-f\b)", "force-push is not allowed"),
+     (r"\bgh\s+pr\s+merge\b", "merging PRs requires the user's approval"),
+@@ -30,8 +31,65 @@
+     (r"/proc/[^ ]*/environ", "would read process environment (secrets)"),
+ ]
+ 
++# ---- MoneyLine gateway (INFRA-MLGW). Defence in depth, NOT a sandbox: regexes can be evaded by a determined process.
++GATEWAY_OK = re.compile(r"^\s*sh scripts/run_py\.sh scripts/moneyline_gateway\.py (status|request)( [A-Za-z0-9_ ./,=\"'-]*)?$")
++PROTECTED = r"(moneyline_authorization|moneyline_audit|moneyline[-_]gateway|gateway-repo|nflbet/budget|nflbet/data/moneyline|mnf_report)"
++MUTATE = (r"(>|<<|\btee\b|\bsed\b|\bperl\b|\bawk\b|\bcp\b|\bmv\b|\brm\b|\brmdir\b|\bdd\b|\btruncate\b|\bln\b|\bchmod\b|\bchown\b|\binstall\b|"
++          r"\bSet-Content\b|\bAdd-Content\b|\bOut-File\b|\bRemove-Item\b|\bMove-Item\b|\bCopy-Item\b|\bdel\b|\berase\b|\brd\b|"
++          r"\bgit\s+(checkout|restore|rm|apply|stash|reset|clean|am|cherry-pick|revert|merge|rebase|mv)\b|\bpatch\b|\bpython[0-9.]*\b|\bnode\b|\bruby\b)")
++DIRS = r"(^|[\s/\\'\"=])(\./|\.\\)?(results|config|nflbet|scripts)(/\*?|\\|\s|$|['\"])"
++DESTRUCT = (r"(\brm\b|\bmv\b|\bcp\b|\brmdir\b|\bRemove-Item\b|\bMove-Item\b|\bCopy-Item\b|\bdel\b|\brd\b|\bgit\s+(checkout|restore|rm|stash|reset|clean)\b|"
++            r"\btruncate\b|\bdd\b|\bsed\s+-[a-zA-Z]*i|>)")
++INLINE_PY = r"(\bpython[0-9.]*(\.exe)?\s+(-c\b|-\s|-$)|\bpython[0-9.]*(\.exe)?\s*<|<<|run_py\.sh\s+(-c\b|-\s|-$)|\bpy\s+-3?\s*(-c\b|-\s)|\bnode\s+-e\b|\bperl\s+-e\b|\bruby\s+-e\b)"
++ML_WORDS = r"(?i)(moneyline|ml[\W_]*api|api[\W_]*bet|mlapi|credits|nflbet\.data|nflbet/data|budget)"
++NET = r"(?i)(urllib|requests|httpx|http\.client|socket|urlopen|aiohttp|curl|wget|Invoke-WebRequest|Invoke-RestMethod|\biwr\b|\birm\b)"
++OBFUSC = r"""(['"]\s*\+\s*['"]|\bchr\(|b64|base64|\.join\(|\bformat\(|%s|\\x[0-9a-fA-F]{2}|importlib|__import__|getattr\(|\bexec\(|\beval\(|\bcompile\()"""
++SHELL_OBFUSC = r"""(\$\{?\w|\$\(|`|""|''|\\[a-zA-Z])"""
++
++
++def protect(command: str) -> str:
++    """Reasons to refuse that apply even with REVIEW_BUDGET_OK=1."""
++    if GATEWAY_OK.match(command):
++        return ""
++    if re.search(r"\bgh\s+(workflow\s+(run|enable|disable)|variable\b|secret\b|ruleset\b)", command):
++        return "workflow dispatch, variables, secrets and rulesets are owner-only (agents use moneyline_gateway.py request)"
++    if re.search(r"\bgh\s+api\b", command) and re.search(r"(-X\s*=?\s*(POST|PUT|PATCH|DELETE)\b|--method[\s=]+(POST|PUT|PATCH|DELETE)\b|\s-[fF]\s|--(raw-)?field|--input)", command, re.I) \
++            and re.search(r"(actions|environments|rulesets|branches/[^ ]*protection|variables|secrets|pulls/[^ ]*/merge|/merges\b|git/refs)", command, re.I):
++        return "writes to GitHub Actions, environments, variables, rulesets, merges, refs or branch protection are owner-only"
++    if re.search(r"\bgh\s+api\s+graphql\b", command, re.I) and re.search(r"(mutation|--input|(?-i:\s-F\s)|--field|=@)", command, re.I):
++        return "GraphQL mutations (and file/field forms of graphql) can change the repository; owner-only"
++    if re.search(r"\b(curl|wget|Invoke-RestMethod|Invoke-WebRequest|iwr|irm)\b", command, re.I) and re.search(r"api\.github\.com", command, re.I) \
++            and re.search(r"(-X\s*=?\s*(POST|PUT|PATCH|DELETE)\b|--request[\s=]+(POST|PUT|PATCH|DELETE)\b|-Method\s+(POST|PUT|PATCH|DELETE)\b|--method|"
++                          r"\s-d\s|--data|--post-data|--post-file|-Body\b|graphql)", command, re.I):
++        return "write or GraphQL requests to api.github.com are owner-only"
++    if re.search(r"\bgit\s+push\b[^|;&]*(--mirror|--all\b|--prune|--delete|\s-d\s|--tags)", command):
++        return "mirror/all/prune/delete pushes can rewrite or remove branches; owner-only"
++    if re.search(r"\b(gh|git)\b[^|;&]*\b(clone|remote|fetch|pull|push|ls-remote|submodule|api|repo|workflow|run|secret|variable)\b[^|;&]*nfl-moneyline-gateway", command, re.I):
++        return "the private gateway repo is reached only through scripts/moneyline_gateway.py (its scoped token), never gh/git"
++    if re.search(PROTECTED, command, re.I) and re.search(MUTATE, command, re.I) and not re.match(r"^\s*(sh scripts/run_py\.sh -m pytest|git (status|diff|log|show)\b)[^;&|><]*$", command):
++        return "would modify (or run code against) the MoneyLine policy, gateway, client or audit ledger (owner only)"
++    if re.search(DIRS, command) and re.search(DESTRUCT, command) and re.search(r"(?i)\b(rm|mv|rmdir|del|erase|rd|Remove-Item|Move-Item|checkout|restore|reset|clean|stash|truncate)\b", command) and re.search(r"(^|[\s/\\'\"=])(\./)?(results|config)(/\*?|\s|$|['\"])", command):
++        return "would delete or overwrite results/ or config/ (holds the MoneyLine policy and audit ledger)"
++    if re.search(r"\bgit\s+(checkout|restore)\s+(--\s+)?(\.|:/|\*)(\s|$)|\bgit\s+(reset\s+--hard|clean\b)", command):
++        return "would overwrite the working tree (policy and ledger included)"
++    if re.search(INLINE_PY, command):
++        if re.search(ML_WORDS, command):
++            return "inline code mentioning MoneyLine/credits; use scripts/moneyline_gateway.py"
++        if re.search(NET, command) and re.search(OBFUSC, command):
++            return "inline code combining network access with string obfuscation"
++        if re.search(r"(?i)importlib|__import__", command) and re.search(r"(?i)nflbet", command):
++            return "dynamic import of project modules from inline code"
++    if re.search(r"(?i)\b(curl|wget|Invoke-WebRequest|Invoke-RestMethod|iwr|irm)\b", command) and re.search(SHELL_OBFUSC, command):
++        return "HTTP client with obfuscated/variable URL (could target a paid API)"
++    return ""
++
+ 
+ def check(command: str, branch: str = "") -> str:
++    if GATEWAY_OK.match(command):
++        return ""
++    why = protect(command)
++    if why:
++        return why
+     if "REVIEW_BUDGET_OK=1" in command and re.search(r"(rundown|ingest-odds|pull-history|mlapi|the-odds-api)", command):
+         return ""
+     for pat, why in RULES:

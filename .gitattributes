@@ -1,2 +1,5 @@
 # Shell launcher used by the agent hooks must stay LF (Git Bash on Windows).
 *.sh text eol=lf
+# Ledger branch: append-only JSONL; merge by union so concurrent appends never conflict.
+*moneyline_audit.jsonl merge=union
+results/credits/*.jsonl merge=union
