@@ -2,8 +2,8 @@
 
 Pinned choice: AES-256-GCM via the ``cryptography`` package (requirements.txt). The 32-byte key is derived from the
 owner's DATA_KEY secret (GitHub environment secret; the cloud session holds the same value as MONEYLINE_DATA_KEY) with
-scrypt and a random per-file salt. File format: b"MLG1" + salt(16) + nonce(12) + ciphertext+tag. The header and the
-file name are authenticated as associated data. This key can decrypt odds data only; it cannot spend credits.
+scrypt and a random per-file salt. File format: b"MLG1" + salt(16) + nonce(12) + ciphertext+tag. A fixed label (AAD) is authenticated
+with the data; the file name is NOT bound (the request id inside the payload identifies the pull). This key can decrypt odds data only; it cannot spend credits.
 There is no openssl fallback: if ``cryptography`` is missing the workflow fails closed.
 """
 from __future__ import annotations

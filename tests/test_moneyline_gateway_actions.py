@@ -379,7 +379,7 @@ def test_encryption_round_trip_and_tamper():
 
 def actions_env(tmp_path, **extra):
     d = {"GITHUB_ACTIONS": "true", "MONEYLINE_GATEWAY_RUNTIME": "actions", "MONEYLINE_API_KEY": "sekret-key-value-123456",
-         "DATA_KEY": DATA_KEY, "ATTESTED_BALANCE": "5000", "ATTESTED_AT": (datetime.now(timezone.utc) - timedelta(minutes=1)).isoformat(),
+         "DATA_KEY": DATA_KEY, "GITHUB_WORKSPACE": str(tmp_path), "ATTESTED_BALANCE": "5000", "ATTESTED_AT": (datetime.now(timezone.utc) - timedelta(minutes=1)).isoformat(),
          **LIMIT_ENV}
     d.update(extra)
     return d
@@ -715,3 +715,87 @@ def test_agent_cli_has_no_attest_balance_and_revoke_writes_policy(tmp_path):
     assert "revoked = true" in pol.read_text()
     with pytest.raises(G.GatewayError, match="revoked"):
         G.load_policy(pol)
+
+
+# ---------------------------------------------------------------- F10: input injection
+@pytest.mark.parametrize("field,val", [
+    ("game", "KC\n"), ("game", "K\nC"), ("rid", "req12345\n--ledger-dir\n."), ("rid", "req1\r2345"),
+    ("reason", "injury_update\n"), ("event_id", "abcdef\n--ledger-dir\n."), ("event_id", "abcdef\r"), ("rid", "-req12345")])
+def test_python_validation_rejects_newlines_and_leading_dash(tmp_path, field, val, capsys):
+    (tmp_path / "ledger" / ".git").mkdir(parents=True)
+    pol = tmp_path / "p.toml"; pol.write_text(POLICY)
+    kw = {"game": "KC", "rid": "req12345", "reason": "", "event_id": ""}
+    kw[field] = val
+    rc = AX.run(kw["game"], kw["rid"], True, tmp_path / "ledger", expand_reason=kw["reason"], event_id=kw["event_id"],
+                env=actions_env(tmp_path), policy_path=pol, publisher=lambda p, m: None)
+    assert rc == 1 and "invalid" in capsys.readouterr().out
+
+
+def test_ledger_dir_mismatch_is_refused(tmp_path, capsys):
+    (tmp_path / "ledger" / ".git").mkdir(parents=True)
+    (tmp_path / "other").mkdir()
+    pol = tmp_path / "p.toml"; pol.write_text(POLICY)
+    for bad in (tmp_path / "other", tmp_path / "ledger" / ".." / "other"):
+        rc = AX.run("KC", "req12345", True, bad, env=actions_env(tmp_path), policy_path=pol, publisher=lambda p, m: None)
+        assert rc == 1 and "ledger-dir" in capsys.readouterr().out
+    rc = AX.run("KC", "req12345", True, tmp_path / "ledger", env={k: v for k, v in actions_env(tmp_path).items() if k != "GITHUB_WORKSPACE"},
+                policy_path=pol, publisher=lambda p, m: None)
+    assert rc == 1
+
+
+def _step_script(name):
+    t = WF.read_text()
+    i = t.index(f"      - name: {name}")
+    j = t.index("        run: |\n", i) + len("        run: |\n")
+    k = t.find("\n      - ", j)
+    body = t[j:k if k != -1 else len(t)]
+    return "\n".join(line[10:] for line in body.splitlines())
+
+
+def _bash(script, env_extra):
+    import os, shutil, subprocess
+    bash = shutil.which("bash")
+    if not bash:
+        pytest.skip("bash not available")
+    env = {"PATH": os.environ["PATH"], "GAME": "KC", "REQUEST_ID": "req12345", "EXPAND_REASON": "", "MODE": "rundown",
+           "EVENT_ID": "", "DRY_RUN": "false", **env_extra}
+    return subprocess.run([bash, "-e", "-c", script], env=env, capture_output=True, timeout=30)
+
+
+@pytest.mark.parametrize("extra", [
+    {"EVENT_ID": "abcdef\n--ledger-dir\n."}, {"EVENT_ID": "abcdef\n"}, {"REQUEST_ID": "req12345\n--x"},
+    {"REQUEST_ID": "req12345\r"}, {"GAME": "KC\nQQ"}, {"EXPAND_REASON": "injury_update\n"}, {"MODE": "rundown\n"},
+    {"EVENT_ID": "--ledger-dir"}, {"REQUEST_ID": "-bad12345"}, {"GAME": "kc"}, {"MODE": "other"}])
+def test_workflow_validation_snippet_rejects_injection_in_bash(extra):
+    r = _bash(_step_script("Validate inputs"), extra)
+    assert r.returncode != 0, extra
+
+
+def test_workflow_validation_snippet_accepts_valid_inputs_in_bash():
+    script = _step_script("Validate inputs")
+    assert _bash(script, {}).returncode == 0
+    assert _bash(script, {"EVENT_ID": "evt-123456", "EXPAND_REASON": "qb_change", "MODE": "history", "GAME": "XX"}).returncode == 0
+
+
+def test_workflow_argument_array_never_splits_input_values():
+    script = _step_script("Run the gateway").replace("python scripts/moneyline_gateway.py", "printf '%s\\0'")
+    nasty = "abcdef\n--ledger-dir\n."
+    r = _bash(script, {"EVENT_ID": nasty, "EXPAND_REASON": "injury_update", "DRY_RUN": "true"})   # validation deliberately skipped
+    assert r.returncode == 0
+    args = r.stdout.decode().split("\0")[:-1]
+    assert args[0] == "actions-run" and f"--event-id={nasty}" in args
+    assert "--ledger-dir" not in args and args.count("--ledger-dir=ledger") == 1 and "--dry-run" in args
+
+
+def test_workflow_has_no_unquoted_input_expansions():
+    t = WF.read_text()
+    assert '"${ARGS[@]}"' in t and "$ARGS" not in t.replace("${ARGS[@]}", "").replace("ARGS+=", "") 
+    assert "ARGS=(" in t and "--ledger-dir=ledger" in t and "inputs.ledger" not in t
+    blocks = re.findall(r"        run: \|\n((?:          .*\n?)+)", t)
+    assert blocks
+    for b in blocks:
+        for line in b.splitlines():
+            stripped = re.sub(r'"[^"]*"', "", line)
+            stripped = re.sub(r"#.*", "", stripped)
+            assert not re.search(r"\$\{?(GAME|REQUEST_ID|EXPAND_REASON|MODE|EVENT_ID|DRY_RUN|ARGS)\b", stripped), line
+    assert "| grep" not in t                                  # no per-line grep validation left

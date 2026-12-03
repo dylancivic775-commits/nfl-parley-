@@ -63,11 +63,16 @@ jobs:
           test "$GITHUB_REF" = "refs/heads/main" || { echo "refusing: not main ($GITHUB_REF)"; exit 1; }
       - name: Validate inputs
         run: |
-          echo "$GAME" | grep -Eq '^[A-Z]{2,3}$' || { echo "bad game"; exit 1; }
-          echo "$REQUEST_ID" | grep -Eq '^[A-Za-z0-9_-]{4,40}$' || { echo "bad request_id"; exit 1; }
-          echo "$EXPAND_REASON" | grep -Eq '^[a-z_]{0,40}$' || { echo "bad expand_reason"; exit 1; }
-          echo "$MODE" | grep -Eq '^(rundown|history)$' || { echo "bad mode"; exit 1; }
-          echo "$EVENT_ID" | grep -Eq '^([A-Za-z0-9._-]{6,80})?$' || { echo "bad event_id"; exit 1; }
+          # Each input is one value: [[ =~ ]] with ^...$ matches the WHOLE string (grep matches per line), and any
+          # newline or carriage return is rejected outright.
+          for v in "$GAME" "$REQUEST_ID" "$EXPAND_REASON" "$MODE" "$EVENT_ID"; do
+            if [[ "$v" == *$'\n'* || "$v" == *$'\r'* ]]; then echo "refusing: control character in an input"; exit 1; fi
+          done
+          [[ "$GAME" =~ ^[A-Z]{2,3}$ ]] || { echo "bad game"; exit 1; }
+          [[ "$REQUEST_ID" =~ ^[A-Za-z0-9][A-Za-z0-9_-]{3,39}$ ]] || { echo "bad request_id"; exit 1; }
+          [[ "$EXPAND_REASON" =~ ^[a-z_]{0,40}$ ]] || { echo "bad expand_reason"; exit 1; }
+          [[ "$MODE" =~ ^(rundown|history)$ ]] || { echo "bad mode"; exit 1; }
+          [[ "$EVENT_ID" =~ ^([A-Za-z0-9][A-Za-z0-9._-]{5,79})?$ ]] || { echo "bad event_id"; exit 1; }
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
@@ -102,8 +107,9 @@ jobs:
           ATTESTED_BALANCE: ${{ vars.ATTESTED_BALANCE }}
           ATTESTED_AT: ${{ vars.ATTESTED_AT }}
         run: |
-          ARGS="--game $GAME --request-id $REQUEST_ID --mode $MODE --ledger-dir ledger"
-          test -n "$EXPAND_REASON" && ARGS="$ARGS --expand-reason $EXPAND_REASON"
-          test -n "$EVENT_ID" && ARGS="$ARGS --event-id $EVENT_ID"
-          test "$DRY_RUN" = "true" && ARGS="$ARGS --dry-run"
-          python scripts/moneyline_gateway.py actions-run $ARGS
+          # Array form: input-derived values are never word-split, and --ledger-dir is fixed here (no input can change it).
+          ARGS=(--game="$GAME" --request-id="$REQUEST_ID" --mode="$MODE" --ledger-dir=ledger)
+          if [[ -n "$EXPAND_REASON" ]]; then ARGS+=(--expand-reason="$EXPAND_REASON"); fi
+          if [[ -n "$EVENT_ID" ]]; then ARGS+=(--event-id="$EVENT_ID"); fi
+          if [[ "$DRY_RUN" == "true" ]]; then ARGS+=(--dry-run); fi
+          python scripts/moneyline_gateway.py actions-run "${ARGS[@]}"

@@ -18,10 +18,11 @@ from typing import Callable, Optional
 from . import crypt
 from . import gateway as G
 
-GAME_RE = re.compile(r"^[A-Z]{2,3}$")
-RID_RE = re.compile(r"^[A-Za-z0-9_-]{4,40}$")
-REASON_RE = re.compile(r"^[a-z_]{0,40}$")
-EVENT_RE = re.compile(r"^[A-Za-z0-9._-]{6,80}$")
+# Patterns are used with re.fullmatch and contain no ^/$ anchors, so they cannot match across a newline.
+GAME_RE = re.compile(r"[A-Z]{2,3}")
+RID_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{3,39}")
+REASON_RE = re.compile(r"[a-z_]{0,40}")
+EVENT_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{5,79}")
 LEDGER_NAME = "moneyline_audit.jsonl"
 # one single-game rundown: schedule 1 + lines 3 + props 4 + injuries 2 + history 1
 PLAN_PATHS = ["/events", "/events/PLAN/odds", "/events/PLAN/player-props", "/teams/AWAY/injuries",
@@ -51,11 +52,14 @@ def _run(game, rid, dry, ledger_dir, mode, reason, event_id, env, publisher, run
     _say(True, "runtime is the Actions gateway workflow")
     if mode not in ("rundown", "history"):
         raise G.GatewayError("mode must be rundown or history")
-    if not GAME_RE.match(game or "") or not RID_RE.match(rid or "") or not REASON_RE.match(reason or ""):
+    if not (GAME_RE.fullmatch(game or "") and RID_RE.fullmatch(rid or "") and REASON_RE.fullmatch(reason or "")):
         raise G.GatewayError("invalid game / request_id / expand_reason input")
-    if mode == "history" and not EVENT_RE.match(event_id or ""):
+    if event_id and not EVENT_RE.fullmatch(event_id) or (mode == "history" and not EVENT_RE.fullmatch(event_id or "")):
         raise G.GatewayError("invalid event_id input")
-    _say(True, "inputs validated")
+    workspace = env.get("GITHUB_WORKSPACE")
+    if not workspace or Path(ledger_dir).resolve() != (Path(workspace) / "ledger").resolve():
+        raise G.GatewayError("--ledger-dir must be the workflow's ledger checkout; refusing")
+    _say(True, "inputs validated; ledger dir is the workflow checkout")
     if not env.get("MONEYLINE_API_KEY"):
         raise G.GatewayError("secret MONEYLINE_API_KEY is empty or not set")
     _say(True, "secret MONEYLINE_API_KEY present", "value not shown")

@@ -99,6 +99,12 @@ Agents act with the owner's GitHub identity, so branch rulesets on `main` and `o
 The job uses `ubuntu-latest` (standard runner), `timeout-minutes: 15`, no larger runners. Set the Actions spending limit to $0 (Settings > Billing); the workflow stores no artifacts
 (ciphertext goes to the ledger branch; if you switch to artifacts keep retention <= 1 day). Disable MoneyLine auto-upgrade (saved-card charging): the gateway can only detect a charge after it happens.
 
+## Input handling (F10) and known limitations
+Workflow inputs are validated with bash `[[ =~ ^...$ ]]` (whole-string match) after rejecting any newline/carriage return, passed to the gateway as a bash array (`"${ARGS[@]}"`, `--opt=value` form), and
+`--ledger-dir` is hard-coded in the workflow; `actions_run.py` re-validates with `re.fullmatch` and refuses a `--ledger-dir` other than `$GITHUB_WORKSPACE/ledger`.
+Known limitations (reviewer-raised, accepted): the pinned hash is checked inside the workflow it covers (rulesets are the control); the guard is regex defence in depth; `alt_ladders` fetches nothing;
+the encrypted pull's file name is not bound into the AES-GCM AAD (a fixed label is); cloud/GitHub/classifier behaviour is unverified until activation.
+
 ## Verification status
 All tests are mocked (no network, 0 credits). Requirement "routine pulls need no further manual approval in a fresh session" is UNVERIFIED until the owner activates and runs the
 fresh-session check (`status`, then `request --game <TEAM> --dry-run`, both without a permission prompt and the workflow succeeding with 0 credits).
