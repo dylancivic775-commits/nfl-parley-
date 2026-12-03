@@ -70,9 +70,9 @@
 +        return ""
 +    if re.search(r"\bgh\s+(workflow\s+(run|enable|disable)|variable\b|secret\b|ruleset\b)", command):
 +        return "workflow dispatch, variables, secrets and rulesets are owner-only (agents use moneyline_gateway.py request)"
-+    if re.search(r"\bgh\s+api\b", command) and re.search(r"(-X\s*(POST|PUT|PATCH|DELETE)|--method|\s-[fF]\s|--(raw-)?field|--input)", command, re.I) \
-+            and re.search(r"(actions|environments|rulesets|branches/[^ ]*protection|variables|secrets)", command, re.I):
-+        return "writes to GitHub Actions, environments, variables or rulesets are owner-only"
++    if re.search(r"\bgh\s+api\b", command) and re.search(r"(-X\s*=?\s*(POST|PUT|PATCH|DELETE)\b|--method[\s=]+(POST|PUT|PATCH|DELETE)\b|\s-[fF]\s|--(raw-)?field|--input)", command, re.I) \
++            and re.search(r"(actions|environments|rulesets|branches/[^ ]*protection|variables|secrets|pulls/[^ ]*/merge|/merges\b|git/refs)", command, re.I):
++        return "writes to GitHub Actions, environments, variables, rulesets, merges, refs or branch protection are owner-only"
 +    if re.search(r"\bgit\s+(push|commit|checkout|switch|branch|update-ref|reset|merge|rebase|tag|cherry-pick|worktree)\b[^|;&]*moneyline-ledger|[:/ ]ops/moneyline-ledger\b[^|;&]*\bgit\s+push", command) \
 +            or re.search(r"\bgit\s+push\b[^|;&]*moneyline-ledger", command):
 +        return "the ledger branch is written only by the gateway workflow"

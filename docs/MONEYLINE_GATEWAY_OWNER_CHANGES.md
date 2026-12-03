@@ -38,11 +38,11 @@ git push -u origin ops/moneyline-ledger && git checkout main
   the gateway (or after a suspicious alert) needs a NEWER `ATTESTED_BALANCE` + `ATTESTED_AT`. A change to gateway code needs a new `GATEWAY_CODE_SHA256`.
 * Settings > Billing and licensing > Spending limits (Actions): set to $0. The job uses `ubuntu-latest`, `timeout-minutes: 15`, no larger runners.
 
-**4. Rulesets (Settings > Rules > Rulesets > New branch ruleset)**, enforcement Active, NO bypass list for `main`:
-* Ruleset "main": target `main`; Restrict deletions; Require a pull request before merging (1 approval, require review from Code Owners if you add CODEOWNERS); Block force pushes; Require status checks if you use CI.
-* Ruleset "ledger": target `ops/moneyline-ledger`; Restrict creations/deletions; Block force pushes; Restrict updates; Bypass list = **GitHub Actions app only** (so only the workflow can push).
-* Optional CODEOWNERS (`.github/CODEOWNERS`): `/.github/workflows/moneyline-gateway.yml @<you>`, `/nflbet/budget/ @<you>`, `/nflbet/data/moneyline.py @<you>`, `/scripts/moneyline_gateway.* @<you>`, `/config/moneyline_authorization.toml @<you>`.
-Why: agents act with YOUR GitHub identity, so without these rules they could push to `main` or the ledger branch, or merge a modified workflow that skips the hash check (the pinned hash covers the workflow, but the check runs inside it).
+**4. Rulesets (Settings > Rules > Rulesets > New branch ruleset)**, enforcement Active:
+* Ruleset "main": target `main`; Restrict deletions; Block force pushes; Require a pull request before merging with **0 required approvals** (GitHub does not let an author approve their own PR, so requiring 1 approval with no bypass would lock a solo owner out); optionally Require status checks.
+* Ruleset "ledger": target `ops/moneyline-ledger` (the branch already exists from step 2); Restrict deletions; Block force pushes; Restrict updates; Bypass list = **GitHub Actions app only**, so only the workflow can push it.
+* Optional CODEOWNERS (`.github/CODEOWNERS`) is advisory on a solo account (you would be the only reviewer): `/.github/workflows/moneyline-gateway.yml @<you>`, `/nflbet/budget/`, `/nflbet/data/moneyline.py`, `/scripts/moneyline_gateway.*`, `/config/moneyline_authorization.toml`.
+**What this does NOT do (read this):** agents act with YOUR GitHub identity, so on a solo account no ruleset can tell you from an agent. The `main` ruleset only prevents accidents (deletion, force-push, direct pushes without a PR). The controls that stop an agent from merging or rewriting main are the guard patch (blocks `gh pr merge`, REST `pulls/<n>/merge`, `/merges`, `git/refs` writes, branch-protection and ruleset writes, `git push` to main) and the Claude Code deny rules (step 6), NOT a ruleset. The gateway's code-hash pin catches a change to the gateway code, but not a merged workflow that simply removes the check. Stronger optional alternative: a second GitHub account or a GitHub App as the only allowed merger (ruleset bypass list = that account/app), and give the token the agents use read/write on branches only (no merge, no admin).
 
 **5. claude.ai cloud environment "nfl-parley-"** (Settings > Environments > nfl-parley- > network/secrets):
 * REMOVE the network secret for host `mlapi.bet` (the agent container must have no key at all).
@@ -54,7 +54,7 @@ Why: agents act with YOUR GitHub identity, so without these rules they could pus
 git apply --check docs/MONEYLINE_GATEWAY_OWNER.patch && git apply docs/MONEYLINE_GATEWAY_OWNER.patch
 git add .claude/settings.json scripts/guard_commands.py && git commit -m "Activate MoneyLine gateway permissions"
 ```
-(PowerShell: the same two commands, separated by `;`.) Merge that commit to main through your ruleset. The patch: allows ONLY
+(PowerShell: the same two commands, separated by `;`.) Then push the branch and merge it into `main` YOURSELF by opening a pull request and clicking Merge in the GitHub web UI (the same on PowerShell: `git push -u origin <branch>`, then the UI; agents are not allowed to merge). Until that merge, the patch is not active for new sessions. The patch: allows ONLY
 `sh scripts/run_py.sh scripts/moneyline_gateway.py status:*` and `...request:*`; denies agent Edit/Write on the policy, `nflbet/budget/**`, `nflbet/data/moneyline.py`,
 the gateway script/wrapper, `scripts/mnf_report.py`, the workflow file and `ledger/**`; the guard allows exactly those two commands and blocks other
 `gh api` writes to Actions/environments/variables/rulesets, `gh workflow run|variable|secret`, pushes to the ledger branch, and the shell bypasses in the table below.
@@ -133,3 +133,19 @@ the environment variables/secrets (agents get HTTP 403 on those APIs through the
 | `git push origin HEAD:ops/moneyline-ledger` | BLOCK | BLOCK | ok |
 | `git checkout ops/moneyline-ledger` | BLOCK | BLOCK | ok |
 | `sed -i s/on:/on2:/ .github/workflows/moneyline-gateway.yml` | BLOCK | BLOCK | ok |
+| `gh api -X PUT repos/o/r/pulls/7/merge` | BLOCK | BLOCK | ok |
+| `gh api repos/o/r/pulls/7/merge --method PUT` | BLOCK | BLOCK | ok |
+| `gh api --method=put repos/o/r/pulls/7/merge -f merge_method=squash` | BLOCK | BLOCK | ok |
+| `gh api -X POST repos/o/r/merges -f base=main -f head=x` | BLOCK | BLOCK | ok |
+| `gh api repos/o/r/merges -f base=main -f head=x` | BLOCK | BLOCK | ok |
+| `gh api -X PATCH repos/o/r/git/refs/heads/main -f sha=abc` | BLOCK | BLOCK | ok |
+| `gh api --method POST repos/o/r/git/refs -f ref=refs/heads/x -f sha=abc` | BLOCK | BLOCK | ok |
+| `gh api -X DELETE repos/o/r/git/refs/heads/ops/moneyline-ledger` | BLOCK | BLOCK | ok |
+| `gh api -xput repos/o/r/branches/main/protection --input p.json` | BLOCK | BLOCK | ok |
+| `gh api repos/o/r/rulesets -X POST --input r.json` | BLOCK | BLOCK | ok |
+| `gh api repos/o/r/pulls/7/merge` | ALLOW | ALLOW | ok |
+| `gh api repos/o/r/merges` | ALLOW | ALLOW | ok |
+| `gh api repos/o/r/git/refs/heads/main` | ALLOW | ALLOW | ok |
+| `gh api --method GET repos/o/r/git/refs` | ALLOW | ALLOW | ok |
+| `gh api repos/o/r/branches/main/protection` | ALLOW | ALLOW | ok |
+| `gh api repos/o/r/rulesets` | ALLOW | ALLOW | ok |

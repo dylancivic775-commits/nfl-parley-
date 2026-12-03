@@ -90,10 +90,10 @@ ciphertext can read the data, so keep it out of the repo. Alternative: make the 
 |---|---|---|
 | Agents cannot spend | key absent from agent runtimes (owner removes the cloud network secret, revokes old keys); `_get` Actions-only check | any other copy of an old key; code check alone is not a boundary |
 | Limits cannot be raised by agents | owner variables on `moneyline-paid`; the session proxy returns 403 on Actions variables/environments APIs | owner-identity actions (below) |
-| Code cannot be swapped | environment deployment branches = main; `GATEWAY_CODE_SHA256` pin; deny rules + guard patch | the hash check runs inside the workflow it covers: **a modified workflow merged to main could skip it. Branch rulesets are the real control** |
-| Ledger/attestation integrity | only the workflow pushes the ledger branch; ruleset with no bypass except the GitHub Actions app | agents act with the owner's GitHub identity: without rulesets they could push the ledger branch or main |
+| Code cannot be swapped | environment deployment branches = main; `GATEWAY_CODE_SHA256` pin; deny rules + guard patch | the hash check runs inside the workflow it covers: **a modified workflow merged to main could skip it.** On a solo account rulesets cannot tell the owner from an agent (same identity); only the guard patch, the deny rules and owner-only merging stop an agent merging. A second account/GitHub App as sole merger is the stronger option |
+| Ledger/attestation integrity | only the workflow pushes the ledger branch; ledger-branch ruleset (bypass = GitHub Actions app only) | agents act with the owner's GitHub identity; a ruleset cannot distinguish them from the owner, so guard rules against REST/ref writes and pushes to the ledger branch matter |
 | Shell-level bypass | guard patch (regex) | defence in depth, not a sandbox |
-Agents act with the owner's GitHub identity, so branch rulesets on `main` and `ops/moneyline-ledger` (no bypass; bypass only for the GitHub Actions app on the ledger branch) are required.
+Agents act with the owner's GitHub identity, so a `main` ruleset (0 required approvals, no force-push, no deletion) only prevents accidents; the ledger-branch ruleset (bypass: GitHub Actions app) is meaningful only against non-owner pushes. See step 4 of the owner doc.
 
 ## Costs outside MoneyLine credits
 The job uses `ubuntu-latest` (standard runner), `timeout-minutes: 15`, no larger runners. Set the Actions spending limit to $0 (Settings > Billing); the workflow stores no artifacts
@@ -102,7 +102,7 @@ The job uses `ubuntu-latest` (standard runner), `timeout-minutes: 15`, no larger
 ## Input handling (F10) and known limitations
 Workflow inputs are validated with bash `[[ =~ ^...$ ]]` (whole-string match) after rejecting any newline/carriage return, passed to the gateway as a bash array (`"${ARGS[@]}"`, `--opt=value` form), and
 `--ledger-dir` is hard-coded in the workflow; `actions_run.py` re-validates with `re.fullmatch` and refuses a `--ledger-dir` other than `$GITHUB_WORKSPACE/ledger`.
-Known limitations (reviewer-raised, accepted): the pinned hash is checked inside the workflow it covers (rulesets are the control); the guard is regex defence in depth; `alt_ladders` fetches nothing;
+Known limitations (reviewer-raised, accepted): the pinned hash is checked inside the workflow it covers (the guard patch, deny rules and owner-only merging are the controls; rulesets cannot separate owner from agent); the guard is regex defence in depth; `alt_ladders` fetches nothing;
 the encrypted pull's file name is not bound into the AES-GCM AAD (a fixed label is); cloud/GitHub/classifier behaviour is unverified until activation.
 
 ## Verification status

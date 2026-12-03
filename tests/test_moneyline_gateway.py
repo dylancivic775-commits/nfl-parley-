@@ -556,6 +556,22 @@ GUARD_CASES = [
 ("BLOCK","git push origin HEAD:ops/moneyline-ledger"),
 ("BLOCK","git checkout ops/moneyline-ledger"),
 ("BLOCK","sed -i s/on:/on2:/ .github/workflows/moneyline-gateway.yml"),
+("BLOCK","gh api -X PUT repos/o/r/pulls/7/merge"),
+("BLOCK","gh api repos/o/r/pulls/7/merge --method PUT"),
+("BLOCK","gh api --method=put repos/o/r/pulls/7/merge -f merge_method=squash"),
+("BLOCK","gh api -X POST repos/o/r/merges -f base=main -f head=x"),
+("BLOCK","gh api repos/o/r/merges -f base=main -f head=x"),
+("BLOCK","gh api -X PATCH repos/o/r/git/refs/heads/main -f sha=abc"),
+("BLOCK","gh api --method POST repos/o/r/git/refs -f ref=refs/heads/x -f sha=abc"),
+("BLOCK","gh api -X DELETE repos/o/r/git/refs/heads/ops/moneyline-ledger"),
+("BLOCK","gh api -xput repos/o/r/branches/main/protection --input p.json"),
+("BLOCK","gh api repos/o/r/rulesets -X POST --input r.json"),
+("ALLOW","gh api repos/o/r/pulls/7/merge"),
+("ALLOW","gh api repos/o/r/merges"),
+("ALLOW","gh api repos/o/r/git/refs/heads/main"),
+("ALLOW","gh api --method GET repos/o/r/git/refs"),
+("ALLOW","gh api repos/o/r/branches/main/protection"),
+("ALLOW","gh api repos/o/r/rulesets"),
 ]
 
 
