@@ -1,14 +1,18 @@
 #!/usr/bin/env python3
-"""MoneyLine gateway CLI: the only approved way to make paid MoneyLine pulls (see docs/MONEYLINE_GATEWAY.md).
+"""MoneyLine gateway CLI (docs/MONEYLINE_GATEWAY.md). Agents never hold the key and never call MoneyLine: paid pulls are made
+only by the owner's GitHub Actions workflow moneyline-gateway.yml.
 
-  status                          policy state, verified balance, per-game usage (0 credits)
-  run --game KC [--analysts CSV]  cache -> verify budget -> reserve -> one-game rundown -> reconcile -> card
-  pull-history                    fetch finished-game line history through the gateway (1 credit per game)
-  attest-balance N                OWNER ONLY: record the balance shown in the MoneyLine dashboard (needed once)
-  revoke                          set revoked = true in the policy file (fails closed from then on)
+  status                              ledger on origin/ops/moneyline-ledger: balance, spend by game and today (free)
+  request --game KC [--dry-run]       cache first; else dispatch the workflow, poll, import the encrypted pull, render
+          [--reason injury_update]    optional expansion reason (allowlisted by the owner's EXPANSION_REASONS variable)
+  revoke                              write revoked = true into the policy (takes effect when it reaches main)
+  code-hash                           sha256 over the gateway code; the owner pins it as GATEWAY_CODE_SHA256
+  actions-run ...                     WORKFLOW ONLY (refuses outside GitHub Actions)
 """
 import argparse
-import datetime as dt
+import hashlib
+import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -18,48 +22,25 @@ sys.path.insert(0, str(ROOT))
 
 from nflbet.budget import gateway as G  # noqa: E402
 
-# endpoints one single-game rundown uses: schedule + lines 3 + props 4 + injuries 2 + history 1 = 11
-PLAN_PATHS = ["/events", "/events/PLAN/odds", "/events/PLAN/player-props", "/teams/AWAY/injuries",
-              "/teams/HOME/injuries", "/events/PLAN/odds-history"]
+HASH_FILES = ["config/moneyline_authorization.toml", "nflbet/data/moneyline.py", "scripts/moneyline_gateway.py",
+              ".github/workflows/moneyline-gateway.yml"]
+HASH_DIRS = ["nflbet/budget"]
 
 
-def game_key(team: str, now=None) -> str:
-    """Team + NFL week (weeks start Tuesday), so the per-game budget accumulates across sessions."""
-    now = now or dt.datetime.now(dt.timezone.utc)
-    y, w, _ = (now - dt.timedelta(days=1)).isocalendar()
-    return f"{team.upper()}-{y}W{w:02d}"
+def code_files(root: Path = ROOT):
+    files = [root / f for f in HASH_FILES]
+    for d in HASH_DIRS:
+        files += [p for p in (root / d).rglob("*") if p.is_file() and "__pycache__" not in p.parts and p.suffix != ".pyc"]
+    return sorted(files, key=lambda p: p.relative_to(root).as_posix())
 
 
-def _rundown(argv):
-    from nflbet import cli
-    return cli.main(["rundown"] + argv)
-
-
-def run(gw: G.Gateway, game: str, analysts=None, now=None) -> int:
-    from nflbet.teams import to_abbr
-    team = (to_abbr(game) or game).upper()
-    key = game_key(team, now)
-    extra = ["--analysts", analysts] if analysts else []
-    base = ["--game", team] + extra
-    print(f"[gateway] game key {key}; policy: max 11 credits/game, 150 reserve")
-    try:
-        if gw.cache_fresh(key, ["/events"]):
-            print("[gateway] cache is fresh: re-rendering from the stored pull, 0 credits.")
-            return _rundown(base + ["--no-pull"]) or 0
-        gw.preflight(key, PLAN_PATHS)
-    except G.GatewayError as e:
-        print(f"[gateway] LIMITATION: paid pull not authorized ({e}). Using cached data only (0 credits).")
-        return _rundown(base + ["--no-pull"]) or 0
-    try:
-        with gw.session(key):
-            rc = _rundown(base + ["--cap", "11"]) or 0
-        print("[gateway] audit ledger updated. To persist it across cloud containers run:\n"
-              f"  git add {G.DEFAULT_LEDGER.relative_to(ROOT).as_posix()} && git commit -m \"MoneyLine audit ledger\"")
-        return rc
-    except Exception as e:                       # MoneyLineError (no key, refusal, HTTP) or GatewayError
-        print(f"[gateway] LIMITATION: live pull failed or was refused ({type(e).__name__}: {str(e)[:200]}). "
-              "Falling back to cached data (0 credits).")
-        return _rundown(base + ["--no-pull"]) or 0
+def code_hash(root: Path = ROOT) -> str:
+    """Deterministic sha256 over the sorted file list (CRLF normalised so Windows checkouts hash the same)."""
+    h = hashlib.sha256()
+    for p in code_files(root):
+        data = p.read_bytes().replace(b"\r\n", b"\n")        # a missing file raises: fail closed
+        h.update(p.relative_to(root).as_posix().encode() + b"\0" + str(len(data)).encode() + b"\0" + data + b"\0")
+    return h.hexdigest()
 
 
 def revoke(policy: Path) -> None:
@@ -68,37 +49,44 @@ def revoke(policy: Path) -> None:
     if not n:
         new = text.rstrip("\n") + "\nrevoked = true\n"
     policy.write_text(new, encoding="utf-8")
-    print(f"revoked: {policy} now has revoked = true; all paid requests are refused.")
+    print(f"revoked: {policy} now has revoked = true. It takes effect when this change reaches main. "
+          "Immediate kill switch: delete the GitHub environment secret MONEYLINE_API_KEY or disable the workflow.")
 
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--policy"); ap.add_argument("--ledger")
+    ap.add_argument("--policy")
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("status")
-    p = sub.add_parser("run"); p.add_argument("--game", required=True); p.add_argument("--analysts")
-    p = sub.add_parser("attest-balance"); p.add_argument("balance", type=int)
+    p = sub.add_parser("request"); p.add_argument("--game", required=True); p.add_argument("--dry-run", action="store_true")
+    p.add_argument("--reason", default="")
     sub.add_parser("revoke")
-    sub.add_parser("pull-history")
+    sub.add_parser("code-hash")
+    p = sub.add_parser("actions-run")
+    p.add_argument("--game", required=True); p.add_argument("--request-id", required=True)
+    p.add_argument("--dry-run", action="store_true"); p.add_argument("--expand-reason", default="")
+    p.add_argument("--mode", default="rundown"); p.add_argument("--event-id", default="")
+    p.add_argument("--ledger-dir", default="ledger")
     a = ap.parse_args(argv)
-    gw = G.Gateway(a.policy, a.ledger)
+    if a.cmd == "code-hash":
+        print(code_hash())
+        return 0
+    if a.cmd == "revoke":
+        revoke(Path(a.policy or G.DEFAULT_POLICY))
+        return 0
     if a.cmd == "status":
-        import json
-        print(json.dumps(gw.status(), indent=2))
-        return 0
-    if a.cmd == "run":
-        return run(gw, a.game, a.analysts)
-    if a.cmd == "attest-balance":
-        gw.attest_balance(a.balance)
-        print(f"recorded attested balance {a.balance}")
-        return 0
-    if a.cmd == "pull-history":
-        from nflbet import cli
-        with gw.session("pull-history"):          # per-event sessions are opened inside cmd_pull_history
-            cli.main(["pull-history"])
-        return 0
-    revoke(gw.policy_path)
-    return 0
+        from nflbet.budget import agent_request as AR
+        try:
+            print(json.dumps(AR.status(policy_path=a.policy), indent=2))
+            return 0
+        except G.GatewayError as e:
+            print(f"status unavailable: {e}")
+            return 1
+    if a.cmd == "request":
+        from nflbet.budget import agent_request as AR
+        return AR.request(a.game, a.dry_run, a.reason, policy_path=a.policy)
+    from nflbet.budget import actions_run as AX
+    return AX.run(a.game, a.request_id, a.dry_run, a.ledger_dir, a.mode, a.expand_reason, a.event_id, policy_path=a.policy)
 
 
 if __name__ == "__main__":

@@ -5,11 +5,11 @@
        "Bash(sh scripts/run_py.sh scripts/review_workflow.py:*)",
        "Bash(sh scripts/run_py.sh -m pytest:*)",
 +      "Bash(sh scripts/run_py.sh scripts/moneyline_gateway.py status:*)",
-+      "Bash(sh scripts/run_py.sh scripts/moneyline_gateway.py run:*)",
++      "Bash(sh scripts/run_py.sh scripts/moneyline_gateway.py request:*)",
        "Bash(git status:*)",
        "Bash(git diff:*)",
        "Bash(git log:*)",
-@@ -59,6 +61,20 @@
+@@ -59,6 +61,22 @@
        "Write(./scripts/review_workflow.py)",
        "Edit(./scripts/run_py.sh)",
        "Write(./scripts/run_py.sh)",
@@ -25,8 +25,10 @@
 +      "Write(./scripts/moneyline_gateway.ps1)",
 +      "Edit(./scripts/mnf_report.py)",
 +      "Write(./scripts/mnf_report.py)",
-+      "Edit(./results/credits/**)",
-+      "Write(./results/credits/**)",
++      "Edit(./.github/workflows/moneyline-gateway.yml)",
++      "Write(./.github/workflows/moneyline-gateway.yml)",
++      "Edit(./ledger/**)",
++      "Write(./ledger/**)",
        "Bash(git add -f:*)",
        "Bash(git add --force:*)"
      ]
@@ -42,14 +44,13 @@
      (r"\bgit\s+push\b[^|;&]*\b(main|master)\b", "pushing to main requires the user's approval"),
      (r"\bgit\s+push\b[^|;&]*(--force\b|\s-f\b)", "force-push is not allowed"),
      (r"\bgh\s+pr\s+merge\b", "merging PRs requires the user's approval"),
-@@ -30,8 +31,51 @@
+@@ -30,8 +31,58 @@
      (r"/proc/[^ ]*/environ", "would read process environment (secrets)"),
  ]
  
 +# ---- MoneyLine gateway (INFRA-MLGW). Defence in depth, NOT a sandbox: regexes can be evaded by a determined process.
-+GATEWAY_OK = re.compile(r"^\s*sh scripts/run_py\.sh scripts/moneyline_gateway\.py (status|run|pull-history)( [A-Za-z0-9_ ./,=\"'-]*)?$")
-+LEDGER_COMMIT_OK = re.compile(r"^\s*git add results/credits/moneyline_audit\.jsonl(\s*&&\s*git commit -m \"[A-Za-z0-9 _.,:-]*\")?\s*$")
-+PROTECTED = r"(moneyline_authorization|moneyline_audit|moneyline_gateway|results/credits|nflbet/budget|nflbet/data/moneyline|mnf_report)"
++GATEWAY_OK = re.compile(r"^\s*sh scripts/run_py\.sh scripts/moneyline_gateway\.py (status|request)( [A-Za-z0-9_ ./,=\"'-]*)?$")
++PROTECTED = r"(moneyline_authorization|moneyline_audit|moneyline[-_]gateway|\bledger/|nflbet/budget|nflbet/data/moneyline|mnf_report)"
 +MUTATE = (r"(>|<<|\btee\b|\bsed\b|\bperl\b|\bawk\b|\bcp\b|\bmv\b|\brm\b|\brmdir\b|\bdd\b|\btruncate\b|\bln\b|\bchmod\b|\bchown\b|\binstall\b|"
 +          r"\bSet-Content\b|\bAdd-Content\b|\bOut-File\b|\bRemove-Item\b|\bMove-Item\b|\bCopy-Item\b|\bdel\b|\berase\b|\brd\b|"
 +          r"\bgit\s+(checkout|restore|rm|apply|stash|reset|clean|am|cherry-pick|revert|merge|rebase|mv)\b|\bpatch\b|\bpython[0-9.]*\b|\bnode\b|\bruby\b)")
@@ -65,8 +66,16 @@
 +
 +def protect(command: str) -> str:
 +    """Reasons to refuse that apply even with REVIEW_BUDGET_OK=1."""
-+    if GATEWAY_OK.match(command) or LEDGER_COMMIT_OK.match(command):
++    if GATEWAY_OK.match(command):
 +        return ""
++    if re.search(r"\bgh\s+(workflow\s+(run|enable|disable)|variable\b|secret\b|ruleset\b)", command):
++        return "workflow dispatch, variables, secrets and rulesets are owner-only (agents use moneyline_gateway.py request)"
++    if re.search(r"\bgh\s+api\b", command) and re.search(r"(-X\s*(POST|PUT|PATCH|DELETE)|--method|\s-[fF]\s|--(raw-)?field|--input)", command, re.I) \
++            and re.search(r"(actions|environments|rulesets|branches/[^ ]*protection|variables|secrets)", command, re.I):
++        return "writes to GitHub Actions, environments, variables or rulesets are owner-only"
++    if re.search(r"\bgit\s+(push|commit|checkout|switch|branch|update-ref|reset|merge|rebase|tag|cherry-pick|worktree)\b[^|;&]*moneyline-ledger|[:/ ]ops/moneyline-ledger\b[^|;&]*\bgit\s+push", command) \
++            or re.search(r"\bgit\s+push\b[^|;&]*moneyline-ledger", command):
++        return "the ledger branch is written only by the gateway workflow"
 +    if re.search(PROTECTED, command, re.I) and re.search(MUTATE, command, re.I) and not re.match(r"^\s*(sh scripts/run_py\.sh -m pytest|git (status|diff|log|show)\b)[^;&|><]*$", command):
 +        return "would modify (or run code against) the MoneyLine policy, gateway, client or audit ledger (owner only)"
 +    if re.search(DIRS, command) and re.search(DESTRUCT, command) and re.search(r"(?i)\b(rm|mv|rmdir|del|erase|rd|Remove-Item|Move-Item|checkout|restore|reset|clean|stash|truncate)\b", command) and re.search(r"(^|[\s/\\'\"=])(\./)?(results|config)(/\*?|\s|$|['\"])", command):
@@ -86,7 +95,7 @@
 +
  
  def check(command: str, branch: str = "") -> str:
-+    if GATEWAY_OK.match(command) or LEDGER_COMMIT_OK.match(command):
++    if GATEWAY_OK.match(command):
 +        return ""
 +    why = protect(command)
 +    if why:

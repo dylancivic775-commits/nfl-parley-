@@ -1,4 +1,7 @@
-# PowerShell wrapper for the MoneyLine gateway (Windows). Usage:  .\scripts\moneyline_gateway.ps1 run --game KC
+# PowerShell wrapper for the MoneyLine gateway (Windows). Same commands as the bash form:
+#   .\scripts\moneyline_gateway.ps1 status
+#   .\scripts\moneyline_gateway.ps1 request --game KC [--dry-run] [--reason injury_update]
+#   .\scripts\moneyline_gateway.ps1 revoke | code-hash
 # Picks the repo venv Python if present, else py -3 / python. Passes all arguments through.
 $root = Split-Path -Parent $PSScriptRoot
 $script = Join-Path $PSScriptRoot "moneyline_gateway.py"

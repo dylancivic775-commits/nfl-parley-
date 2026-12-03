@@ -37,18 +37,15 @@ GAME_MARKETS = {"moneyline": "moneyline", "spread": "spread", "total": "total"}
 PROP_MARKETS = {"player_receptions", "player_reception_yds", "player_rush_yds", "player_pass_yds", "player_pass_tds"}
 
 
-PROXY_PLACEHOLDER = "proxy-injected"       # not a secret; replaced by the cloud proxy
-
-
 class MoneyLineError(RuntimeError):
     pass
 
 
 class MoneyLine:
     def __init__(self, key: Optional[str] = None, reserve: int = 150, timeout: int = 60):
-        self.key = key or os.environ.get("MONEYLINE_API_KEY", "") or PROXY_PLACEHOLDER
-        # Cloud sessions: an egress proxy replaces x-api-key for mlapi.bet, so agents never hold the key and a
-        # non-secret placeholder is sent. Without a proxy the API answers 401 and the gateway fails closed.
+        self.key = key or os.environ.get("MONEYLINE_API_KEY", "")
+        if not self.key:
+            raise MoneyLineError("MONEYLINE_API_KEY is not set (it exists only in the GitHub Actions gateway workflow).")
         self.reserve = reserve
         self.timeout = timeout
         self.remaining: Optional[int] = None
@@ -58,40 +55,55 @@ class MoneyLine:
         if self.remaining is not None and self.remaining - cost_hint < self.reserve:
             raise MoneyLineError(f"credit reserve reached ({self.remaining} left, reserve {self.reserve}); skipping {path}")
         from ..budget import gateway as gw
+        if not gw.in_actions_runtime():           # paid calls run only in the GitHub Actions gateway workflow
+            raise MoneyLineError(f"paid MoneyLine calls run only in the GitHub Actions gateway workflow; refusing {path} "
+                                 "(use: scripts/moneyline_gateway.py request --game TEAM)")
         session = gw.current()
         if session is None:                       # bypass guard: no paid request outside an active gateway session
-            raise MoneyLineError(f"no active MoneyLine gateway authorization; refusing {path} "
-                                 "(use scripts/moneyline_gateway.py)")
+            raise MoneyLineError(f"no active MoneyLine gateway authorization; refusing {path}")
         url = f"{BASE}{path}?{urllib.parse.urlencode(params)}"
         req = urllib.request.Request(url, headers={"x-api-key": self.key, "Accept": "application/json",
                                                    "User-Agent": "nflbet-research/0.1"})
-        for attempt in range(3):
+        try:
+            retries = session.max_retries()       # owner variable MAX_RETRIES (default 1); every attempt re-reserves
+        except gw.GatewayError as e:
+            raise MoneyLineError(f"gateway limits invalid: {e}") from None
+        for attempt in range(1 + retries):
             try:
-                res = session.authorize(path)     # atomic reservation of the maximum cost (raises if any limit fails)
+                res = session.authorize(path)     # atomic reservation (published write-ahead) of the maximum cost
             except gw.GatewayError as e:
                 raise MoneyLineError(f"gateway refused {path}: {e}") from None
+            reconciled = False
             try:
                 with urllib.request.urlopen(req, timeout=self.timeout) as r:
                     rem, cost = r.headers.get("X-Credits-Remaining"), r.headers.get("X-Credits-Cost")
-                    session.reconcile(res, rem, cost)
+                    try:                          # parse the body FIRST, then reconcile exactly once
+                        body, parsed = json.load(r), True
+                    except Exception:
+                        body, parsed = None, False
+                    session.reconcile(res, rem, cost, ok=parsed, note="" if parsed else "invalid JSON body")
+                    reconciled = True
                     if rem is not None:
                         self.remaining = int(float(rem))
                     self.spent += int(float(cost or 0))
-                    body = json.load(r)
+                if not parsed:
+                    raise MoneyLineError(f"{path}: response was not valid JSON")
                 if not body.get("success", True):
                     raise MoneyLineError(f"{path}: {gw.redact(str(body)[:200], self.key)}")
                 return body
             except urllib.error.HTTPError as e:
-                session.reconcile(res, e.headers.get("X-Credits-Remaining") if e.headers else None,
-                                  e.headers.get("X-Credits-Cost") if e.headers else None, ok=False, note=f"HTTP {e.code}")
-                if e.code == 429 and attempt < 2:
+                if not reconciled:
+                    session.reconcile(res, e.headers.get("X-Credits-Remaining") if e.headers else None,
+                                      e.headers.get("X-Credits-Cost") if e.headers else None, ok=False, note=f"HTTP {e.code}")
+                if e.code == 429 and attempt < retries:
                     time.sleep(15 * (attempt + 1))
                     continue
                 raise MoneyLineError(f"HTTP {e.code} on {path}: {gw.redact(e.read().decode(errors='replace')[:200], self.key)}") from None
             except (gw.GatewayError, MoneyLineError):
                 raise
             except Exception as e:                # network error: consumption unknown -> reserved cost, unverified
-                session.reconcile(res, None, None, ok=False, note=type(e).__name__)
+                if not reconciled:
+                    session.reconcile(res, None, None, ok=False, note=type(e).__name__)
                 raise MoneyLineError(f"{path}: {type(e).__name__}") from None
         raise MoneyLineError(f"{path}: rate limited")
 

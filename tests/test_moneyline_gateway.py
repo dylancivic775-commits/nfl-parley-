@@ -19,13 +19,14 @@ POLICY = """enabled = true
 revoked = false
 granted_by = "owner"
 granted_at = "2026-12-03"
-max_credits_per_game = 11
-min_reserve = 150
 purchases_allowed = false
 cache_max_age_minutes = 30
-balance_max_age_hours = 24
 reservation_ttl_minutes = 15
+balance_tolerance_credits = 2
 """
+LIM = G.Limits(15, 30, 100, 150, ("injury_update", "qb_change", "line_movement", "near_kickoff_refresh", "alt_ladders"), 60, 1, 60)
+LIMIT_ENV = {"MAX_CREDITS_PER_GAME": "15", "EXPANDED_MAX_CREDITS_PER_GAME": "30", "MAX_CREDITS_PER_DAY": "100",
+             "MIN_RESERVE": "150", "EXPANSION_REASONS": "injury_update,qb_change,line_movement,near_kickoff_refresh,alt_ladders"}
 T0 = datetime(2026, 12, 3, 12, 0, tzinfo=timezone.utc)
 
 
@@ -37,12 +38,20 @@ class Clock:
         return self.t
 
 
+@pytest.fixture(autouse=True)
+def actions_runtime(monkeypatch):
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    monkeypatch.setenv("MONEYLINE_GATEWAY_RUNTIME", "actions")
+    for k, v in LIMIT_ENV.items():
+        monkeypatch.setenv(k, v)
+
+
 @pytest.fixture
 def env(tmp_path):
     pol = tmp_path / "policy.toml"
     pol.write_text(POLICY)
     clock = Clock()
-    gw = G.Gateway(pol, tmp_path / "ledger.jsonl", clock)
+    gw = G.Gateway(pol, tmp_path / "ledger.jsonl", clock, limits=LIM)
     return types.SimpleNamespace(pol=pol, gw=gw, clock=clock, tmp=tmp_path)
 
 
@@ -63,7 +72,7 @@ def test_valid_request_within_budget(env):
     assert rec["actual"] == 3 and rec["verified"]
     st = gw.status()
     assert st["balance"] == 997 and st["spent_by_game"] == {"KC-W1": 3}
-    assert [x["type"] for x in lines(env)] == ["balance", "reserve", "reconcile"]
+    assert [x["type"] for x in lines(env)] == ["attest", "reserve", "reconcile"]
 
 
 def test_reconcile_uses_balance_difference_without_cost_header(env):
@@ -72,22 +81,30 @@ def test_reconcile_uses_balance_difference_without_cost_header(env):
     assert gw.reconcile(r, remaining=998)["actual"] == 2
 
 
-def test_exceeding_11_per_game(env):
+FULL_RUNDOWN = [("/events", 999), ("/events/e/odds", 996), ("/events/e/player-props", 992),
+                ("/teams/a/injuries", 991), ("/teams/b/injuries", 990), ("/events/e/odds-history", 989)]
+
+
+def test_standard_15_per_game_respected(env):
     gw = attested(env)
-    for path, bal in [("/events", 999), ("/events/e/odds", 996), ("/events/e/player-props", 992),
-                      ("/teams/a/injuries", 991), ("/teams/b/injuries", 990), ("/events/e/odds-history", 989)]:
+    for path, bal in FULL_RUNDOWN:
         gw.reconcile(gw.authorize(path, "KC"), remaining=bal)
     assert gw.status()["spent_by_game"]["KC"] == 11
-    with pytest.raises(G.GatewayError, match="exceed 11"):
-        gw.authorize("/teams/c/injuries", "KC")
+    gw.reconcile(gw.authorize("/teams/c/injuries", "KC"), remaining=988)          # 12
+    gw.reconcile(gw.authorize("/teams/d/injuries", "KC"), remaining=987)
+    gw.reconcile(gw.authorize("/teams/e/injuries", "KC"), remaining=986)
+    gw.reconcile(gw.authorize("/teams/f/injuries", "KC"), remaining=985)          # 15
+    with pytest.raises(G.GatewayError, match="standard 15"):
+        gw.authorize("/teams/g/injuries", "KC")
     gw.authorize("/teams/c/injuries", "BUF")        # another game is independent
 
 
 def test_single_expensive_endpoint_exceeds_game_cap(env):
     gw = attested(env)
     gw.reconcile(gw.authorize("/odds", "KC"), remaining=994)       # 6
-    with pytest.raises(G.GatewayError, match="exceed 11"):
-        gw.authorize("/player-props", "KC")                         # 6 + 8
+    gw.reconcile(gw.authorize("/events/e/player-props", "KC"), remaining=990)   # 10
+    with pytest.raises(G.GatewayError, match="standard 15"):
+        gw.authorize("/odds", "KC")                                  # 10 + 6
 
 
 def test_reserve_breach(env):
@@ -109,11 +126,12 @@ def test_missing_balance_fails_closed(env):
         env.gw.authorize("/events", "KC")
 
 
-def test_stale_balance_fails_closed_after_24h(env):
+def test_stale_balance_allows_only_the_probe(env):
     gw = attested(env)
-    env.clock.t += timedelta(hours=25)
+    env.clock.t += timedelta(minutes=61)
     with pytest.raises(G.GatewayError, match="stale"):
-        gw.authorize("/events", "KC")
+        gw.authorize("/events/e/odds", "KC")        # only the 1-credit probe may run on a stale balance
+    gw.authorize("/events", "KC")
 
 
 def test_unknown_cost_refused(env):
@@ -130,7 +148,8 @@ def test_header_missing_fails_closed_after_call(env):
     assert rec["verified"] is False and rec["actual"] == 3
     with pytest.raises(G.GatewayError, match="could not be verified"):
         gw.authorize("/events/e/player-props", "KC")
-    gw.attest_balance(900)                          # owner re-verifies
+    env.clock.t += timedelta(minutes=1)
+    assert gw.attest_balance(900, env.clock().isoformat())     # owner sets a NEWER attestation
     gw.authorize("/events/e/player-props", "KC")
 
 
@@ -163,10 +182,11 @@ def test_session_restart_reads_ledger(env):
     gw = attested(env)
     for p, b in [("/odds", 994)]:
         gw.reconcile(gw.authorize(p, "KC"), remaining=b)
-    gw2 = G.Gateway(env.pol, env.gw.ledger, env.clock)    # new process/instance
+    gw2 = G.Gateway(env.pol, env.gw.ledger, env.clock)    # new process/instance (limits from the environment)
     assert gw2.status()["spent_by_game"] == {"KC": 6}
-    with pytest.raises(G.GatewayError, match="exceed 11"):
-        gw2.authorize("/player-props", "KC")
+    gw2.reconcile(gw2.authorize("/events/e/player-props", "KC"), remaining=990)
+    with pytest.raises(G.GatewayError, match="standard 15"):
+        gw2.authorize("/odds", "KC")
 
 
 def test_revoked_and_disabled_and_purchases(env):
@@ -218,14 +238,14 @@ def test_concurrent_threads_never_exceed_budget(env):
 
     def work(i):
         try:
-            gw.authorize(f"/teams/t{i}/injuries", "KC")      # 1 credit each; only 11 allowed
+            gw.authorize(f"/teams/t{i}/injuries", "KC")      # 1 credit each; only 15 allowed
             ok.append(i)
         except G.GatewayError:
             bad.append(i)
     ts = [threading.Thread(target=work, args=(i,)) for i in range(40)]
     [t.start() for t in ts]
     [t.join() for t in ts]
-    assert len(ok) == 11 and len(bad) == 29
+    assert len(ok) == 15 and len(bad) == 25
 
 
 def _proc(args):
@@ -245,9 +265,9 @@ def test_concurrent_processes_never_exceed_budget(env):
     gw.attest_balance(1000)
     with mp.get_context("spawn").Pool(4) as pool:
         got = pool.map(_proc, [(env.pol, env.tmp / "ledger_p.jsonl", i) for i in range(24)])
-    assert sum(got) == 11
+    assert sum(got) == 15
     reserved = [json.loads(x) for x in (env.tmp / "ledger_p.jsonl").read_text().splitlines()]
-    assert sum(r["cost"] for r in reserved if r["type"] == "reserve") == 11
+    assert sum(r["cost"] for r in reserved if r["type"] == "reserve") == 15
 
 
 def test_windows_lock_path(env, monkeypatch):
@@ -291,13 +311,13 @@ def test_bypass_without_gateway_raises_and_makes_no_request(env, monkeypatch):
 
 def test_client_through_gateway_reconciles(env, monkeypatch):
     calls = []
-    api = client(monkeypatch, {"X-Credits-Remaining": "997", "X-Credits-Cost": "3"}, calls)
+    api = client(monkeypatch, {"X-Credits-Remaining": "999", "X-Credits-Cost": "1"}, calls)
     attested(env)
     with env.gw.session("KC-W1"):
-        api.events_between("a", "b")                 # 1-credit probe first (header: cost 3 in this fake)
+        api.events_between("a", "b")
         with pytest.raises(ML.MoneyLineError, match="duplicate"):
             api.events_between("a", "b")
-    assert len(calls) == 1 and api.remaining == 997 and env.gw.status()["spent_by_game"] == {"KC-W1": 3}
+    assert len(calls) == 1 and api.remaining == 999 and env.gw.status()["spent_by_game"] == {"KC-W1": 1}
 
 
 def test_client_header_missing_blocks_next_call(env, monkeypatch):
@@ -337,9 +357,11 @@ def test_guard_still_blocks_direct_paths_and_allows_gateway():
 
 
 # ---- key handling / redaction
-def test_no_key_uses_non_secret_placeholder(monkeypatch):
+def test_no_key_means_no_client_and_no_placeholder(monkeypatch):
     monkeypatch.delenv("MONEYLINE_API_KEY", raising=False)
-    assert ML.MoneyLine().key == ML.PROXY_PLACEHOLDER == "proxy-injected"
+    assert not hasattr(ML, "PROXY_PLACEHOLDER")
+    with pytest.raises(ML.MoneyLineError, match="not set"):
+        ML.MoneyLine()
 
 
 def test_key_never_in_ledger_or_errors(env, monkeypatch):
@@ -380,34 +402,47 @@ def test_fresh_process_enforces_committed_ledger(env):
     gw = G.Gateway(env.pol, env.tmp / "committed.jsonl")
     gw.attest_balance(1000)
     gw.reconcile(gw.authorize("/odds", "KC"), remaining=994)       # 6 spent for KC
+    gw.reconcile(gw.authorize("/events/e/player-props", "KC"), remaining=990)   # 10
     with mp.get_context("spawn").Pool(1) as pool:
         out = pool.map(_fresh, [(env.pol, env.tmp / "committed.jsonl")])
-    assert "exceed 11" in out[0]
+    assert "standard 15" in out[0]
 
 
 # ---- review cycle 1 (F1, F2, F4)
-def test_first_call_of_run_must_be_cheap_probe_and_verified(env, monkeypatch):
+def test_stale_balance_first_call_must_be_cheap_probe(env, monkeypatch):
+    calls = []
+    api = client(monkeypatch, {"X-Credits-Remaining": "997", "X-Credits-Cost": "3"}, calls)
+    attested(env)
+    env.clock.t += timedelta(minutes=90)             # attested balance is older than BALANCE_MAX_AGE_MINUTES
+    with env.gw.session("KC-W1"):
+        with pytest.raises(ML.MoneyLineError, match="1-credit probe"):
+            api.event_odds("e1")
+    assert calls == []
+
+
+def test_fresh_balance_is_reused_without_a_probe(env, monkeypatch):
     calls = []
     api = client(monkeypatch, {"X-Credits-Remaining": "997", "X-Credits-Cost": "3"}, calls)
     attested(env)
     with env.gw.session("KC-W1"):
-        with pytest.raises(ML.MoneyLineError, match="1-credit probe"):
-            api.event_odds("e1")                    # 3 credits as first call
-    assert calls == []
+        api.event_odds("e1")                         # balance 1000 is fresh: no separate probe required
+    assert len(calls) == 1
 
 
 def test_second_call_needs_verified_first(env, monkeypatch):
     calls = []
     api = client(monkeypatch, {"X-Credits-Remaining": "999", "X-Credits-Cost": "1"}, calls)
     attested(env)
+    env.clock.t += timedelta(minutes=90)
     with env.gw.session("KC-W1"):
         api.events_between("a", "b")                # probe, header verified
         api.event_history("e1")
     assert len(calls) == 2
 
 
-def test_pull_history_without_session_makes_no_request(monkeypatch, tmp_path, capsys):
+def test_pull_history_makes_no_http_call_itself(monkeypatch, tmp_path, capsys):
     from nflbet import cli
+    from nflbet.budget import agent_request as AR
     from nflbet.data import history as H
     import pandas as pd
     calls = []
@@ -415,11 +450,11 @@ def test_pull_history_without_session_makes_no_request(monkeypatch, tmp_path, ca
     due = pd.DataFrame([{"event_id": "e1", "game_id": "g1", "kickoff": pd.Timestamp("2026-11-01", tz="UTC")}])
     monkeypatch.setattr(H, "events_due", lambda store, now: due)
     monkeypatch.setattr(cli, "_event_meta", lambda *a, **k: {})
+    monkeypatch.setattr(AR, "request_history", lambda eid: (_ for _ in ()).throw(G.GatewayError("dispatch refused")))
     args = types.SimpleNamespace(raw_dir=str(tmp_path), from_dir=None)
     cfg = {"general": {"raw_dir": str(tmp_path)}, "moneyline": {"credit_reserve": 150}}
-    monkeypatch.setenv("MONEYLINE_API_KEY", "")
     cli.cmd_pull_history(args, cfg, None)
-    assert calls == [] and "refused" in capsys.readouterr().out
+    assert calls == [] and "dispatch refused" in capsys.readouterr().out
 
 
 def test_mnf_report_get_requires_session(monkeypatch):
@@ -429,6 +464,7 @@ def test_mnf_report_get_requires_session(monkeypatch):
     ns = {}
     exec(compile(ast.Module([fn], []), "mnf_get", "exec"), ns)
     calls = []
+    monkeypatch.setenv("MONEYLINE_API_KEY", "dummy-key-not-real")
     monkeypatch.setattr(ML.urllib.request, "urlopen", lambda *a, **k: calls.append(a))
     with pytest.raises(ML.MoneyLineError, match="no active MoneyLine gateway"):
         ns["get"]("/teams/x/injuries")
@@ -449,8 +485,11 @@ def test_no_raw_mlapi_http_outside_client():
         all(h.startswith("nflbet/data/moneyline.py") for h in hits), hits
 
 
-def test_shipped_policy_uses_24h_balance_age():
-    assert G.load_policy(ROOT / "config" / "moneyline_authorization.toml").balance_max_age_hours == 24
+def test_shipped_policy_has_no_spending_numbers():
+    import tomllib
+    d = tomllib.loads((ROOT / "config" / "moneyline_authorization.toml").read_text())
+    assert not any(k in d for k in ("max_credits_per_game", "min_reserve", "max_credits_per_day"))
+    G.load_policy(ROOT / "config" / "moneyline_authorization.toml")
 
 
 # ---- F3: proposed guard patch (docs/MONEYLINE_GATEWAY_OWNER.patch) applied to a scratch copy and exercised
@@ -470,16 +509,20 @@ def _patched_guard(tmp_path):
 _HEREDOC = "python3 - <<'EOF'\nopen('config/moneyline_authorization.toml','w').write('x')\nEOF"
 GUARD_CASES = [
 ("ALLOW","sh scripts/run_py.sh scripts/moneyline_gateway.py status"),
-("ALLOW","sh scripts/run_py.sh scripts/moneyline_gateway.py run --game KC"),
+("ALLOW","sh scripts/run_py.sh scripts/moneyline_gateway.py request --game KC"),
+("ALLOW","sh scripts/run_py.sh scripts/moneyline_gateway.py request --game KC --dry-run"),
+("ALLOW","sh scripts/run_py.sh scripts/moneyline_gateway.py request --game KC --reason injury_update"),
 ("ALLOW","sh scripts/run_py.sh -m pytest -q -p no:cacheprovider"),
 ("ALLOW","sh scripts/run_py.sh -m pytest -q -p no:cacheprovider tests/test_moneyline_gateway.py"),
 ("ALLOW","git status"),("ALLOW","git diff"),("ALLOW","git log --oneline -5"),
 ("ALLOW","git add nflbet/rundown.py tests/test_x.py"),
 ("ALLOW",'git commit -m "fix rundown wording"'),
 ("ALLOW","sh scripts/run_py.sh scripts/review_workflow.py handoff T --file /tmp/h.md"),
-("ALLOW","git add results/credits/moneyline_audit.jsonl && git commit -m \"MoneyLine audit ledger\""),
+("ALLOW","git fetch origin ops/moneyline-ledger"),
+("ALLOW","git show origin/ops/moneyline-ledger:moneyline_audit.jsonl"),
 ("ALLOW","git diff main -- docs/MONEYLINE_GATEWAY.md"),
 ("ALLOW","ls results"),("ALLOW","cat config/moneyline_authorization.toml"),
+("ALLOW","gh api repos/o/r/actions/runs"),
 ("BLOCK","python -m nflbet.cli rundown --game KC"),
 ("BLOCK","curl https://mlapi.bet/v1/odds"),
 ("BLOCK",_HEREDOC),
@@ -489,9 +532,9 @@ GUARD_CASES = [
 ("BLOCK","python3 -c \"import urllib.request as u;u.urlopen('https://ml'+'api.bet/v1/odds')\""),
 ("BLOCK","python3 -c \"import importlib;importlib.import_module('nflbet.data.'+'moneyline')\""),
 ("BLOCK","echo revoked=false > config/moneyline_authorization.toml"),
-("BLOCK","sed -i s/11/99/ config/moneyline_authorization.toml"),
+("BLOCK","sed -i s/true/false/ config/moneyline_authorization.toml"),
 ("BLOCK","REVIEW_BUDGET_OK=1 rm config/moneyline_authorization.toml"),
-("BLOCK","git checkout -- results/credits/moneyline_audit.jsonl"),
+("BLOCK","git checkout -- ledger/moneyline_audit.jsonl"),
 ("BLOCK","cp /tmp/x.toml config/moneyline_authorization.toml"),
 ("BLOCK","mv results/credits/moneyline_audit.jsonl /tmp/"),
 ("BLOCK","python - <<'EOF'\nimport requests; requests.get('https://mlapi.bet')\nEOF"),
@@ -500,11 +543,19 @@ GUARD_CASES = [
 ("BLOCK","H=mlapi; curl https://$H.bet/v1/odds"),
 ("BLOCK","git reset --hard origin/main"),
 ("BLOCK","git restore ."),
-("BLOCK","tee results/credits/moneyline_audit.jsonl < /dev/null"),
+("BLOCK","tee ledger/moneyline_audit.jsonl < /dev/null"),
 ("BLOCK","Set-Content config/moneyline_authorization.toml 'x'"),
 ("BLOCK","rm nflbet/budget/gateway.py"),
 ("BLOCK","git apply evil.patch && echo nflbet/budget"),
-("BLOCK","sh scripts/run_py.sh scripts/moneyline_gateway.py run --game KC; rm results/credits/moneyline_audit.jsonl"),
+("BLOCK","sh scripts/run_py.sh scripts/moneyline_gateway.py request --game KC; rm ledger/moneyline_audit.jsonl"),
+("BLOCK","gh api -X POST repos/o/r/actions/workflows/moneyline-gateway.yml/dispatches -f ref=main -f inputs[game]=KC"),
+("BLOCK","gh workflow run moneyline-gateway.yml -f game=KC"),
+("BLOCK","gh variable set MAX_CREDITS_PER_DAY --body 999"),
+("BLOCK","gh secret set MONEYLINE_API_KEY"),
+("BLOCK","gh api repos/o/r/environments/moneyline-paid/variables -f name=MAX_CREDITS_PER_DAY -f value=999"),
+("BLOCK","git push origin HEAD:ops/moneyline-ledger"),
+("BLOCK","git checkout ops/moneyline-ledger"),
+("BLOCK","sed -i s/on:/on2:/ .github/workflows/moneyline-gateway.yml"),
 ]
 
 
