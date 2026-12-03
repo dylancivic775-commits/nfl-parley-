@@ -43,10 +43,16 @@ scripts/moneyline_gateway.py  status | request  -->  .github/workflows/moneyline
 Billing note: the gateway repo is private, so runs use Actions minutes; the free quota covers short runs (a refused run is about 1 minute; a full pull a few). With the Actions spending limit at $0 GitHub
 STOPS runs when the quota is used instead of charging. (If you make the repo public instead, runs are free but your `MONEYLINE_*` setup is then visible in code, though secrets stay secret.)
 
+## Fixture identity
+
+The client and workflow independently resolve the free nflverse schedule before paid authorization. Full team names, nicknames, abbreviations, matchup text and an explicit nflverse ID resolve to the same fixture ID. A single team selects its next unstarted fixture within seven days. For an ambiguous matchup use the exact fixture ID. The precheck pins the fixture for the paid step. MoneyLine's schedule response must match both teams, their home/away designation and kickoff within 15 minutes before any matchup endpoints can run. Cache entries and all reservations use the fixture ID; both teams draw from one standard or expanded cap. The Actions concurrency group still serializes all paid runs.
+
+Standalone paid history requires an exact event-to-fixture mapping from a previous gateway rundown, and charges the same fixture. Unknown mappings fail closed. An existing ledger with non-cancelled team/week or standalone history reservations cannot spend until the owner reconciles those records to the corresponding fixture IDs, preserving credits and reservations. An empty or dry-run-only ledger needs no migration.
+
 ## Limits (owner-controlled GitHub environment variables on `moneyline-paid` in the gateway repo)
 | Variable | Default | Meaning |
 |---|---|---|
-| `MAX_CREDITS_PER_GAME` | 15 | standard credits per game (team + NFL week) |
+| `MAX_CREDITS_PER_GAME` | 15 | standard credits per nflverse fixture ID |
 | `EXPANDED_MAX_CREDITS_PER_GAME` | 30 | per-game ceiling with an allowlisted `expand_reason` |
 | `MAX_CREDITS_PER_DAY` | 100 | per UTC day, all games, probes/retries/history included |
 | `MIN_RESERVE` | 150 | balance floor after outstanding reservations and this cost |
@@ -75,5 +81,5 @@ GitHub App on the gateway repo, or the cloud proxy substitutes a broader credent
 
 ## Verification status
 All tests are mocked: the MoneyLine API, the GitHub REST API and bash/git are fake or local; zero credits were consumed. "No manual approval in a fresh session" is UNVERIFIED until the owner runs step 7 of the activation guide.
-Known limitations: `alt_ladders` fetches nothing; the encrypted pull's file name is not bound into the AAD; the gateway's `budget.py`, `crypt.py` and `teams.py` are verbatim copies of `nflbet/budget/gateway.py`, `crypt.py` and `nflbet/teams.py` (a test fails on drift);
+Known limitations: `alt_ladders` fetches nothing; the encrypted pull's file name is not bound into the AAD; the gateway's `budget.py`, `crypt.py`, `fixtures.py` and `teams.py` are verbatim copies of `nflbet/budget/gateway.py`, `crypt.py`, `fixtures.py` and `nflbet/teams.py` (a test fails on drift);
 lowering `MIN_RESERVE` below 150 also needs a research-side config change for the old client-level reserve in `nflbet/data/moneyline.py` (not used by the gateway).

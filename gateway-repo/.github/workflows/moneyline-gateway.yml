@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       game:
-        description: "Team abbreviation, e.g. KC (history mode uses XX)"
+        description: "NFL fixture ID, team, or matchup (history mode uses XX)"
         required: true
         type: string
       request_id:
@@ -69,7 +69,7 @@ jobs:
           for v in "$GAME" "$REQUEST_ID" "$EXPAND_REASON" "$MODE" "$EVENT_ID"; do
             if [[ "$v" == *$'\n'* || "$v" == *$'\r'* ]]; then echo "refusing: control character in an input"; exit 1; fi
           done
-          [[ "$GAME" =~ ^[A-Z]{2,3}$ ]] || { echo "bad game"; exit 1; }
+          [[ "$GAME" =~ ^[[:alnum:].@_[:blank:]-]{1,120}$ ]] || { echo "bad game"; exit 1; }
           [[ "$REQUEST_ID" =~ ^[A-Za-z0-9][A-Za-z0-9_-]{3,39}$ ]] || { echo "bad request_id"; exit 1; }
           [[ "$EXPAND_REASON" =~ ^[a-z_]{0,40}$ ]] || { echo "bad expand_reason"; exit 1; }
           [[ "$MODE" =~ ^(rundown|history)$ ]] || { echo "bad mode"; exit 1; }
@@ -122,6 +122,7 @@ jobs:
       - name: Run the gateway
         if: steps.pre.outputs.skip != 'true'
         env:
+          RESOLVED_GAME: ${{ steps.pre.outputs.resolved_game }}
           MONEYLINE_API_KEY: ${{ secrets.MONEYLINE_API_KEY }}
           DATA_KEY: ${{ secrets.DATA_KEY }}
           MAX_CREDITS_PER_GAME: ${{ vars.MAX_CREDITS_PER_GAME }}
@@ -137,7 +138,7 @@ jobs:
           ATTESTED_AT: ${{ vars.ATTESTED_AT }}
         run: |
           # Array form: input-derived values are never word-split, and --ledger-dir is fixed here (no input can change it).
-          ARGS=(--game="$GAME" --request-id="$REQUEST_ID" --mode="$MODE" --ledger-dir=ledger)
+          ARGS=(--game="${RESOLVED_GAME:?missing resolved fixture}" --request-id="$REQUEST_ID" --mode="$MODE" --ledger-dir=ledger)
           if [[ -n "$EXPAND_REASON" ]]; then ARGS+=(--expand-reason="$EXPAND_REASON"); fi
           if [[ -n "$EVENT_ID" ]]; then ARGS+=(--event-id="$EVENT_ID"); fi
           if [[ "$DRY_RUN" == "true" ]]; then ARGS+=(--dry-run); fi

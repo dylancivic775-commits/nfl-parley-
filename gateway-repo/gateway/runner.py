@@ -12,15 +12,16 @@ import json
 import os
 import re
 import tempfile
+from datetime import timedelta
 from pathlib import Path
 from typing import Callable, Optional
 
 from . import budget as G
-from . import crypt
-from .teams import ABBR_TO_FULL, to_abbr
+from . import crypt, fixtures
+from .teams import ABBR_TO_FULL, ALIASES, FULL_TO_ABBR, to_abbr
 
 # Patterns are used with re.fullmatch and contain no ^/$ anchors, so they cannot match across a newline.
-GAME_RE = re.compile(r"[A-Z]{2,3}")
+TEAM_ALIASES = fixtures.team_aliases(FULL_TO_ABBR, ALIASES)
 RID_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{3,39}")
 REASON_RE = re.compile(r"[a-z_]{0,40}")
 EVENT_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{5,79}")
@@ -43,7 +44,7 @@ def run(game: str, request_id: str, dry_run: bool, ledger_dir, mode: str = "rund
     try:
         return _run(game, request_id, dry_run, ledger_dir, mode, expand_reason, event_id, env, publisher, pull, history,
                     policy_path, clock, precheck)
-    except (G.GatewayError, crypt.CryptError) as e:
+    except (G.GatewayError, crypt.CryptError, fixtures.FixtureError) as e:
         print(f"REFUSED: {G.redact(str(e), env.get('MONEYLINE_API_KEY', ''), env.get('DATA_KEY', ''))}")
         return 1
 
@@ -64,7 +65,7 @@ def _run(game, rid, dry, ledger_dir, mode, reason, event_id, env, publisher, pul
     _say(True, "runtime is the Actions gateway workflow")
     if mode not in ("rundown", "history"):
         raise G.GatewayError("mode must be rundown or history")
-    if not (GAME_RE.fullmatch(game or "") and RID_RE.fullmatch(rid or "") and REASON_RE.fullmatch(reason or "")):
+    if not (game and game.isprintable() and len(game) <= 120 and RID_RE.fullmatch(rid or "") and REASON_RE.fullmatch(reason or "")):
         raise G.GatewayError("invalid game / request_id / expand_reason input")
     if event_id and not EVENT_RE.fullmatch(event_id) or (mode == "history" and not EVENT_RE.fullmatch(event_id or "")):
         raise G.GatewayError("invalid event_id input")
@@ -99,19 +100,30 @@ def _run(game, rid, dry, ledger_dir, mode, reason, event_id, env, publisher, pul
             _say(True, "owner attestation recorded", f"balance {bal}")
     st = gw.status()
     _say(True, "ledger readable", f"balance {st['balance']}, spent today {st['spent_today']}")
-    team = game
-    key = G.game_key(team, gw.clock()) if mode == "rundown" else f"HIST-{event_id[:40]}"
-    paths = PLAN_PATHS if mode == "rundown" else ["/events/PLAN/odds-history"]
-    if gw.has_request(rid):                      # re-run of an already accounted request (same request_id): idempotent
+    if gw.has_request(rid):
         return _skip(env, f"REQUEST {rid} ALREADY IN THE LEDGER: a re-run makes no paid call (0 credits).")
+    if mode == "rundown":
+        fixture = fixtures.resolve(game, gw.clock(), TEAM_ALIASES)
+        key, team, paths = fixture.id, fixture.away, PLAN_PATHS
+    else:
+        key = history_fixture(ledger_dir, event_id)
+        team, paths = "XX", [f"/events/{event_id}/odds-history"]
+    reject_legacy_budget(gw)
     gw.check_run_rate(rid)
     _say(True, "dispatch-rate guard", f"fewer than {lim.max_runs_per_day} runs recorded today")
-    if mode == "rundown" and gw.cache_fresh(key, ["/events"]) and not reason:
-        return _skip(env, f"CACHE FRESH for {key}: no paid call needed (0 credits).")
-    gw.preflight(key, paths, expand_reason=reason or None)
-    _say(True, "budget preflight", f"{sum(G.endpoint_cost(p) for p in paths)} credits planned for {key}")
+    cached = mode == "rundown" and gw.cache_fresh(key, ["/events"]) and not reason
+    if cached:
+        if not dry:
+            return _skip(env, f"CACHE FRESH for {key}: no paid call needed (0 credits).")
+        _say(True, "budget preflight", f"fresh cache for {key}; no paid call needed")
+    else:
+        gw.preflight(key, paths, expand_reason=reason or None)
+        _say(True, "budget preflight", f"{sum(G.endpoint_cost(p) for p in paths)} credits planned for {key}")
     if precheck:
-        gw.record_run(rid, team, dry)
+        gw.record_run(rid, key, dry)
+        if env.get("GITHUB_OUTPUT"):
+            with open(env["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+                output.write(f"resolved_game={key if mode == 'rundown' else 'XX'}\n")
         print("PRECHECK passed: continuing to the paid steps." if not dry else "PRECHECK passed (dry run).")
         return 0
     if dry:
@@ -120,16 +132,16 @@ def _run(game, rid, dry, ledger_dir, mode, reason, event_id, env, publisher, pul
     date = gw.clock().strftime("%Y-%m-%d")
     out = ledger_dir / "pulls" / date
     out.mkdir(parents=True, exist_ok=True)
-    name = f"{team}-{rid}.enc" if mode == "rundown" else f"HIST-{event_id}-{rid}.enc"
-    rc = 0
+    name = f"{key}-{rid}.enc" if mode == "rundown" else f"HIST-{event_id}-{rid}.enc"
     plain = Path(tempfile.mkdtemp(prefix="mlgw-")) / "pull.json"      # private temp dir; deleted after encryption
+    raw = {}
     try:
         with gw.session(key, reason or None, rid):
             from .client import MoneyLine
             api = MoneyLine()
             if mode == "rundown":
-                raw = (pull or pull_rundown)(api, team, gw.clock())
-                raw["request_id"], raw["team"] = rid, team
+                raw = (pull or pull_rundown)(api, fixture, gw.clock())
+                raw["request_id"], raw["team"], raw["fixture_id"] = rid, team, key
             else:
                 raw = {"request_id": rid, "event_id": event_id,
                        "payload": (history or (lambda e: api.event_history(e)))(event_id)}
@@ -140,13 +152,43 @@ def _run(game, rid, dry, ledger_dir, mode, reason, event_id, env, publisher, pul
                 (out / name).write_bytes(crypt.encrypt(plain.read_bytes(), data_key))
                 plain.unlink()
             (out / f"{name}.json").write_text(json.dumps({"request_id": rid, "game": key, "mode": mode,
-                                                         "reason": reason, "finished": gw.clock().isoformat()}), encoding="utf-8")
+                                                         "reason": reason, "finished": gw.clock().isoformat(),
+                                                         "event_id": raw.get("event", {}).get("eventId")}), encoding="utf-8")
         finally:
             pub(gw.ledger, f"final {team} {rid}")
     print(f"pull stored encrypted at pulls/{date}/{name}; ledger published.")
-    return rc
+    return 0
 
 
+def reject_legacy_budget(gw):
+    """An activated legacy ledger must be reconciled before it can spend under fixture keys."""
+    with G.file_lock(gw.lock_path):
+        try:
+            rows = [json.loads(line) for line in gw._read() if line.strip()]
+        except ValueError:
+            raise G.GatewayError("could not verify legacy budget records") from None
+    canceled = {row["id"] for row in rows if row.get("type") == "cancel"}
+    if any(row.get("type") == "reserve" and row.get("id") not in canceled
+           and not fixtures.FIXTURE_ID.fullmatch(row.get("game") or "") for row in rows):
+        raise G.GatewayError("legacy reservations require owner reconciliation before fixture-budget spending")
+
+
+def history_fixture(ledger_dir, event_id):
+    """Only trust exact event mappings published with a resolved rundown by this workflow."""
+    fixture_ids = set()
+    for sidecar in (ledger_dir / "pulls").glob("*/*.enc.json"):
+        try:
+            data = json.loads(sidecar.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            raise G.GatewayError("could not verify the historical event's ledger mapping") from None
+        if data.get("mode") == "rundown" and data.get("event_id") == event_id:
+            fixture_ids.add(data.get("game"))
+    if len(fixture_ids) != 1:
+        raise G.GatewayError("historical event does not have one verified fixture mapping in the ledger")
+    key = fixture_ids.pop()
+    if not fixtures.FIXTURE_ID.fullmatch(key or ""):
+        raise G.GatewayError("historical event has an invalid fixture mapping")
+    return key
 
 
 def team_id(abbr: str) -> str:
@@ -154,7 +196,7 @@ def team_id(abbr: str) -> str:
     return "nfl-" + "".join(ch if ch.isalnum() else "-" for ch in full.lower())
 
 
-def pull_rundown(api, team: str, now) -> dict:
+def pull_rundown(api, fixture: fixtures.Fixture, now) -> dict:
     """Raw single-game research pull: schedule (probe) + lines + props + both injury reports + line history."""
     from .client import MoneyLineError
     start = now.strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -168,13 +210,16 @@ def pull_rundown(api, team: str, now) -> dict:
             continue
         if ko.tzinfo is None:
             ko = ko.replace(tzinfo=_dt.timezone.utc)
-        if ko > now and team in (to_abbr(e.get("homeTeamName")), to_abbr(e.get("awayTeamName"))):
-            cands.append((ko, e))
+        if (ko > now and abs(ko - fixture.kickoff) <= timedelta(minutes=15)
+                and fixture.home == to_abbr(e.get("homeTeamName"))
+                and fixture.away == to_abbr(e.get("awayTeamName"))):
+            cands.append(e)
     raw = {"fetched_at": now.strftime("%Y-%m-%dT%H:%M:%SZ"), "skipped": []}
-    if not cands:
+    if len(cands) != 1 or not EVENT_RE.fullmatch(str(cands[0].get("eventId", ""))):
         raw["no_game"] = True
+        raw["skipped"].append("MoneyLine schedule did not identify exactly one matching fixture")
         return raw
-    ev = min(cands, key=lambda c: c[0])[1]
+    ev = cands[0]
     eid = ev["eventId"]
     raw["event"] = {k: ev.get(k) for k in ("eventId", "startTime", "homeTeamName", "awayTeamName")}
     steps = [("event_odds", lambda: api.event_odds(eid)), ("event_props", lambda: api.event_props(eid))]

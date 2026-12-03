@@ -12,6 +12,7 @@ from gateway import cli
 from gateway import client as ML
 from gateway import crypt
 from gateway import runner as AX
+from conftest import FIXTURE_ID, schedule_row
 from gateway.teams import to_abbr
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -41,9 +42,14 @@ def api_env(tmp_path, **extra):
     return d
 
 
-def fake_mlapi(monkeypatch, start_time):
+def fake_mlapi(monkeypatch, start_time, fixture_id=FIXTURE_ID):
     """The whole MoneyLine API, mocked at urlopen: tracks balance and returns plausible raw payloads."""
     state = {"bal": 5000, "paths": []}
+    ko = datetime.fromisoformat(start_time.replace("Z", "+00:00"))
+    monkeypatch.setattr(AX.fixtures, "load_schedule", lambda: [
+        schedule_row(ko, fixture_id), schedule_row(ko, "2026_13_DEN_NE"),
+    ])
+    away, home = fixture_id.split("_")[2:]
     cost = {"/events": 1, "odds": 3, "player-props": 4, "injuries": 1, "odds-history": 1}
 
     def fake(req, timeout=0):
@@ -52,14 +58,14 @@ def fake_mlapi(monkeypatch, start_time):
         c = cost["/events"] if path == "/events" else cost[path.rsplit("/", 1)[1]]
         state["bal"] -= c
         if path == "/events":
-            body = {"success": True, "data": [{"eventId": "evt-1", "startTime": start_time, "homeTeamName": "Kansas City Chiefs",
-                                               "awayTeamName": "Buffalo Bills"}]}
+            body = {"success": True, "data": [{"eventId": "evt-001", "startTime": start_time, "homeTeamName": AX.ABBR_TO_FULL[home],
+                                               "awayTeamName": AX.ABBR_TO_FULL[away]}]}
         elif path.endswith("/odds"):
-            body = {"success": True, "data": {"eventId": "evt-1", "bookmakers": [{"SECRET-ODDS": "ODDS-PLAINTEXT-MARKER"}]}}
+            body = {"success": True, "data": {"eventId": "evt-001", "bookmakers": [{"SECRET-ODDS": "ODDS-PLAINTEXT-MARKER"}]}}
         elif path.endswith("/injuries"):
             body = {"success": True, "data": {"players": []}}
         else:
-            body = {"success": True, "data": {"eventId": "evt-1", "snapshots": []}}
+            body = {"success": True, "data": {"eventId": "evt-001", "snapshots": []}}
         return FakeResp(json.dumps(body).encode(), {"X-Credits-Remaining": str(state["bal"]), "X-Credits-Cost": str(c)})
     monkeypatch.setattr(ML.urllib.request, "urlopen", fake)
     monkeypatch.setattr(ML.time, "sleep", lambda s: None)
@@ -79,10 +85,10 @@ def test_live_run_makes_the_full_rundown_and_encrypts_the_raw_pull(tmp_path, mon
     assert rc == 0
     assert state["paths"][0] == "/events" and len(state["paths"]) == 6          # 1 + 3 + 4 + 2 + 1 = 11 credits
     assert state["bal"] == 5000 - 11
-    encs = list((tmp_path / "ledger" / "pulls").rglob("KC-req12345.enc"))
+    encs = list((tmp_path / "ledger" / "pulls").rglob(f"{FIXTURE_ID}-req12345.enc"))
     assert len(encs) == 1 and b"ODDS-PLAINTEXT-MARKER" not in encs[0].read_bytes()
     raw = json.loads(crypt.decrypt(encs[0].read_bytes(), DATA_KEY))
-    assert raw["team"] == "KC" and raw["request_id"] == "req12345" and raw["event"]["eventId"] == "evt-1"
+    assert raw["team"] == "KC" and raw["request_id"] == "req12345" and raw["event"]["eventId"] == "evt-001"
     assert "ODDS-PLAINTEXT-MARKER" in json.dumps(raw["event_odds"]) and set(raw["injuries"]) == {"BUF", "KC"}
     ledger = (tmp_path / "ledger" / "moneyline_audit.jsonl").read_text()
     assert "ODDS-PLAINTEXT-MARKER" not in ledger and "sekret-key-value" not in ledger and "x-api-key" not in ledger.lower()
@@ -109,6 +115,11 @@ def test_history_mode_pulls_one_endpoint(tmp_path, monkeypatch):
         monkeypatch.setenv(k, v)
     pol = tmp_path / "pol.toml"; pol.write_text(POLICY)
     state = fake_mlapi(monkeypatch, "2026-12-30T00:00:00Z")
+    prior = tmp_path / "ledger" / "pulls" / "2026-12-02"
+    prior.mkdir(parents=True)
+    (prior / "prior.enc.json").write_text(json.dumps({
+        "mode": "rundown", "event_id": "evt-123456", "game": FIXTURE_ID,
+    }))
     rc = AX.run("XX", "req12345", False, tmp_path / "ledger", mode="history", event_id="evt-123456",
                 env=dict(__import__("os").environ), policy_path=pol, publisher=lambda p, m: None)
     assert rc == 0 and state["paths"] == ["/events/evt-123456/odds-history"]
@@ -228,9 +239,9 @@ def test_precheck_needs_no_secret_and_signals_skip(tmp_path, monkeypatch):
     env["GITHUB_OUTPUT"] = str(out)
     pubs = []
     rc = AX.run("KC", "req12345", False, tmp_path / "ledger", env=env, policy_path=pol, publisher=lambda p, m: pubs.append(m), precheck=True)
-    assert rc == 0 and not out.exists() and pubs == ["run req12345"]            # proceed: no skip output, run recorded
+    assert rc == 0 and out.read_text() == f"resolved_game={FIXTURE_ID}\n" and pubs == ["run req12345"]            # proceed: no skip output, run recorded
     gw = G.Gateway(pol, tmp_path / "ledger" / "moneyline_audit.jsonl", limits=G.Limits.from_env(env))
-    r = gw.authorize("/events", G.game_key("KC", gw.clock()), request_id="req12345"); gw.reconcile(r, 4999, 1)
+    r = gw.authorize("/events", FIXTURE_ID, request_id="req12345"); gw.reconcile(r, 4999, 1)
     assert AX.run("KC", "req99999", False, tmp_path / "ledger", env=env, policy_path=pol, publisher=lambda p, m: None, precheck=True) == 0
     assert "skip=true" in out.read_text()                                       # cache fresh: heavy steps skipped
 

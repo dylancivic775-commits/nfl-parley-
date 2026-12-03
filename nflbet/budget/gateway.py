@@ -94,13 +94,6 @@ def in_actions_runtime() -> bool:
     return os.environ.get("GITHUB_ACTIONS") == "true" and os.environ.get("MONEYLINE_GATEWAY_RUNTIME") == "actions"
 
 
-def game_key(team: str, now: Optional[datetime] = None) -> str:
-    """Team + NFL week (weeks start Tuesday), so the per-game budget accumulates across runs."""
-    now = now or _utcnow()
-    y, w, _ = (now - timedelta(days=1)).isocalendar()
-    return f"{team.upper()}-{y}W{w:02d}"
-
-
 # ---------------------------------------------------------------- policy
 @dataclass(frozen=True)
 class Policy:
@@ -437,7 +430,7 @@ class Gateway:
 
     def _checks(self, st: _State, pol: Policy, lim: Limits, game: str, cost: int, path: str, now: datetime,
                 this_cost: Optional[int] = None, reason: Optional[str] = None, first: bool = True,
-                request_id: Optional[str] = None) -> Optional[str]:
+                request_id: Optional[str] = None, after_probe: bool = False) -> Optional[str]:
         """``cost``: total this run would add so far (cumulative for preflight); ``this_cost``: this request alone."""
         this_cost = cost if this_cost is None else this_cost
         reason = (reason or "").strip().lower() or None
@@ -451,7 +444,7 @@ class Gateway:
             return "no verified credit balance (owner sets ATTESTED_BALANCE / ATTESTED_AT in the GitHub environment)"
         if st.unverified:
             return "last request's consumption could not be verified; the owner must set a newer ATTESTED_BALANCE/ATTESTED_AT"
-        if now - st.balance_ts > timedelta(minutes=lim.balance_max_age_minutes) and this_cost > 1:
+        if now - st.balance_ts > timedelta(minutes=lim.balance_max_age_minutes) and this_cost > 1 and not after_probe:
             return "verified balance is stale; only the 1-credit probe may run until it re-verifies the balance"
         out_total = sum(r["cost"] for r in st.outstanding.values())
         if st.balance - (out_total + cost) < lim.reserve:
@@ -531,12 +524,18 @@ class Gateway:
             lim = self.limits_now()
             st = _compute(self._read() if lines is None else lines, now, pol)
             total = 0
+            probe_first = False
             for i, p in enumerate(paths):
                 c = endpoint_cost(p)
                 total += c
-                why = self._checks(st, pol, lim, game, total, p, now, this_cost=c, reason=expand_reason, first=(i == 0))
+                why = self._checks(st, pol, lim, game, total, p, now, this_cost=c, reason=expand_reason,
+                                   first=(i == 0), after_probe=probe_first)
                 if why:
                     raise GatewayError(why)
+                # A rundown's initial schedule probe must reconcile a fresh balance before
+                # later calls are authorized. Preflight still budgets the full plan upfront.
+                if i == 0:
+                    probe_first = p == "/events"
 
     def reconcile(self, res: Reservation, remaining=None, cost=None, ok: bool = True, note: str = "") -> dict:
         """Record the outcome exactly once per reservation. ``remaining``/``cost``: X-Credits-Remaining / X-Credits-Cost.

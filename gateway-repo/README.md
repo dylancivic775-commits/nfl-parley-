@@ -23,3 +23,5 @@ Full owner activation sequence: the research repo's `docs/MONEYLINE_GATEWAY_OWNE
 
 Cost control: the workflow first runs a stdlib-only **precheck** step (3 minute timeout, no secrets, no pip) that refuses duplicate `request_id`s (a GitHub re-run makes no paid call),
 enforces `MAX_RUNS_PER_DAY`, the limits, the reserve and the cache window, and skips the heavy steps when nothing paid is needed. Set the Actions spending limit to $0.
+
+Budget reservations use the nflverse fixture ID. Team aliases and matchup selectors resolve using the free schedule before any paid call. The pinned fixture is checked against MoneyLine’s schedule. Standalone history uses the verified mapping saved by a previous rundown and draws from that fixture’s budget. A legacy ledger with paid team/week records requires owner reconciliation before activation.

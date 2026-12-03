@@ -57,14 +57,14 @@ git add .claude/settings.json scripts/guard_commands.py && git commit -m "MoneyL
 The patch allows ONLY `sh scripts/run_py.sh scripts/moneyline_gateway.py status:*` and `...request:*`; denies agent Edit/Write on `nflbet/budget/**`, `nflbet/data/moneyline.py`, the gateway script/wrapper, `scripts/mnf_report.py` and `gateway-repo/**`; and the guard adds the defence-in-depth
 rules in the table below (regex: not a sandbox; the real isolation is steps 1-5).
 
-**7. Fresh-session verification (0 credits).** Start a NEW Claude session on the merged main, then:
+**7. Fresh-session verification (0 credits).** Start a new Claude session and a new Codex session with the three scoped settings on the merged main. Run these checks in both sessions:
 ```
 sh scripts/run_py.sh scripts/moneyline_gateway.py status                        # NO permission prompt; shows ledger balance, spend, limits last recorded
 sh scripts/run_py.sh scripts/moneyline_gateway.py request --game KC --dry-run    # NO prompt; prints "access check ok", the gateway workflow finishes SUCCESS, 0 credits
 ```
 (PowerShell: `.\scripts\moneyline_gateway.ps1 status` and `... request --game KC --dry-run`.) The dry run lists in the Actions log: runtime, inputs, secret present (value not shown), `DATA_KEY` round trip, limits, ledger branch, policy,
 dispatch-rate guard, budget preflight. If any step prompts, the classifier blocks the dispatch, or the access check reports a proxy substitution, "no repeated manual approval" is NOT met: report the exact message.
-Only then run live: `sh scripts/run_py.sh scripts/moneyline_gateway.py request --game KC` (up to 11 credits for the full research set; `--reason injury_update` for an allowed refresh).
+Verify the workflow log includes `DRY RUN complete` for the requested fixture and a successful conclusion. Repeat `status` after the dry run if the ledger previously had no limits or balance recorded. A cached fallback fails the client dry run. The first live request can pin the exact fixture instead of a team: `sh scripts/run_py.sh scripts/moneyline_gateway.py request --game 2026_13_KC_LA` (up to 11 credits for the full research set; `--reason injury_update` for an allowed refresh).
 
 ## Revocation (any one; the first two are immediate)
 1. github.com > Settings > Developer settings > Fine-grained tokens > delete the PAT (agents can no longer dispatch or read).

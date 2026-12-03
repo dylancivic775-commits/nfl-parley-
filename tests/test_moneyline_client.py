@@ -8,6 +8,7 @@ import sys
 import urllib.error
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import pytest
 
@@ -22,6 +23,7 @@ POLICY = (GW / "config" / "moneyline_authorization.toml").read_text()
 DATA_KEY = "unit-test-data-key-0123456789"
 TOKEN = "github_pat_UNITTESTTOKEN0123456789abcdef"
 REPO = "owner-x/nfl-moneyline-gateway"
+FIXTURE = "2026_13_KC_LA"
 LIMIT_ENV = {"MAX_CREDITS_PER_GAME": "15", "EXPANDED_MAX_CREDITS_PER_GAME": "30", "MAX_CREDITS_PER_DAY": "100",
              "MIN_RESERVE": "150", "EXPANSION_REASONS": "injury_update,qb_change,line_movement,near_kickoff_refresh,alt_ladders"}
 ENV = {"GATEWAY_REPO": REPO, "GATEWAY_DISPATCH_TOKEN": TOKEN, "MONEYLINE_DATA_KEY": DATA_KEY}
@@ -94,6 +96,11 @@ def ledger_for(tmp_path, game=None, spent=False, real_now=True):
 
 @pytest.fixture(autouse=True)
 def limits(monkeypatch, tmp_path):
+    local = (datetime.now(timezone.utc) + timedelta(days=2)).astimezone(ZoneInfo("America/New_York"))
+    monkeypatch.setattr(AR.fixtures, "load_schedule", lambda: [{
+        "game_id": FIXTURE, "season": "2026", "week": "13", "away_team": "KC", "home_team": "LA",
+        "gameday": local.date().isoformat(), "gametime": local.strftime("%H:%M"),
+    }])
     for k, v in LIMIT_ENV.items():
         monkeypatch.setenv(k, v)
     monkeypatch.setattr(AR, "DEFAULT_RATE_FILE", tmp_path / "rate.json")      # never touch the real data/ dir
@@ -121,7 +128,8 @@ def test_research_client_refuses_without_gateway_runtime(monkeypatch):
 
 def test_vendored_gateway_files_are_identical_copies():
     for src, dst in (("nflbet/budget/gateway.py", "gateway-repo/gateway/budget.py"), ("nflbet/budget/crypt.py", "gateway-repo/gateway/crypt.py"),
-                     ("nflbet/teams.py", "gateway-repo/gateway/teams.py")):
+                     ("nflbet/teams.py", "gateway-repo/gateway/teams.py"),
+                     ("nflbet/budget/fixtures.py", "gateway-repo/gateway/fixtures.py")):
         assert (ROOT / src).read_bytes() == (ROOT / dst).read_bytes(), f"{dst} drifted from {src}"
 
 
@@ -176,9 +184,9 @@ def run_flow(tmp_path, monkeypatch, fake_kw=None, dry=False, reason="", conclusi
 
     def on_dispatch(inp):
         holder["rid"] = inp["request_id"]
-        title = f"MoneyLine KC{' (dry run)' if inp['dry_run'] == 'true' else ''} {inp['request_id']}"
+        title = f"MoneyLine 2026_13_KC_LA{' (dry run)' if inp['dry_run'] == 'true' else ''} {inp['request_id']}"
         fake.runs = [{"display_title": title, "status": "completed", "conclusion": conclusion}]
-        fake.pulls[f"pulls/2026-12-03/KC-{inp['request_id']}.enc"] = crypt.encrypt(raw, DATA_KEY)
+        fake.pulls[f"pulls/2026-12-03/2026_13_KC_LA-{inp['request_id']}.enc"] = crypt.encrypt(raw, DATA_KEY)
     fake.on_dispatch = on_dispatch
     rendered = []
 
@@ -198,7 +206,7 @@ def test_dispatch_endpoint_headers_and_body_are_exact(tmp_path, monkeypatch):
     assert len(posts) == 1
     method, url, headers, data = posts[0]
     assert url == f"https://api.github.com/repos/{REPO}/actions/workflows/moneyline-gateway.yml/dispatches"
-    assert json.loads(data) == {"ref": "main", "inputs": {"game": "KC", "request_id": holder["rid"], "dry_run": "false",
+    assert json.loads(data) == {"ref": "main", "inputs": {"game": FIXTURE, "request_id": holder["rid"], "dry_run": "false",
                                                            "expand_reason": "", "mode": "rundown", "event_id": ""}}
     assert headers["Authorization"] == f"Bearer {TOKEN}" and headers["Content-type"] == "application/json"
     assert TOKEN not in url
@@ -217,9 +225,9 @@ def test_poll_fetch_decrypt_and_import_roundtrip(tmp_path, monkeypatch):
 def test_wrong_data_key_falls_back_to_cache(tmp_path, monkeypatch, capsys):
     lines = ledger_for(tmp_path)
     fake = FakeGitHub(ledger=lines)
-    fake.on_dispatch = lambda inp: (setattr(fake, "runs", [{"display_title": f"MoneyLine KC {inp['request_id']}", "status": "completed",
+    fake.on_dispatch = lambda inp: (setattr(fake, "runs", [{"display_title": f"MoneyLine 2026_13_KC_LA {inp['request_id']}", "status": "completed",
                                                            "conclusion": "success"}]),
-                                    fake.pulls.__setitem__(f"pulls/2026-12-03/KC-{inp['request_id']}.enc", crypt.encrypt(b"{}", DATA_KEY)))
+                                    fake.pulls.__setitem__(f"pulls/2026-12-03/2026_13_KC_LA-{inp['request_id']}.enc", crypt.encrypt(b"{}", DATA_KEY)))
     rendered = []
     AR.request("KC", gh=client(fake), sleep=lambda s: None, render=lambda a: rendered.append(a) or 0,
                env={**ENV, "MONEYLINE_DATA_KEY": "a-different-key-0123456789"})
@@ -239,10 +247,10 @@ def test_reason_is_forwarded(tmp_path, monkeypatch):
 
 # ---------------------------------------------------------------- cache first, dedup, cancellation
 def test_cache_first_never_dispatches_when_fresh(tmp_path):
-    key = G.game_key("KC", datetime.now(timezone.utc))
+    key = FIXTURE
     lines = ledger_for(tmp_path, key, spent=True)
     blob = crypt.encrypt(json.dumps({"request_id": "old", "team": "KC"}).encode(), DATA_KEY)
-    fake = FakeGitHub(ledger=lines, pulls={"pulls/2026-12-03/KC-old.enc": blob})
+    fake = FakeGitHub(ledger=lines, pulls={"pulls/2026-12-03/2026_13_KC_LA-old.enc": blob})
     rendered = []
     AR.request("KC", gh=client(fake), sleep=lambda s: None, render=lambda a: rendered.append(a) or 0, env=dict(ENV))
     assert not [r for r in fake.reqs if r[0] == "POST"] and rendered and "--import-pull" in rendered[0]
@@ -252,8 +260,8 @@ def test_dedup_reuses_a_queued_run_for_the_same_game(tmp_path):
     lines = ledger_for(tmp_path)
     state = {"done": False}
     blob = crypt.encrypt(json.dumps({"request_id": "abc123456"}).encode(), DATA_KEY)
-    fake = FakeGitHub(ledger=lines, pulls={"pulls/2026-12-03/KC-abc123456.enc": blob})
-    fake.runs = lambda: [{"display_title": "MoneyLine KC abc123456", "status": "completed" if state["done"] else "in_progress",
+    fake = FakeGitHub(ledger=lines, pulls={"pulls/2026-12-03/2026_13_KC_LA-abc123456.enc": blob})
+    fake.runs = lambda: [{"display_title": "MoneyLine 2026_13_KC_LA abc123456", "status": "completed" if state["done"] else "in_progress",
                           "conclusion": "success" if state["done"] else None}]
     rendered = []
 
@@ -266,7 +274,7 @@ def test_dedup_reuses_a_queued_run_for_the_same_game(tmp_path):
 def test_cancelled_pending_run_is_redispatched_bounded_and_ledger_shows_no_spend(tmp_path):
     lines = ledger_for(tmp_path)
     fake = FakeGitHub(ledger=lines)
-    fake.on_dispatch = lambda inp: setattr(fake, "runs", [{"display_title": f"MoneyLine KC {inp['request_id']}", "status": "completed",
+    fake.on_dispatch = lambda inp: setattr(fake, "runs", [{"display_title": f"MoneyLine 2026_13_KC_LA {inp['request_id']}", "status": "completed",
                                                            "conclusion": "cancelled"}])
     sleeps, rendered = [], []
     AR.request("KC", gh=client(fake), sleep=sleeps.append, render=lambda a: rendered.append(a) or 0, env=dict(ENV))
@@ -281,7 +289,7 @@ def test_cancelled_run_that_reserved_is_not_redispatched(tmp_path):
 
     def on_dispatch(inp):
         state["lines"] = lines + [json.dumps({"type": "reserve", "request_id": inp["request_id"], "ts": "x"}, sort_keys=True)]
-        fake.runs = [{"display_title": f"MoneyLine KC {inp['request_id']}", "status": "completed", "conclusion": "cancelled"}]
+        fake.runs = [{"display_title": f"MoneyLine 2026_13_KC_LA {inp['request_id']}", "status": "completed", "conclusion": "cancelled"}]
     fake.on_dispatch = on_dispatch
     fake.ledger = lambda: state.get("lines", lines)
     AR.request("KC", gh=client(fake), sleep=lambda s: None, render=lambda a: 0, env=dict(ENV))
@@ -314,7 +322,7 @@ def test_unreadable_repo_reports_proxy_hint_and_falls_back(tmp_path, capsys):
 def test_missing_expiry_header_warns(tmp_path, capsys):
     lines = ledger_for(tmp_path)
     fake = FakeGitHub(ledger=lines, headers={})
-    fake.on_dispatch = lambda inp: setattr(fake, "runs", [{"display_title": f"MoneyLine KC (dry run) {inp['request_id']}",
+    fake.on_dispatch = lambda inp: setattr(fake, "runs", [{"display_title": f"MoneyLine 2026_13_KC_LA (dry run) {inp['request_id']}",
                                                             "status": "completed", "conclusion": "success"}])
     assert AR.request("KC", True, gh=client(fake), sleep=lambda s: None, render=lambda a: 0, env=dict(ENV)) == 0
     assert "WARNING" in capsys.readouterr().out
@@ -452,26 +460,26 @@ def test_request_blocks_until_completion_then_prints_a_summary(tmp_path, capsys)
     def runs():
         state["polls"] += 1
         done = state["polls"] > 3
-        return [{"display_title": f"MoneyLine KC {state['rid']}", "status": "completed" if done else "in_progress",
+        return [{"display_title": f"MoneyLine 2026_13_KC_LA {state['rid']}", "status": "completed" if done else "in_progress",
                  "conclusion": "success" if done else None}]
     fake.runs = runs
 
     def on_dispatch(inp):
         state["rid"] = inp["request_id"]
-        r = gw.authorize("/events", "KC-2026W49", request_id=inp["request_id"]); gw.reconcile(r, 4999, 1)
+        r = gw.authorize("/events", FIXTURE, request_id=inp["request_id"]); gw.reconcile(r, 4999, 1)
         fake.ledger = (tmp_path / "L2.jsonl").read_text().splitlines()
-        fake.pulls[f"pulls/2026-12-03/KC-{inp['request_id']}.enc"] = crypt.encrypt(b'{"request_id": "r"}', DATA_KEY)
+        fake.pulls[f"pulls/2026-12-03/2026_13_KC_LA-{inp['request_id']}.enc"] = crypt.encrypt(b'{"request_id": "r"}', DATA_KEY)
     fake.on_dispatch = on_dispatch
     rendered, slept = [], []
     AR.request("KC", gh=client(fake), sleep=slept.append, render=lambda a: rendered.append(a) or 0, env=dict(ENV))
     out = capsys.readouterr().out
     assert rendered and "--import-pull" in rendered[0] and len(slept) >= 1
-    assert re.search(r"completed KC run \w+: 1 paid call\(s\), 1 credit\(s\); balance 4999", out)
+    assert re.search(r"completed 2026_13_KC_LA run \w+: 1 paid call\(s\), 1 credit\(s\); balance 4999", out)
 
 
 def test_request_times_out_with_a_clear_message(tmp_path, capsys):
     fake = FakeGitHub(ledger=ledger_for(tmp_path))
-    fake.on_dispatch = lambda inp: setattr(fake, "runs", [{"display_title": f"MoneyLine KC {inp['request_id']}", "status": "in_progress",
+    fake.on_dispatch = lambda inp: setattr(fake, "runs", [{"display_title": f"MoneyLine 2026_13_KC_LA {inp['request_id']}", "status": "in_progress",
                                                            "conclusion": None}])
     rendered = []
     AR.request("KC", gh=client(fake), sleep=lambda s: None, render=lambda a: rendered.append(a) or 0, env=dict(ENV), timeout_s=60)
@@ -482,7 +490,7 @@ def test_request_times_out_with_a_clear_message(tmp_path, capsys):
 
 def test_persistence_needs_only_env_vars_and_the_gateway_repo(tmp_path):
     """A brand-new process with nothing but the three variables sees the same ledger-derived state."""
-    lines = ledger_for(tmp_path, G.game_key("KC", datetime.now(timezone.utc)), spent=True)
+    lines = ledger_for(tmp_path, FIXTURE, spent=True)
     fake = FakeGitHub(ledger=lines)
     st1 = AR.status(client(fake))
     st2 = AR.status(client(fake))

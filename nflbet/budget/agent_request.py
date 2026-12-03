@@ -20,7 +20,8 @@ import uuid
 from pathlib import Path
 from typing import List, Optional, Tuple
 
-from . import crypt
+from . import crypt, fixtures
+from ..teams import ALIASES, FULL_TO_ABBR
 from . import gateway as G
 
 API = "https://api.github.com"
@@ -30,6 +31,7 @@ LEDGER_FILE = "moneyline_audit.jsonl"
 POLICY_FILE = "config/moneyline_authorization.toml"
 MAX_ATTEMPTS = 3
 PLAN_PATHS = ["/events"]
+TEAM_ALIASES = fixtures.team_aliases(FULL_TO_ABBR, ALIASES)
 REPO_RE = re.compile(r"[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}")
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_RATE_FILE = ROOT / "data" / "gateway_dispatches.json"
@@ -216,9 +218,18 @@ def _pull_path(gh: GitHub, stem: str, rid: str) -> Optional[str]:
     return hits[-1] if hits else None
 
 
-def _latest_for(gh: GitHub, team: str) -> Optional[str]:
-    hits = sorted(n for n in pull_names(gh) if n.endswith(".enc") and f"/{team}-" in n)
-    return hits[-1] if hits else None
+def _latest_for(gh: GitHub, fixture_id: str, lines) -> Optional[str]:
+    # Ledger order is chronological. Request IDs are random, so sorting filenames is incorrect.
+    paths = {n.rsplit("/", 1)[-1]: n for n in pull_names(gh)
+             if n.endswith(".enc") and f"/{fixture_id}-" in n}
+    for line in reversed(lines):
+        row = json.loads(line)
+        if row.get("type") != "reserve" or row.get("game") != fixture_id or row.get("path") != "/events":
+            continue
+        path = paths.get(f"{fixture_id}-{row.get('request_id')}.enc")
+        if path:
+            return path
+    return None
 
 
 def _decrypt(gh: GitHub, path: str, env) -> bytes:
@@ -262,27 +273,34 @@ def request(game: str, dry_run: bool = False, reason: str = "", gh: Optional[Git
             env=None, clock=None, limiter: Optional[DispatchLimiter] = None, timeout_s: int = REQUEST_TIMEOUT_S) -> int:
     env = os.environ if env is None else env
     render = render or _render_default
-    from ..teams import to_abbr
-    team = (to_abbr(game) or game).upper()
-    if not re.fullmatch(r"[A-Z]{2,3}", team) or not re.fullmatch(r"[a-z_]{0,40}", reason or ""):
-        print("[gateway] invalid game or reason")
+    try:
+        requested, teams = fixtures.parse_selector(game, TEAM_ALIASES)
+    except fixtures.FixtureError as e:
+        print(f"[gateway] {e}")
+        return 2
+    team = teams[0] if teams else requested.split("_")[2]
+    if not re.fullmatch(r"[a-z_]{0,40}", reason or ""):
+        print("[gateway] invalid expansion reason")
         return 2
 
     def cached(why: str) -> int:
         print(f"[gateway] LIMITATION: {G.redact(why, env.get('GATEWAY_DISPATCH_TOKEN', ''))} Using cached data only (0 credits).")
+        if dry_run:
+            return 1
         return render(["rundown", "--game", team, "--no-pull"]) or 0
     try:
         gh = gh or from_env(env)
         gw = G.Gateway(policy_path(gh), clock=clock or G._utcnow)
-        key = G.game_key(team, gw.clock())
+        fixture = fixtures.resolve(game, gw.clock(), TEAM_ALIASES)
+        key, team = fixture.id, fixture.away
         lines = ledger_lines(gh)
         fresh = gw.cache_fresh(key, PLAN_PATHS, lines=lines)
-    except G.GatewayError as e:
+    except (G.GatewayError, fixtures.FixtureError) as e:
         return cached(f"cannot verify the gateway state ({e}).")
     if fresh and not dry_run and not reason:
         print(f"[gateway] cache is fresh for {key}: no dispatch, 0 credits.")
         try:
-            path = _latest_for(gh, team)
+            path = _latest_for(gh, key, lines)
             if path:
                 return _import_and_render(gh, team, path, env, render)
         except (G.GatewayError, crypt.CryptError) as e:
@@ -297,16 +315,16 @@ def request(game: str, dry_run: bool = False, reason: str = "", gh: Optional[Git
         print(f"[gateway] WARNING: {access['warning']}")
     limiter = limiter or DispatchLimiter(env.get("GATEWAY_RATE_FILE") or None)
     if not dry_run:
-        active = find_active(gh, team)
+        active = find_active(gh, key)
         if active:                                   # dedup: reuse the run already queued/in progress for this game
             rid = _title_rid(active)
             print(f"[gateway] a run for {team} is already {active.get('status')}: waiting for it ({rid}).")
             outcome, _ = wait_run(gh, rid, sleep, polls=max(timeout_s // 15, 1))
             if outcome == "success":
                 try:
-                    path = _pull_path(gh, team, rid)
+                    path = _pull_path(gh, key, rid)
                     if path:
-                        _summary(gw, gh, rid, game=team)
+                        _summary(gw, gh, rid, game=key)
                         return _import_and_render(gh, team, path, env, render)
                 except (G.GatewayError, crypt.CryptError) as e:
                     return cached(f"the stored pull could not be read ({e}).")
@@ -314,7 +332,7 @@ def request(game: str, dry_run: bool = False, reason: str = "", gh: Optional[Git
     last = "no attempt"
     for attempt in range(1, MAX_ATTEMPTS + 1):
         rid = uuid.uuid4().hex[:12]
-        inputs = {"game": team, "request_id": rid, "dry_run": "true" if dry_run else "false",
+        inputs = {"game": key, "request_id": rid, "dry_run": "true" if dry_run else "false",
                   "expand_reason": reason or "", "mode": "rundown", "event_id": ""}
         try:
             limiter.check_and_record()
@@ -328,10 +346,13 @@ def request(game: str, dry_run: bool = False, reason: str = "", gh: Optional[Git
                 print("[gateway] dry run succeeded: gateway checks passed, 0 credits.")
                 return 0
             try:
-                path = _pull_path(gh, team, rid)
+                path = _pull_path(gh, key, rid)
                 if not path:                          # success with no pull (cache fresh in the gateway, or no game)
+                    path = _latest_for(gh, key, ledger_lines(gh))
+                    if path:
+                        return _import_and_render(gh, team, path, env, render)
                     return cached("the run made no new pull.")
-                _summary(gw, gh, rid, game=team)
+                _summary(gw, gh, rid, game=key)
                 return _import_and_render(gh, team, path, env, render)
             except (G.GatewayError, crypt.CryptError) as e:
                 return cached(f"the pull could not be imported ({e}).")

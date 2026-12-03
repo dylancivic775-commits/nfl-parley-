@@ -415,7 +415,7 @@ def test_cache_fresh_in_actions_makes_no_paid_call(tmp_path, monkeypatch, capsys
     pol = tmp_path / "p.toml"; pol.write_text(POLICY)
     gw = G.Gateway(pol, tmp_path / "ledger" / "moneyline_audit.jsonl")
     gw.attest_balance(5000, (datetime.now(timezone.utc) - timedelta(minutes=2)).isoformat())
-    key = G.game_key("KC", gw.clock())
+    key = "2026_13_KC_BUF"
     r = gw.authorize("/events", key); gw.reconcile(r, 4999, 1)
     calls = []
     rc = AX.run("KC", "req99999", False, tmp_path / "ledger", env=actions_env(tmp_path, ATTESTED_BALANCE="", ATTESTED_AT=""),
@@ -526,14 +526,14 @@ def _bash(script, env_extra):
     if not bash:
         pytest.skip("bash not available")
     env = {"PATH": os.environ["PATH"], "GAME": "KC", "REQUEST_ID": "req12345", "EXPAND_REASON": "", "MODE": "rundown",
-           "EVENT_ID": "", "DRY_RUN": "false", **env_extra}
+           "EVENT_ID": "", "DRY_RUN": "false", "RESOLVED_GAME": "2026_13_KC_LA", **env_extra}
     return subprocess.run([bash, "-e", "-c", script], env=env, capture_output=True, timeout=30)
 
 
 @pytest.mark.parametrize("extra", [
     {"EVENT_ID": "abcdef\n--ledger-dir\n."}, {"EVENT_ID": "abcdef\n"}, {"REQUEST_ID": "req12345\n--x"},
     {"REQUEST_ID": "req12345\r"}, {"GAME": "KC\nQQ"}, {"EXPAND_REASON": "injury_update\n"}, {"MODE": "rundown\n"},
-    {"EVENT_ID": "--ledger-dir"}, {"REQUEST_ID": "-bad12345"}, {"GAME": "kc"}, {"MODE": "other"}])
+    {"EVENT_ID": "--ledger-dir"}, {"REQUEST_ID": "-bad12345"}, {"GAME": "KC/@LA"}, {"MODE": "other"}])
 def test_workflow_validation_snippet_rejects_injection_in_bash(extra):
     r = _bash(_step_script("Validate inputs"), extra)
     assert r.returncode != 0, extra
@@ -551,7 +551,7 @@ def test_workflow_argument_array_never_splits_input_values():
     r = _bash(script, {"EVENT_ID": nasty, "EXPAND_REASON": "injury_update", "DRY_RUN": "true"})   # validation deliberately skipped
     assert r.returncode == 0
     args = r.stdout.decode().split("\0")[:-1]
-    assert args[0] == "actions-run" and f"--event-id={nasty}" in args
+    assert args[0] == "actions-run" and "--game=2026_13_KC_LA" in args and f"--event-id={nasty}" in args
     assert "--ledger-dir" not in args and args.count("--ledger-dir=ledger") == 1 and "--dry-run" in args
 
 
