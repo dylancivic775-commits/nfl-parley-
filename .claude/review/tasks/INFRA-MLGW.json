@@ -1,0 +1,341 @@
+{
+  "base": "a913429d7604abe8a5a866e53c2793472358af3d",
+  "branch": "infra/moneyline-gateway",
+  "created": "2026-12-03T17:07:05Z",
+  "cycle": 3,
+  "escalation": "3 correction-and-review cycles used; unresolved findings reported to the user",
+  "findings": [
+    {
+      "correction": "Route through MoneyLine._get in a gateway session or refuse without session; no raw urlopen to mlapi.bet.",
+      "explanation": "Raw urlopen to mlapi.bet outside gateway; placeholder key now makes it work under cloud proxy; guard regex needs literal nflbet.cli.",
+      "id": "F1",
+      "location": "nflbet/cli.py:447-456 cmd_pull_history + moneyline.py:49",
+      "raised_cycle": 0,
+      "resolved_at": "2026-12-03T17:24:11Z",
+      "resolved_cycle": 1,
+      "severity": "high",
+      "status": "resolved",
+      "verification": "Test: cmd_pull_history without session makes 0 urlopen calls; grep mlapi.bet only BASE in moneyline.py."
+    },
+    {
+      "correction": "Use gated client in gateway session or remove --api; or guard+deny.",
+      "explanation": "Direct ungated mlapi.bet call with placeholder; patched guard allows it.",
+      "id": "F2",
+      "location": "scripts/mnf_report.py:17-20",
+      "raised_cycle": 0,
+      "resolved_at": "2026-12-03T17:24:11Z",
+      "resolved_cycle": 1,
+      "severity": "high",
+      "status": "resolved",
+      "verification": "Test get() without session raises with no urlopen; guard sample BLOCK."
+    },
+    {
+      "correction": "Tighten rules (bare filenames, results/credits anywhere, heredoc/python - near names) or state agent-proof protection needs OS-level read-only/CODEOWNERS; don't overclaim.",
+      "explanation": "Regex guard bypassable: heredoc writes to policy, cd+rm, rm -rf results, git checkout -- config, string-concatenated URLs/imports.",
+      "id": "F3",
+      "location": "docs/MONEYLINE_GATEWAY_OWNER_CHANGES.md guard patch",
+      "raised_cycle": 0,
+      "resolved_at": "2026-12-03T17:24:11Z",
+      "resolved_cycle": 1,
+      "severity": "medium",
+      "status": "resolved",
+      "verification": "Bypass samples BLOCK; gateway status/run ALLOW."
+    },
+    {
+      "correction": "Shorten (e.g. 24h) or require header-verified balance each run; document.",
+      "explanation": "Attested balance valid 7 days; external spend invisible.",
+      "id": "F4",
+      "location": "config/moneyline_authorization.toml balance_max_age_hours=168",
+      "raised_cycle": 0,
+      "resolved_at": "2026-12-03T17:24:11Z",
+      "resolved_cycle": 1,
+      "severity": "low",
+      "status": "resolved",
+      "verification": "Policy value + stale-balance test."
+    },
+    {
+      "correction": "Reconcile exactly once; _compute ignores duplicate reconcile of closed id.",
+      "explanation": "Invalid JSON body after header reconcile triggers second reconcile; ledger KeyError bricks all requests.",
+      "id": "F5",
+      "location": "nflbet/data/moneyline.py:73-98",
+      "raised_cycle": 1,
+      "resolved_at": "2026-12-03T17:44:54Z",
+      "resolved_cycle": 2,
+      "severity": "medium",
+      "status": "resolved",
+      "verification": "Test invalid-JSON body: one reconcile, status works, later authorize succeeds."
+    },
+    {
+      "correction": "Flag suspicious on increase or mismatch beyond tolerance, refuse until attest; mandatory auto-upgrade-off first activation step.",
+      "explanation": "Balance increase (500->5000) accepted; no prev-cost consistency check; docs omit disabling auto-upgrade.",
+      "id": "F6",
+      "location": "gateway.py reconcile/_checks; docs",
+      "raised_cycle": 1,
+      "resolved_at": "2026-12-03T17:44:54Z",
+      "resolved_cycle": 2,
+      "severity": "high",
+      "status": "resolved",
+      "verification": "Tests for increase/drop flags; doc contains instruction."
+    },
+    {
+      "correction": "State plainly req 3 not met by repo alone; architecture: key+enforcement outside agent runtime (separate OS account/service, or Actions environment secret restricted to main with pinned config agents cannot modify); remove proxy secret from agent sessions.",
+      "explanation": "Req 2/3 unmet: Write-tool python script calling mlapi.bet passes guard; proxy injects key; same OS user can edit policy/ledger.",
+      "id": "F7",
+      "location": "docs; guard patch",
+      "raised_cycle": 1,
+      "severity": "high",
+      "status": "open",
+      "verification": "Doc review; mock demonstration; probe gets 401 after secret removal."
+    },
+    {
+      "correction": "Authoritative ledger+lock outside containers (Actions concurrency/service) or honest limits plus probe-based cross-check and append-only merge strategy.",
+      "explanation": "flock per container only; two containers can each spend 11/game; unpushed ledger lost; concurrent commits conflict.",
+      "id": "F8",
+      "location": "gateway.py file_lock/ledger; docs persistence",
+      "raised_cycle": 1,
+      "resolved_at": "2026-12-03T17:44:54Z",
+      "resolved_cycle": 2,
+      "severity": "medium",
+      "status": "resolved",
+      "verification": "Two-ledger test or documented limitation."
+    },
+    {
+      "correction": "Mark unverified; add fresh-session status/run no-prompt check to activation.",
+      "explanation": "Req 5 unverified (classifier vs allow rule; patch unapplied).",
+      "id": "F9",
+      "location": "owner patch allow list; activation steps",
+      "raised_cycle": 1,
+      "severity": "low",
+      "status": "open",
+      "verification": "Fresh session after activation runs status without prompt."
+    },
+    {
+      "correction": "Bash array with quoted expansions; multi-line-safe validation ([[ =~ ]]); hard-code --ledger-dir; re.fullmatch in actions_run.py; tests for newline inputs and a workflow text test rejecting unquoted $ARGS.",
+      "explanation": "grep per-line validation passes multi-line values; unquoted ARGS word-splits newlines; injected --ledger-dir points at empty ledger, bypassing per-game/daily/reserve accounting. Python regex $ accepts trailing newline.",
+      "id": "F10",
+      "location": ".github/workflows/moneyline-gateway.yml Validate inputs + Run the gateway ARGS; nflbet/budget/actions_run.py regexes",
+      "raised_cycle": 2,
+      "severity": "high",
+      "status": "open",
+      "verification": "New newline-input tests pass; scratch repro exits 1 at validate."
+    }
+  ],
+  "handoffs": [
+    {
+      "at": "2026-12-03T17:14:10Z",
+      "cycle": 0,
+      "diffstat": ".claude/review/log.jsonl                |   1 +\n CLAUDE.md                               |   4 +\n config/moneyline_authorization.toml     |  18 ++\n docs/MONEYLINE_GATEWAY.md               |  70 ++++++\n docs/MONEYLINE_GATEWAY_OWNER_CHANGES.md | 109 +++++++++\n nflbet/budget/__init__.py               |   1 +\n nflbet/budget/gateway.py                | 405 ++++++++++++++++++++++++++++++++\n nflbet/data/moneyline.py                |  31 ++-\n scripts/moneyline_gateway.ps1           |   9 +\n scripts/moneyline_gateway.py            |  98 ++++++++\n tests/test_moneyline_gateway.py         | 385 ++++++++++++++++++++++++++++++\n 11 files changed, 1126 insertions(+), 5 deletions(-)",
+      "head": "c6361426c821978141734a5d24770ebdf29cc9b0",
+      "text": "## Requirements addressed\n1. Standing authorization: config/moneyline_authorization.toml (11/game, 150 reserve, purchases false, cache 30 min, revoke via enabled=false/revoked=true/delete -> fail closed).\n2. Source of block identified (classifier + guard RULES[0] + blanked key); documented in docs/MONEYLINE_GATEWAY.md. No Claude-Codex bridge exists in the repo (grep); not available.\n3. nflbet/budget/gateway.py: cost table (unknown refused), JSONL ledger results/credits/moneyline_audit.jsonl, fcntl/msvcrt lock, atomic reservations, balance/reserve/per-game/duplicate checks, reconcile (header cost or balance diff; missing header => unverified => fail closed), redaction of key. MoneyLine._get requires an active gateway session (raises otherwise); placeholder key \"proxy-injected\" when no key in env.\n4. Permissions: NOT editable by me (deny rules). Exact patch + activation + revocation in docs/MONEYLINE_GATEWAY_OWNER_CHANGES.md (git apply --check verified against current files).\n5. scripts/moneyline_gateway.py (status/run/attest-balance/revoke) + .ps1; run = cache -> preflight -> reserve/pull/reconcile via in-process rundown --cap 11 -> fallback to --no-pull with LIMITATION message; prints ledger-commit reminder.\n6. tests/test_moneyline_gateway.py: 29 mocked tests covering all listed scenarios, plus redaction, fresh-process persistence, guard checks.\n7. CLAUDE.md: short standing-authorization note.\n## Changed files\nNew: config/moneyline_authorization.toml, nflbet/budget/{__init__,gateway}.py, scripts/moneyline_gateway.{py,ps1}, tests/test_moneyline_gateway.py, docs/MONEYLINE_GATEWAY.md, docs/MONEYLINE_GATEWAY_OWNER_CHANGES.md. Modified: nflbet/data/moneyline.py (_get gating, placeholder key, redaction), CLAUDE.md.\nNot touched: settings.json, settings.local.json, guard_commands.py, review_workflow.py, run_py.sh, models, gates, frozen versions.\n## Commands actually run\n- sh scripts/run_py.sh -m pytest -q -p no:cacheprovider : 523 passed (after changes).\n- new test file alone: 29 passed.\n- git apply --check owner.patch: OK. Patched guard checked ad hoc in scratchpad against sample commands (gateway allowed; direct moneyline/curl/policy writes blocked).\n## Test and experiment results\nAll tests mocked (fake urlopen); no network. Real concurrency tested with 40 threads and 4 spawned processes: exactly 11 reservations.\n## Known failures, limitations and unverified claims\n- Paid credits consumed: 0 (no network call made).\n- Owner patch not applied, so protection of policy/ledger and the narrow allow rule are inactive until owner applies it.\n- Windows lock tested only with fake msvcrt. Live path (run against real API, header names, proxy placeholder behaviour) unverified.\n- Existing direct callers not routed through gateway: scripts/mnf_report.py (urllib to mlapi.bet) and cmd_pull_history raw urlopen in nflbet/cli.py. Guard pattern blocks the latter; mnf_report.py flagged for owner.\n- Shell-level bypass is pattern-based only. A failed/HTTP-error call without balance header marks the balance unverified and needs owner attest-balance.\n- Per-game key is team+NFL week, not event id. cache freshness relies on ledger, while the scratch DB (data/rundown.sqlite) is gitignored: in a fresh container with ledger but no DB, --no-pull says no stored pull.\n",
+      "worktree_diff_sha": "4afd42fe60cd79a5"
+    },
+    {
+      "at": "2026-12-03T17:20:45Z",
+      "cycle": 1,
+      "diffstat": ".claude/review/log.jsonl                |   3 +\n CLAUDE.md                               |   4 +\n config/moneyline_authorization.toml     |  18 ++\n docs/MONEYLINE_GATEWAY.md               |  75 +++++\n docs/MONEYLINE_GATEWAY_OWNER.patch      |  96 ++++++\n docs/MONEYLINE_GATEWAY_OWNER_CHANGES.md | 117 ++++++++\n nflbet/budget/__init__.py               |   1 +\n nflbet/budget/gateway.py                | 424 ++++++++++++++++++++++++++\n nflbet/cli.py                           |  17 +-\n nflbet/data/moneyline.py                |  31 +-\n scripts/mnf_report.py                   |  15 +-\n scripts/moneyline_gateway.ps1           |   9 +\n scripts/moneyline_gateway.py            | 105 +++++++\n tests/test_moneyline_gateway.py         | 515 ++++++++++++++++++++++++++++++++\n 14 files changed, 1414 insertions(+), 16 deletions(-)",
+      "head": "27bcd5a0633573d1b49b865530c62e22918ae82c",
+      "text": "## Requirements addressed\nCycle 1 corrections to the standing MoneyLine gateway (see F1-F4 below). Original requirements unchanged and still met.\n## Changed files\nnflbet/cli.py (cmd_pull_history), scripts/mnf_report.py, scripts/moneyline_gateway.py (+pull-history subcommand), nflbet/budget/gateway.py (probe-first/verified-first session rules, locked refuse), config/moneyline_authorization.toml (24 h), tests/test_moneyline_gateway.py, docs/MONEYLINE_GATEWAY.md, docs/MONEYLINE_GATEWAY_OWNER_CHANGES.md (rewritten), docs/MONEYLINE_GATEWAY_OWNER.patch (new; the git-apply patch for settings.json + guard_commands.py). Owner-protected files untouched.\n## Commands actually run\n- sh scripts/run_py.sh -m pytest -q -p no:cacheprovider : 530 passed.\n- new test file: 36 passed. git apply --check of the owner patch on current files: OK (also done inside a test).\n- grep for mlapi.bet in Python tree: only BASE/docstring/comment in nflbet/data/moneyline.py and two string labels (\"mlapi.bet/v1\" source tag, argparse help) in cli.py/importers.py; no URL or urlopen elsewhere.\n## Test and experiment results\nAll mocked, 0 network, 0 paid credits. A 39-command sample suite runs through the patched guard (applied to a scratch copy by the test): 0 mismatches.\n## Finding responses\n- F1: fixed. cmd_pull_history now calls MoneyLine.event_history inside a per-game gateway session and refuses (0 requests) when no gateway session is active; raw urlopen removed. New CLI `moneyline_gateway.py pull-history` supplies the session. Verify: tests test_pull_history_without_session_makes_no_request and test_no_raw_mlapi_http_outside_client.\n- F2: fixed. mnf_report.get() uses the gated client; --api opens a gateway session for game key LAC-BAL-MNF; without a session get() raises with no urlopen call. Verify: test_mnf_report_get_requires_session. Also added scripts/mnf_report.py to the proposed deny rules.\n- F3: fixed in the proposal (guard cannot be edited by me). Rules now cover the listed bypasses (python heredoc write, cd+rm of bare filename, rm -rf results, git checkout origin/main -- config, 'ml'+'api.bet', importlib concat) and more; evaluated before REVIEW_BUDGET_OK. 39-command table is in docs/MONEYLINE_GATEWAY_OWNER_CHANGES.md and enforced by test_patched_guard_sample_suite. Docs state regex guard is defence in depth, not a sandbox; OS read-only/separate user and CODEOWNERS+branch protection added as optional steps; \"protected\" wording qualified. Activation is one consolidated bash + PowerShell sequence plus revocation.\n- F4: fixed. balance_max_age_hours = 24 (policy + test policy; stale test now uses 25 h; test asserts shipped policy value). Each gateway session's first paid call must cost <= 1 credit and its header-verified balance is required before any further call (tests: first_call_of_run..., second_call_needs_verified_first). Residual risk documented.\n## Known failures, limitations and unverified claims\n- Credits consumed: 0. Owner patch still not applied (inactive until owner does). Guard remains evadable by a determined process; it over-blocks some rare legitimate rm/mv under results/ or config/. Live API behaviour, Windows locking on a real host, and real-proxy placeholder handling unverified. Existing earlier tests that called client.event_odds first were adjusted only to start with the required 1-credit probe (new design rule), not weakened.\n",
+      "worktree_diff_sha": "d8cc2e2b2481782c"
+    },
+    {
+      "at": "2026-12-03T17:42:22Z",
+      "cycle": 2,
+      "diffstat": ".claude/review/log.jsonl                |   5 +\n .gitattributes                          |   3 +\n .github/workflows/moneyline-gateway.yml | 109 +++++\n .gitignore                              |   2 +\n CLAUDE.md                               |   8 +-\n config/moneyline_authorization.toml     |  21 +\n docs/MONEYLINE_GATEWAY.md               | 105 +++++\n docs/MONEYLINE_GATEWAY_OWNER.patch      | 105 +++++\n docs/MONEYLINE_GATEWAY_OWNER_CHANGES.md | 135 ++++++\n nflbet/budget/__init__.py               |   1 +\n nflbet/budget/actions_run.py            | 134 ++++++\n nflbet/budget/agent_request.py          | 250 +++++++++++\n nflbet/budget/crypt.py                  |  54 +++\n nflbet/budget/gateway.py                | 677 ++++++++++++++++++++++++++++++\n nflbet/cli.py                           |  61 ++-\n nflbet/data/moneyline.py                |  45 +-\n requirements.txt                        |   1 +\n review_requests/INFRA-MLGW-addendum.md  |  80 ++++\n scripts/mnf_report.py                   |  15 +-\n scripts/moneyline_gateway.ps1           |  12 +\n scripts/moneyline_gateway.py            |  93 +++++\n tests/test_moneyline_gateway.py         | 566 +++++++++++++++++++++++++\n tests/test_moneyline_gateway_actions.py | 717 ++++++++++++++++++++++++++++++++\n 23 files changed, 3173 insertions(+), 26 deletions(-)",
+      "head": "e25168fb152cf4c52b98d5b3c341233b1842a023",
+      "text": "## Requirements addressed\nCycle 2: owner architecture decision (key + enforcement in GitHub Actions), revised limits (15 standard / 30 expanded / 100 per UTC day / 150 reserve, owner-adjustable via GitHub environment variables), final acceptance criteria. Checklist mapping is below.\n## Changed files\nNew: .github/workflows/moneyline-gateway.yml, nflbet/budget/{crypt,actions_run,agent_request}.py, tests/test_moneyline_gateway_actions.py, docs/MONEYLINE_GATEWAY_OWNER.patch (regenerated). Modified: nflbet/budget/gateway.py (Limits, expansion, daily, suspicious state, attest, write-ahead, publisher), nflbet/data/moneyline.py (Actions-only, single reconcile, retries, no placeholder), nflbet/cli.py (export/import pull, pull-history via workflow), scripts/moneyline_gateway.py/.ps1, config/moneyline_authorization.toml (no spending numbers), CLAUDE.md, docs/MONEYLINE_GATEWAY*.md, .gitattributes, .gitignore, requirements.txt (cryptography), tests/test_moneyline_gateway.py, review_requests/INFRA-MLGW-addendum.md. Owner-protected files untouched (patch only).\n## Commands actually run\n- sh scripts/run_py.sh -m pytest -q -p no:cacheprovider : 594 passed. New files: 37 + 63 tests in tests/test_moneyline_gateway*.py.\n- git apply --check docs/MONEYLINE_GATEWAY_OWNER.patch OK (and re-applied to a scratch copy inside test_patched_guard_sample_suite: 51 commands, 0 mismatches).\n- yaml.safe_load of the workflow (test). No network, no gh/git remote calls, no paid calls: all subprocess/HTTP mocked.\n## Test and experiment results\nAll mocked. 0 credits consumed.\n## Finding responses\n- F5: fixed. _get parses the body first and reconciles exactly once (HTTPError/exception paths guard with a `reconciled` flag); Gateway.reconcile returns {\"duplicate\": True} for a closed id and _compute ignores a duplicate reconcile (never double counts, no KeyError). Verify: test_f5_invalid_json_body_reconciles_once_and_ledger_stays_usable, test_f5_duplicate_reconcile_never_double_counts.\n- F6: fixed. Each reconcile compares header balance with previous - X-Credits-Cost (tolerance 2): a rise or mismatch (or a drop with no cost header beyond the reservation, or cost above table max) writes an alert record and refuses all calls until a NEWER owner ATTESTED_BALANCE/ATTESTED_AT is applied. Mandatory activation step 0 = disable MoneyLine auto-upgrade, with explanation that a rise means a charge happened. Verify: test_f6_* (increase, unexplained drop, tolerance, old attestation ignored, newer clears); doc step 0.\n- F7: fixed (architecture). Key only in GitHub environment secret; client refuses outside Actions (GITHUB_ACTIONS + MONEYLINE_GATEWAY_RUNTIME) and without a session; placeholder removed; limits/attestation are owner variables; pinned code hash; rulesets, cloud-secret removal, residual risks and exact UI steps documented. Req 2/3 are met only after the owner performs steps 0-6; stated plainly in docs/MONEYLINE_GATEWAY.md.\n- F8: fixed. Authoritative ledger on ops/moneyline-ledger written by the workflow under concurrency group moneyline-credits; .gitattributes union merge; unaccounted/out-of-band spending flagged at the next call (test_f8_two_containers_unaccounted_spend_is_flagged).\n- F9: addressed as documentation; remains UNVERIFIED until the owner activates. Activation ends with fresh-session `status` then `request --game <TEAM> --dry-run`, both required to run without a prompt.\n## Acceptance checklist (criterion -> implementation -> test)\n- 15 standard / 30 expandable automatically: Limits + _checks expansion branch -> test_standard_15_then_refused_without_reason, test_expansion_only_with_allowlisted_reason_up_to_30.\n- 100/day: spent_day per UTC day incl. outstanding -> test_daily_100_across_games, test_daily_total_resets_next_utc_day.\n- 150 reserve: -> test_reserve_floor_from_owner_variable, test_reserve_breach (original file).\n- Limits configurable without code changes: env variables read on every operation, none in repo policy or hash -> test_limit_variable_change_takes_effect_without_code_change, test_shipped_policy_has_no_spending_numbers, test_code_hash_is_deterministic_and_covers_code_not_limits. Invalid/missing fail closed -> parametrized test_invalid_or_missing_limit_variables_fail_closed (17 cases). Effective limits in every ledger record -> test_effective_limits_recorded_in_every_record.\n- Verification calls, retries, history count toward limits: every attempt reserves max; MAX_RETRIES; history through same workflow (mode=history, game key HIST-<event>) -> test_retries_are_reserved_and_counted, test_no_retry_beyond_max_retries, test_history_request_goes_through_the_workflow, test_pull_history_makes_no_http_call_itself.\n- Manual approval only above limits: refusal message tells owner to raise the variable; no override input -> test_manual_approval_message_and_no_override_input.\n- Do not sacrifice research quality: default request = full 11-credit set; each expansion reason unlocks one more full refresh (docs); alt_ladders fetches nothing today (stated).\n- Reuse balance headers, no redundant probe; probe cannot breach reserve; counted: BALANCE_MAX_AGE_MINUTES, _Session probe rule only when stale -> test_fresh_balance_is_reused_without_a_probe, test_stale_balance_first_call_must_be_cheap_probe, test_stale_balance_allows_only_the_probe.\n- Cache first: client-side ledger cache check + Actions cache check -> test_request_never_dispatches_when_cache_fresh, test_cache_fresh_in_actions_makes_no_paid_call.\n- Redundant refresh window (60 min, cache window) -> test_redundant_refresh_window, test_expansion_reason_redundancy_checked_once_per_run.\n- Protect main/workflow/hash/policy/ledger: environment main-only, pinned hash, rulesets, deny rules, guard patch (owner steps 3,4,6; honest limits in docs) -> test_workflow_text_structure, test_workflow_yaml_parses, test_patched_guard_sample_suite. NOT verifiable in-repo: rulesets/permissions are owner actions.\n- Queued safely, deduplicated, no interruption of active paid request: concurrency group (cancel-in-progress false), client dedup on active run, cancelled-run detection with bounded redispatch (3) and ledger check -> test_request_reuses_an_active_run_for_the_same_game, test_cancelled_pending_run_is_redispatched_bounded_and_not_counted_as_spend, test_cancelled_run_that_had_reserved_is_not_redispatched. Semantics documented.\n- Exclusive credential, revoke old, remove cloud secret: owner steps 0,3,5 (documented, not testable).\n- No unexpected Actions charges / purchases / upgrades: timeout 15, ubuntu-latest, $0 spending limit step, no artifacts, auto-upgrade step, purchases_allowed=false, suspicious detection -> test_workflow_text_structure (timeout/runner), F6 tests.\n- Return data automatically without exposing credentials: encrypted pull on ledger branch, client decrypts with MONEYLINE_DATA_KEY and imports -> test_request_builds_exact_dispatch_command_and_imports, test_encryption_round_trip_and_tamper, test_live_run_writes_encrypted_pull_and_plaintext_free_ledger; key redaction (original file).\n- Public repo: no plaintext data/headers/key in ledger or branch -> same live-run test asserts marker absent from ciphertext and ledger.\n- Persistence across sessions/restarts: ledger on branch; fresh process test -> test_fresh_process_enforces_committed_ledger, test_session_restart_reads_ledger.\n- Zero-credit dry-run verification of every path except the paid HTTP call: actions-run --dry-run checks runtime, inputs, secret (not printed), DATA_KEY round trip, limits, ledger branch, policy, attestation, preflight; client dispatch/poll path via request --dry-run -> test_dry_run_checks_everything_and_makes_no_paid_call_or_publish, test_dry_run_fails_closed_on_bad_configuration, test_request_dry_run_dispatches_dry_and_renders_nothing. The import path with a fixture is covered by test_request_builds_exact_dispatch_command_and_imports; the dry run does not itself import a pull (stated).\n- Write-ahead, crash recovery: test_write_ahead_publish_happens_before_paid_call, test_publish_failure_means_no_paid_call, test_crash_between_call_and_reconcile_counts_max_and_needs_attestation.\n- Client refuses outside Actions, attest-balance removed from agent CLI, revoke kept, PS wrapper: test_client_refuses_outside_actions, test_agent_cli_has_no_attest_balance_and_revoke_writes_policy, test_powershell_wrapper_has_the_same_commands.\n## Known failures, limitations and unverified claims\n- Credits consumed: 0. Owner activation not performed: nothing about live dispatch, GitHub permissions through the session proxy, the classifier allowing `request` without a prompt, ruleset behaviour, or MoneyLine's real headers is verified.\n- The pinned-hash check runs inside the workflow it covers; rulesets are the real control (documented).\n- The actions-run dry run does not exercise cmd_rundown's import (covered separately with a stub). `alt_ladders` fetches nothing (no endpoint in the cost table). The client-level MoneyLine reserve (config credit_reserve 150) still applies in addition to MIN_RESERVE, so lowering MIN_RESERVE below 150 also needs that config change.\n- Balance-diff accounting assumes sequential calls within a run (serialised by the concurrency group).\n- Guard patch is regex defence in depth, not a sandbox; over-blocks some rare rm/mv under results/ or config/.\n- AES-GCM only (cryptography added to requirements.txt); no openssl fallback implemented.\n",
+      "worktree_diff_sha": "518c6901db7f494a"
+    }
+  ],
+  "hook_blocks": {},
+  "id": "INFRA-MLGW",
+  "requirements": "# INFRA-MLGW \u2014 user request (verbatim, 2026-12-03)\n\nPermanent Budget-Controlled MoneyLine Authorization\n\nImplement a permanent, persistent, budget-controlled authorization mechanism for the NFL betting research platform so that routine paid MoneyLine API pulls can execute automatically within my approved limits, without requiring repeated session-level approval.\n\n1. Standing authorization\nI authorize the use of my existing MoneyLine API credits under the following conditions:\n* Maximum consumption: 11 credits per NFL game.\n* Minimum remaining account reserve: 150 credits.\n* Zero additional purchases or automatic replenishments.\n* Always prioritize cached data when sufficiently current.\n* Prevent duplicate or unnecessary API requests.\n* Authorization persists across sessions and restarts until I revoke it.\n\n2. Inspect the existing infrastructure\nInspect the repository and local Claude Code configuration, including: scripts/guard_commands.py, if present; .claude/settings.json; .claude/settings.local.json; Existing permission hooks and rules; MoneyLine API client and credit tracking; Claude\u2013Codex bridge; Automated research pipeline.\nIdentify the exact source of the current permission block before modifying anything.\n\n3. Implement persistent budget enforcement\nCreate or extend a dedicated MoneyLine authorization gateway that:\n* Verifies available credits before every paid request.\n* Accounts for the maximum possible cost of each request.\n* Tracks cumulative usage per game across sessions.\n* Prevents simultaneous requests from exceeding the budget through atomic reservations and locking.\n* Reconciles actual consumption against reserved credits.\n* Blocks requests that would breach either spending limit.\n* Fails closed if balances, costs, or usage cannot be verified.\n* Maintains a persistent audit log.\n* Prevents direct API calls from circumventing the gateway.\nKeep the authorization policy and enforcement mechanism protected from unauthorized modification by research agents.\n\n4. Configure Claude Code permissions\nConfigure narrowly scoped, persistent permissions for the approved gateway through Claude Code's supported permission system.\nDo not: Disable security hooks. Enable unrestricted Bash access. Enable bypassPermissions. Use --dangerously-skip-permissions. Override administrator-managed restrictions. Automatically approve unrelated paid services.\nIf an existing permission rule requires an owner-level configuration change, identify the exact change and present it to me for approval.\n\n5. Automated decision logic\nFor each research request: 1. Check the cache. 2. Determine whether fresh data is necessary. 3. Verify the available credit balance and request cost. 4. Verify cumulative game-specific spending. 5. Reserve the required credits atomically. 6. Execute the authorized request. 7. Reconcile consumption and record the outcome. 8. Continue the research pipeline automatically.\nIf authorization fails, use available cached data or clearly report the limitation.\n\n6. Validation and testing\nUse mocked API responses and simulated balances. Consume ZERO paid API credits during implementation and testing.\nTest the following: Valid request within budget. Request exceeding 11 credits per game. Request dropping the reserve below 150 credits. Missing or unverifiable balance. Unknown request cost. Concurrent requests. Duplicate requests. Session restart. Attempted gateway bypass. Revoked authorization. Windows and PowerShell compatibility.\nRun the existing regression test suite and obtain an independent Codex review through the existing bridge if available.\n\n7. Completion report\nDo not merely propose changes. Implement and test the solution wherever current permissions allow.\nProvide: Root cause of the original permission block. Files created and modified. Permission configuration changes. Test results. Paid credits consumed during implementation. Remaining manual actions, if any. Confirmation of whether authorization persists across sessions.\n\nPreserve all existing model validation, research integrity, and security protections.\n\nThe objective is fully automated NFL research within explicitly authorized financial limits, not unrestricted agent access.\n",
+  "reviews": [
+    {
+      "at": "2026-12-03T17:17:13Z",
+      "commands_run": [
+        "git apply --check OK (not applied)",
+        "patched copies in scratchpad, 28 guard samples",
+        "gateway tests 29 passed",
+        "full suite 523 passed"
+      ],
+      "cycle": 0,
+      "evidence_checked": [
+        "request",
+        "diffs",
+        "gateway",
+        "CLI",
+        "policy",
+        "owner doc",
+        "settings/guard",
+        "tests",
+        "tree grep"
+      ],
+      "findings": [
+        {
+          "correction": "Route through MoneyLine._get in a gateway session or refuse without session; no raw urlopen to mlapi.bet.",
+          "explanation": "Raw urlopen to mlapi.bet outside gateway; placeholder key now makes it work under cloud proxy; guard regex needs literal nflbet.cli.",
+          "id": "F1",
+          "location": "nflbet/cli.py:447-456 cmd_pull_history + moneyline.py:49",
+          "severity": "high",
+          "verification": "Test: cmd_pull_history without session makes 0 urlopen calls; grep mlapi.bet only BASE in moneyline.py."
+        },
+        {
+          "correction": "Use gated client in gateway session or remove --api; or guard+deny.",
+          "explanation": "Direct ungated mlapi.bet call with placeholder; patched guard allows it.",
+          "id": "F2",
+          "location": "scripts/mnf_report.py:17-20",
+          "severity": "high",
+          "verification": "Test get() without session raises with no urlopen; guard sample BLOCK."
+        },
+        {
+          "correction": "Tighten rules (bare filenames, results/credits anywhere, heredoc/python - near names) or state agent-proof protection needs OS-level read-only/CODEOWNERS; don't overclaim.",
+          "explanation": "Regex guard bypassable: heredoc writes to policy, cd+rm, rm -rf results, git checkout -- config, string-concatenated URLs/imports.",
+          "id": "F3",
+          "location": "docs/MONEYLINE_GATEWAY_OWNER_CHANGES.md guard patch",
+          "severity": "medium",
+          "verification": "Bypass samples BLOCK; gateway status/run ALLOW."
+        },
+        {
+          "correction": "Shorten (e.g. 24h) or require header-verified balance each run; document.",
+          "explanation": "Attested balance valid 7 days; external spend invisible.",
+          "id": "F4",
+          "location": "config/moneyline_authorization.toml balance_max_age_hours=168",
+          "severity": "low",
+          "verification": "Policy value + stale-balance test."
+        }
+      ],
+      "not_checked": [
+        "real Windows locking",
+        "cloud proxy injection",
+        "Codex bridge review",
+        "allow-rule prefix matching",
+        "live rundown --cap 11"
+      ],
+      "resolved": [],
+      "summary": "Gateway well built (fail-closed, atomic lock, real concurrency tests, key redaction, patch applies cleanly, no broad permissions, 523 passed, zero network). Circumvention requirement not met: cmd_pull_history raw urlopen and scripts/mnf_report.py reach mlapi.bet ungated; regex guard bypassable; 7-day balance window.",
+      "verdict": "CHANGES REQUIRED"
+    },
+    {
+      "at": "2026-12-03T17:24:11Z",
+      "commands_run": [
+        "full suite 530 passed",
+        "gateway tests 36 passed",
+        "scratch double-reconcile and balance-jump repro",
+        "patched guard on scratch copy"
+      ],
+      "cycle": 1,
+      "evidence_checked": [
+        "task json",
+        "addendum",
+        "gateway.py",
+        "moneyline.py",
+        "CLI",
+        "policy",
+        "docs",
+        "patch",
+        "settings.json",
+        "tree grep"
+      ],
+      "findings": [
+        {
+          "correction": "Reconcile exactly once; _compute ignores duplicate reconcile of closed id.",
+          "explanation": "Invalid JSON body after header reconcile triggers second reconcile; ledger KeyError bricks all requests.",
+          "id": "F5",
+          "location": "nflbet/data/moneyline.py:73-98",
+          "severity": "medium",
+          "verification": "Test invalid-JSON body: one reconcile, status works, later authorize succeeds."
+        },
+        {
+          "correction": "Flag suspicious on increase or mismatch beyond tolerance, refuse until attest; mandatory auto-upgrade-off first activation step.",
+          "explanation": "Balance increase (500->5000) accepted; no prev-cost consistency check; docs omit disabling auto-upgrade.",
+          "id": "F6",
+          "location": "gateway.py reconcile/_checks; docs",
+          "severity": "high",
+          "verification": "Tests for increase/drop flags; doc contains instruction."
+        },
+        {
+          "correction": "State plainly req 3 not met by repo alone; architecture: key+enforcement outside agent runtime (separate OS account/service, or Actions environment secret restricted to main with pinned config agents cannot modify); remove proxy secret from agent sessions.",
+          "explanation": "Req 2/3 unmet: Write-tool python script calling mlapi.bet passes guard; proxy injects key; same OS user can edit policy/ledger.",
+          "id": "F7",
+          "location": "docs; guard patch",
+          "severity": "high",
+          "verification": "Doc review; mock demonstration; probe gets 401 after secret removal."
+        },
+        {
+          "correction": "Authoritative ledger+lock outside containers (Actions concurrency/service) or honest limits plus probe-based cross-check and append-only merge strategy.",
+          "explanation": "flock per container only; two containers can each spend 11/game; unpushed ledger lost; concurrent commits conflict.",
+          "id": "F8",
+          "location": "gateway.py file_lock/ledger; docs persistence",
+          "severity": "medium",
+          "verification": "Two-ledger test or documented limitation."
+        },
+        {
+          "correction": "Mark unverified; add fresh-session status/run no-prompt check to activation.",
+          "explanation": "Req 5 unverified (classifier vs allow rule; patch unapplied).",
+          "id": "F9",
+          "location": "owner patch allow list; activation steps",
+          "severity": "low",
+          "verification": "Fresh session after activation runs status without prompt."
+        }
+      ],
+      "not_checked": [
+        "live API/proxy",
+        "classifier with allow rule",
+        "Windows msvcrt real",
+        "each of 39 samples individually",
+        "two-container concurrency (reasoning only)"
+      ],
+      "resolved": [
+        "F1",
+        "F2",
+        "F3",
+        "F4"
+      ],
+      "summary": "F1-F4 fixed (530 passed; 36 gateway tests). Addendum requirements not met: balance increase silently accepted and no auto-upgrade instruction; requirement 3 unmet (same OS user/container, proxy injects key for any process, Write-tool script bypass); double-reconcile bricks ledger; cross-container concurrency/persistence unhandled; requirement 5 unverified.",
+      "verdict": "CHANGES REQUIRED"
+    },
+    {
+      "at": "2026-12-03T17:44:54Z",
+      "commands_run": [
+        "pytest 594 passed",
+        "scratch injection repro"
+      ],
+      "cycle": 2,
+      "evidence_checked": [
+        "workflow yml",
+        "actions_run.py",
+        "crypt.py",
+        "CLI",
+        "diffs",
+        "owner doc",
+        "handoff",
+        "tree grep"
+      ],
+      "findings": [
+        {
+          "correction": "Bash array with quoted expansions; multi-line-safe validation ([[ =~ ]]); hard-code --ledger-dir; re.fullmatch in actions_run.py; tests for newline inputs and a workflow text test rejecting unquoted $ARGS.",
+          "explanation": "grep per-line validation passes multi-line values; unquoted ARGS word-splits newlines; injected --ledger-dir points at empty ledger, bypassing per-game/daily/reserve accounting. Python regex $ accepts trailing newline.",
+          "id": "F10",
+          "location": ".github/workflows/moneyline-gateway.yml Validate inputs + Run the gateway ARGS; nflbet/budget/actions_run.py regexes",
+          "severity": "high",
+          "verification": "New newline-input tests pass; scratch repro exits 1 at validate."
+        }
+      ],
+      "not_checked": [
+        "live GitHub newline acceptance",
+        "patched guard on real guard",
+        "gateway.py full read",
+        "owner-side settings"
+      ],
+      "resolved": [
+        "F5",
+        "F6",
+        "F8"
+      ],
+      "summary": "F5,F6,F8 verified; architecture, encryption, limits, docs, CLAUDE.md sound; 594 passed. One material security issue: multi-line workflow_dispatch inputs pass grep validation and split unquoted ARGS, allowing --ledger-dir injection that bypasses accounting.",
+      "verdict": "CHANGES REQUIRED"
+    }
+  ],
+  "state": "escalated",
+  "title": "Budget-controlled MoneyLine authorization gateway (11 credits/game, 150 reserve)"
+}
