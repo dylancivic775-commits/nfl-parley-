@@ -1,0 +1,5 @@
+# Media-reported prices gathered 2026-12-03 ~18:20Z via web search. NOT FanDuel quotes; sportsbook named where the source named it. Verify before use.
+kind,player,team,market,side,line,line_type,odds,timestamp,sportsbook,status
+prop,Matthew Stafford,LA,passing_yards,over,210,alt,-124,2026-12-03T18:20:00Z,unnamed (Athlon Sports),
+prop,Matthew Stafford,LA,passing_yards,under,215.5,main,-112,2026-12-03T18:20:00Z,unnamed (TheLines),
+prop,Josh Downs,KC,receptions,under,3.5,main,-116,2026-12-03T18:20:00Z,ProphetX (BettingPros),
