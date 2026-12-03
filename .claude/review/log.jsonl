@@ -58,3 +58,6 @@
 {"at": "2026-12-03T17:24:11Z", "cycle": 2, "event": "review", "open_findings": ["F5", "F6", "F7", "F8", "F9"], "state": "changes_required", "task": "INFRA-MLGW", "verdict": "CHANGES REQUIRED"}
 {"at": "2026-12-03T17:42:22Z", "cycle": 2, "event": "handoff", "head": "e25168fb152cf4c52b98d5b3c341233b1842a023", "task": "INFRA-MLGW"}
 {"at": "2026-12-03T17:44:54Z", "cycle": 3, "event": "review", "open_findings": ["F7", "F9", "F10"], "state": "escalated", "task": "INFRA-MLGW", "verdict": "CHANGES REQUIRED"}
+{"at": "2026-12-03T18:05:11Z", "event": "start", "task": "INFRA-MLGW2", "title": "MoneyLine gateway in a separate owner-only private repo (permission-enforced)"}
+{"at": "2026-12-03T18:17:16Z", "cycle": 0, "event": "handoff", "head": "e28604e659c93e503536b3a649cf8fcb9659382c", "task": "INFRA-MLGW2"}
+{"at": "2026-12-03T18:19:25Z", "cycle": 0, "event": "review", "open_findings": ["F1"], "state": "passed", "task": "INFRA-MLGW2", "verdict": "PASS"}
